@@ -253,21 +253,36 @@ export function createCoverageRepository(
 
   const creditedSegments = CREDITED_SEGMENTS_SQL;
 
+  /**
+   * {@link CREDITED_SEGMENTS_SQL} for one runner, with each run's start date. It starts from the runner's runs and
+   * materializes their matches once: filtering the all-runners union afterwards scanned every match and every twin
+   * (about 3 s on /api/mobile/me at 10 runners, 0.15 s this way).
+   */
+  const creditedSegmentsOf = (userId: string) => sql`(
+    WITH mine AS MATERIALIZED (
+      SELECT matched.segment_id, matched.covered_share, activities.start_date
+      FROM activities
+      JOIN activity_street_segments AS matched ON matched.activity_id = activities.strava_activity_id
+      WHERE activities.user_id = ${userId}
+    )
+    SELECT segment_id, covered_share, start_date FROM mine
+    UNION ALL
+    SELECT twin.twin_id, mine.covered_share, mine.start_date
+    FROM mine
+    JOIN street_segment_twins AS twin ON twin.segment_id = mine.segment_id
+  )`;
+
   /** Hard-covered segment ids (touched share ≥ minCoveredShare) — map layers and strict %. */
   const segmentsHardCoveredBy = (userId: string) => sql`
     SELECT covered.segment_id
-    FROM ${creditedSegments} AS covered
-    JOIN activities ON activities.strava_activity_id = covered.activity_id
-    WHERE activities.user_id = ${userId}
-      AND covered.covered_share >= ${rules.minCoveredShare}
+    FROM ${creditedSegmentsOf(userId)} AS covered
+    WHERE covered.covered_share >= ${rules.minCoveredShare}
   `;
 
   /** Best touched share per segment for this runner (soft % / partial credit). */
   const segmentSharesForUser = (userId: string) => sql`
     SELECT covered.segment_id, max(covered.covered_share)::float8 AS covered_share
-    FROM ${creditedSegments} AS covered
-    JOIN activities ON activities.strava_activity_id = covered.activity_id
-    WHERE activities.user_id = ${userId}
+    FROM ${creditedSegmentsOf(userId)} AS covered
     GROUP BY covered.segment_id
   `;
 
@@ -718,11 +733,9 @@ export function createCoverageRepository(
     async sumNewStreetMeters(userId, from, to) {
       const [row] = await database.execute<{ meters: number }>(sql`
         WITH first_run AS (
-          SELECT covered.segment_id, min(activities.start_date) AS first_at
-          FROM ${creditedSegments} AS covered
-          JOIN activities ON activities.strava_activity_id = covered.activity_id
-          WHERE activities.user_id = ${userId}
-            AND covered.covered_share >= ${rules.minCoveredShare}::float8
+          SELECT covered.segment_id, min(covered.start_date) AS first_at
+          FROM ${creditedSegmentsOf(userId)} AS covered
+          WHERE covered.covered_share >= ${rules.minCoveredShare}::float8
           GROUP BY covered.segment_id
         )
         SELECT coalesce(sum(segment.length_meters), 0)::float8 AS meters
