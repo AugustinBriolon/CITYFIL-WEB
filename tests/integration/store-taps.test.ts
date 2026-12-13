@@ -31,4 +31,20 @@ describe("store taps (ADR 0061)", () => {
       { day: "2026-12-15", source: "city", locale: "fr", taps: 1 },
     ]);
   });
+
+  it("sums the last 7 and the last 28 days per page, the busiest page first", async () => {
+    const today = new Date("2026-12-28T09:00:00Z");
+    const daysAgo = (days: number) => new Date(today.getTime() - days * 24 * 3_600_000);
+    await storeTaps.count({ source: "city", locale: "fr" }, today);
+    await storeTaps.count({ source: "city", locale: "en" }, daysAgo(6));
+    await storeTaps.count({ source: "city", locale: "fr" }, daysAgo(7));
+    await storeTaps.count({ source: "city", locale: "fr" }, daysAgo(27));
+    await storeTaps.count({ source: "city", locale: "fr" }, daysAgo(28));
+    await storeTaps.count({ source: "blog", locale: "fr" }, daysAgo(10));
+
+    expect(await storeTaps.recentBySource(today)).toEqual([
+      { source: "city", last7Days: 2, last28Days: 4 },
+      { source: "blog", last7Days: 0, last28Days: 1 },
+    ]);
+  });
 });

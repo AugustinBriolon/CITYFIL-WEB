@@ -24,6 +24,7 @@ function renderConsole(overrides: Partial<AdminConsoleProps> = {}) {
     accounts: [ada, bob],
     signalsByAccount: {},
     launchMetrics: launchMetrics([], new Date("2026-11-12T12:00:00Z")),
+    storeTaps: [],
     streetReports: [],
     reviewStreetReportAction: vi.fn().mockResolvedValue({ status: "success", message: "ok" }),
     setVisibilityAction: vi.fn().mockResolvedValue({ status: "success", message: "ok" }),

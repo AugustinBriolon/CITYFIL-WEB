@@ -8,11 +8,13 @@ import { CityfilLogo } from "@/components/brand/cityfil-logo";
 import { Button } from "@/components/ui/button";
 import { accountHealth, filterAccounts, type AccountSummary } from "@/lib/account/account-summary";
 import type { LaunchMetrics } from "@/lib/account/launch-metrics";
+import type { StoreTapCount } from "@/lib/store-tap";
 import { formatKilometers, formatRelativeTime, formatWholeNumber } from "@/lib/format";
 
 import { AccountDetailDialog, type AdminAccountActions } from "./account-detail-dialog";
 import { AccountHealthBadge } from "./account-health-badge";
 import { LaunchMetricsPanel } from "./launch-metrics-panel";
+import { StoreTapsPanel } from "./store-taps-panel";
 import { StreetReportsPanel, type StreetReportsPanelProps } from "./street-reports-panel";
 
 export type AdminConsoleProps = AdminAccountActions & {
@@ -20,6 +22,7 @@ export type AdminConsoleProps = AdminAccountActions & {
   /** What looks unlike running in an account's history, by account id; absent or empty when nothing does. */
   signalsByAccount: Readonly<Record<string, readonly string[]>>;
   launchMetrics: LaunchMetrics;
+  storeTaps: readonly StoreTapCount[];
   streetReports: StreetReportsPanelProps["reports"];
   reviewStreetReportAction: StreetReportsPanelProps["reviewAction"];
   signOutAction: () => Promise<void>;
@@ -30,6 +33,7 @@ export function AdminConsole({
   accounts,
   signalsByAccount,
   launchMetrics,
+  storeTaps,
   streetReports,
   reviewStreetReportAction,
   signOutAction,
@@ -82,6 +86,8 @@ export function AdminConsole({
         />
 
         <LaunchMetricsPanel metrics={launchMetrics} />
+
+        <StoreTapsPanel counts={storeTaps} />
 
         <StreetReportsPanel
           reports={streetReports}

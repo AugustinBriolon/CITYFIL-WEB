@@ -23,12 +23,13 @@ export const metadata: Metadata = {
 
 export default async function AdminRoute() {
   await requireAdmin();
-  const { accountSummaries, runnerSignals, streetReports } = getServices();
-  const [accounts, signalCounts, cohort, pendingStreetReports] = await Promise.all([
+  const { accountSummaries, runnerSignals, streetReports, storeTaps } = getServices();
+  const [accounts, signalCounts, cohort, pendingStreetReports, storeTapCounts] = await Promise.all([
     accountSummaries.list(),
     runnerSignals.list(),
     accountSummaries.launchCohort(),
     streetReports.listPending(),
+    storeTaps.recentBySource(new Date()),
   ]);
 
   return (
@@ -36,6 +37,7 @@ export default async function AdminRoute() {
       accounts={accounts}
       signalsByAccount={Object.fromEntries(signalCounts.map((counts) => [counts.userId, describeCheatSignals(counts)]))}
       launchMetrics={launchMetrics(cohort)}
+      storeTaps={storeTapCounts}
       streetReports={pendingStreetReports}
       reviewStreetReportAction={adminReviewStreetReport}
       setVisibilityAction={adminSetVisibility}

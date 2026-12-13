@@ -19,6 +19,16 @@ export type StoreTapSource = (typeof STORE_TAP_SOURCES)[number];
 export const storeTapSchema = z.object({ source: z.enum(STORE_TAP_SOURCES), locale: z.enum(["en", "fr"]) });
 export type StoreTap = z.infer<typeof storeTapSchema>;
 
+/** Taps from one kind of page over the last 7 and the last 28 days, the 7 being part of the 28. */
+export type StoreTapCount = { source: string; last7Days: number; last28Days: number };
+
+export function totalStoreTaps(counts: readonly StoreTapCount[]): Omit<StoreTapCount, "source"> {
+  return {
+    last7Days: counts.reduce((sum, count) => sum + count.last7Days, 0),
+    last28Days: counts.reduce((sum, count) => sum + count.last28Days, 0),
+  };
+}
+
 /** A valid tap is under 60 bytes; anything much longer is not one. */
 export const MAX_STORE_TAP_BYTES = 200;
 
