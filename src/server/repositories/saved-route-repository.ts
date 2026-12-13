@@ -1,4 +1,4 @@
-import { and, count, desc, eq } from "drizzle-orm";
+import { and, count, desc, eq, sql } from "drizzle-orm";
 
 import { SAVED_ROUTE_LIMIT, SAVED_ROUTE_SCHEMA_VERSION } from "@/lib/routes/saved-route";
 import type { NewSavedRoute, SavedRoute, SavedRoutePlan, SavedRouteSummary } from "@/lib/routes/saved-route";
@@ -36,13 +36,20 @@ function toSummary<Row extends { createdAt: Date }>(row: Row): Omit<Row, "create
 export function createSavedRouteRepository(database: Database): SavedRouteRepository {
   return {
     async create(userId, route) {
-      const [kept] = await database.select({ total: count() }).from(savedRoutes).where(eq(savedRoutes.userId, userId));
-      if ((kept?.total ?? 0) >= SAVED_ROUTE_LIMIT) return null;
-      const [row] = await database
-        .insert(savedRoutes)
-        .values({ ...route, userId, schemaVersion: SAVED_ROUTE_SCHEMA_VERSION })
-        .returning(summaryColumns);
-      return row ? toSummary(row) : null;
+      // One runner's saves wait for each other, so saves sent together cannot all pass the count.
+      return database.transaction(async (transaction) => {
+        await transaction.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`saved_routes:${userId}`}))`);
+        const [kept] = await transaction
+          .select({ total: count() })
+          .from(savedRoutes)
+          .where(eq(savedRoutes.userId, userId));
+        if ((kept?.total ?? 0) >= SAVED_ROUTE_LIMIT) return null;
+        const [row] = await transaction
+          .insert(savedRoutes)
+          .values({ ...route, userId, schemaVersion: SAVED_ROUTE_SCHEMA_VERSION })
+          .returning(summaryColumns);
+        return row ? toSummary(row) : null;
+      });
     },
     async listForUser(userId) {
       const rows = await database

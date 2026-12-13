@@ -92,6 +92,13 @@ describe("Postgres repositories", () => {
       expect(await savedRoutes.listForUser(ada.id)).toEqual([]);
     });
 
+    it("never keeps more than the limit, even when saves arrive together", async () => {
+      const ada = await linkAthlete(65);
+      await Promise.all(Array.from({ length: SAVED_ROUTE_LIMIT + 10 }, () => savedRoutes.create(ada.id, newRoute)));
+
+      expect(await savedRoutes.listForUser(ada.id)).toHaveLength(SAVED_ROUTE_LIMIT);
+    });
+
     it("stops at the limit, and drops a runner's routes with the account", async () => {
       const ada = await linkAthlete(64);
       for (let kept = 0; kept < SAVED_ROUTE_LIMIT; kept += 1) await savedRoutes.create(ada.id, newRoute);
