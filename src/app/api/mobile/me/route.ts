@@ -54,7 +54,8 @@ export async function GET(request: Request) {
 const patchSchema = z
   .object({
     profileVisibility: z.enum(["public", "private"]).optional(),
-    expoPushToken: z.string().min(8).nullable().optional(),
+    // Expo tokens are about 40 characters: the bound only stops a client storing megabytes on its user row.
+    expoPushToken: z.string().min(8).max(200).nullable().optional(),
     appearInRankings: z.boolean().optional(),
     rankingScope: z.enum(["everyone", "rivals"]).optional(),
   })

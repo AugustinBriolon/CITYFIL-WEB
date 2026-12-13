@@ -1,0 +1,37 @@
+import { NextResponse } from "next/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { PATCH } from "./route";
+
+const users = { updatePushToken: vi.fn(), findById: vi.fn() };
+const requireMobileUser = vi.fn();
+
+vi.mock("@/server/services", () => ({ getServices: () => ({ users }) }));
+vi.mock("@/server/mobile/request-auth", () => ({
+  requireMobileUser: (request: Request) => requireMobileUser(request),
+  isNextResponse: (value: unknown) => value instanceof NextResponse,
+}));
+
+function patch(body: unknown) {
+  return PATCH(new Request("https://cityfil.test/api/mobile/me", { method: "PATCH", body: JSON.stringify(body) }));
+}
+
+describe("mobile profile update", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    requireMobileUser.mockResolvedValue({ id: "ada", profileVisibility: "public" });
+    users.findById.mockResolvedValue({ expoPushToken: "ExponentPushToken[abc123]" });
+  });
+
+  it("stores an Expo push token", async () => {
+    const response = await patch({ expoPushToken: "ExponentPushToken[abc123]" });
+
+    expect(response.status).toBe(200);
+    expect(users.updatePushToken).toHaveBeenCalledWith("ada", "ExponentPushToken[abc123]");
+  });
+
+  it("refuses a push token longer than any real one", async () => {
+    expect((await patch({ expoPushToken: "x".repeat(201) })).status).toBe(400);
+    expect(users.updatePushToken).not.toHaveBeenCalled();
+  });
+});
