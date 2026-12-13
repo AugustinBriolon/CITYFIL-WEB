@@ -1,12 +1,12 @@
 import { formatLongDate } from "@/lib/format";
 
 /**
- * How much Cityfil had mapped on a given day, read from the production database
- * (docs/audit/2026-11-data-audit.md). Dated on every page that shows it: refresh both together.
+ * How much Cityfil had mapped on a given day, read from the live city hub (`/fr/courir`). Dated on every page
+ * that shows it. `public/llms.txt` repeats the sentence: a test keeps the two together.
  */
 export const CITY_FIGURES = {
-  asOf: "2026-11-26",
-  importedCities: 99,
+  asOf: "2026-12-13",
+  importedCities: 680,
   /** Kilometres of street in a few well-known cities, as imported from OpenStreetMap. */
   streetKilometers: [
     { city: "Paris", kilometers: 1531 },

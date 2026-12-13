@@ -12,7 +12,7 @@ describe("city figures", () => {
   });
 
   it("dates the figures in the reader's language", () => {
-    expect(cityFiguresDate("en")).toBe("26 November 2026");
-    expect(cityFiguresDate("fr")).toBe("26 novembre 2026");
+    expect(cityFiguresDate("en")).toBe("13 December 2026");
+    expect(cityFiguresDate("fr")).toBe("13 décembre 2026");
   });
 });

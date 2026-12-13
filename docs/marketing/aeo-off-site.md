@@ -73,7 +73,7 @@ Nothing below is invented; headquarters, status and founder name were confirmed 
   completion percentage for each. Streets come from OpenStreetMap and are cut into pieces of 50 m at most; a piece
   counts once 85% of it lies within 20 m of a run. Given a distance, the app draws a loop from where the runner
   stands through streets they have not run yet, and on iPhone it calls each turn aloud. Each city has a leaderboard
-  and three titles: Founder, Conqueror and Keeper. Cityfil had mapped 99 cities by 26 November 2026. It is
+  and three titles: Founder, Conqueror and Keeper. Cityfil had mapped 680 cities by 13 December 2026. It is
   available in English and French.
 - **Founder:** Augustin, founder (first name only, as on the site)
 - **Contact:** contact@cityfil.run (the address the site already publishes)

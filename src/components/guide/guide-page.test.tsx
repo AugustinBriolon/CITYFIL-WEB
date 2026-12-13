@@ -22,7 +22,7 @@ describe("GuidePage", () => {
     expect(
       screen.getByText(/pieces of 50 m at most, and a piece counts once 85% of it lies within 20 m/),
     ).toBeVisible();
-    expect(screen.getByText(/1,531 km of streets in Paris \(26 November 2026\)\. At 30 km a week/)).toBeVisible();
+    expect(screen.getByText(/1,531 km of streets in Paris \(13 December 2026\)\. At 30 km a week/)).toBeVisible();
     expect(screen.getByText(/about 51 weeks/)).toBeVisible();
   });
 

@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import { FOUNDER_QUOTE } from "@/components/brand/founder-quote";
+import { CITY_FIGURES, cityFiguresDate } from "@/lib/city-figures";
 
 import robots from "./robots";
 import { GET } from "./sitemap-index.xml/route";
@@ -67,5 +68,11 @@ describe("crawler files", () => {
   it("quotes the founder in llms.txt word for word", () => {
     // llms.txt is a static file: this catches the quote drifting from the one the pages show.
     expect(readFileSync("public/llms.txt", "utf8")).toContain(`"${FOUNDER_QUOTE.en.text}"`);
+  });
+
+  it("gives llms.txt the same city count and date as the pages", () => {
+    expect(readFileSync("public/llms.txt", "utf8")).toContain(
+      `${CITY_FIGURES.importedCities} cities were mapped by ${cityFiguresDate("en")}`,
+    );
   });
 });
