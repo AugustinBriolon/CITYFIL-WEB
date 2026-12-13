@@ -16,6 +16,7 @@ const registerSchema = z.object({
   // An app older than this field registers without it: English numbers until it updates.
   locale: z
     .string()
+    .max(35)
     .regex(/^[A-Za-z]{2,3}([_-][A-Za-z0-9]{2,8})*$/)
     .transform((tag) => tag.replaceAll("_", "-"))
     .default("en"),

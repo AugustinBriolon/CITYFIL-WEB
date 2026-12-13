@@ -5,7 +5,7 @@ import { createAccountSummaryRepository } from "@/server/repositories/account-su
 import { createActivityRepository } from "@/server/repositories/activity-repository";
 import { newSavedRouteSchema, SAVED_ROUTE_LIMIT } from "@/lib/routes/saved-route";
 import { createConquestRepository } from "@/server/repositories/conquest-repository";
-import { createPushDeviceRepository } from "@/server/repositories/push-device-repository";
+import { createPushDeviceRepository, MAX_PUSH_DEVICES_PER_RUNNER } from "@/server/repositories/push-device-repository";
 import { createRunnerStatsRepository } from "@/server/repositories/runner-stats-repository";
 import { createSavedRouteRepository } from "@/server/repositories/saved-route-repository";
 import { createStravaAccountRepository } from "@/server/repositories/strava-account-repository";
@@ -146,6 +146,17 @@ describe("Postgres repositories", () => {
 
       await users.delete(bob.id);
       expect(await pushDevices.listForUser(bob.id)).toEqual([]);
+    });
+
+    it("keeps a runner's most recently registered devices only", async () => {
+      const ada = await linkAthlete(55, "Ada");
+      const tokens = Array.from({ length: MAX_PUSH_DEVICES_PER_RUNNER + 2 }, (_, index) =>
+        index.toString(16).padStart(64, "0"),
+      );
+      for (const token of tokens) await pushDevices.register(ada.id, { ...device, token });
+
+      const kept = (await pushDevices.listForUser(ada.id)).map(({ token }) => token);
+      expect(kept.sort()).toEqual(tokens.slice(2).sort());
     });
 
     it("only lets the device's runner unregister it", async () => {
