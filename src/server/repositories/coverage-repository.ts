@@ -4,6 +4,7 @@ import { APPROACH_STREETS_DEGREES, BORDER_STREETS_DEGREES, type LngLat } from "@
 import type { CityCoverage, CoveredStreets } from "@/lib/coverage/street-coverage";
 import {
   estimateFinishMeters,
+  MAX_FINISH_BUDGET_METERS,
   planOuting,
   type RunPlanManeuver,
   runPlanRouteToGeoJson,
@@ -123,6 +124,21 @@ export const CREDITED_SEGMENTS_SQL = sql`(
 )`;
 
 /**
+ * Streets reported unreachable are left out altogether: approved for everyone, pending for their reporter.
+ * Reads the street as `segment`.
+ */
+function notReportedBy(plannerUserId: string | null): SQL {
+  const pendingForPlanner = plannerUserId
+    ? sql`OR (report.status = 'pending' AND report.user_id = ${plannerUserId})`
+    : sql``;
+  return sql`NOT EXISTS (
+    SELECT 1 FROM street_reports AS report
+    WHERE report.area_id = segment.area_id AND report.osm_way_id = segment.osm_way_id
+      AND (report.status = 'approved' ${pendingForPlanner})
+  )`;
+}
+
+/**
  * Plan input for a city: the whole city's streets, unfinished ones flagged (clipping to a pocket left plans short), plus the neighbouring cities' along its boundary and around a start that stands outside
  * it. Those count for nothing: they are how a street cut by the boundary carries on instead of ending there,
  * and how the plan reaches the city along streets rather than as the crow flies.
@@ -136,33 +152,30 @@ export async function loadPlanSegments(
   plannerUserId: string | null,
   start?: { lng: number; lat: number },
 ): Promise<PlanSegment[]> {
-  // Streets reported unreachable are left out altogether: approved for everyone, pending for their reporter.
-  const pendingForPlanner = plannerUserId
-    ? sql`OR (report.status = 'pending' AND report.user_id = ${plannerUserId})`
-    : sql``;
-  const notReported = sql`NOT EXISTS (
-    SELECT 1 FROM street_reports AS report
-    WHERE report.area_id = segment.area_id AND report.osm_way_id = segment.osm_way_id
-      AND (report.status = 'approved' ${pendingForPlanner})
-  )`;
+  const notReported = notReportedBy(plannerUserId);
   const startPoint = start ? sql`ST_SetSRID(ST_MakePoint(${start.lng}::float8, ${start.lat}::float8), 4326)` : null;
   const aroundOutsideStart = startPoint
-    ? sql`OR (
-        segment.path && ST_Expand(${startPoint}, ${APPROACH_STREETS_DEGREES}::float8)
-        AND NOT ST_Covers(city.boundary, ${startPoint})
-      )`
+    ? sql`UNION ALL
+        SELECT street.*
+        FROM street_segments AS street
+        JOIN areas AS city ON city.osm_relation_id = ${areaId}
+        WHERE street.path && ST_Expand(${startPoint}, ${APPROACH_STREETS_DEGREES}::float8)
+          AND NOT ST_Covers(city.boundary, ${startPoint})`
     : sql``;
+  // The boundary is cut into small pieces first: against the whole of it, the index offers every street in the
+  // city's bounding box and each is measured against every point of the boundary (2.7 s for Paris, 0.08 s cut).
   const neighbourStreets = sql`
     UNION ALL
-    SELECT segment.id::int, ST_AsGeoJSON(segment.path, 6), segment.length_meters::float8, true, false, segment.name
-    FROM street_segments AS segment
-    JOIN areas AS city ON city.osm_relation_id = ${areaId}
-    WHERE segment.area_id <> ${areaId}
-      AND ${notReported}
-      AND (
-        ST_DWithin(segment.path, city.boundary, ${BORDER_STREETS_DEGREES}::float8)
-        ${aroundOutsideStart}
-      )`;
+    (SELECT DISTINCT ON (segment.id)
+            segment.id::int, ST_AsGeoJSON(segment.path, 6), segment.length_meters::float8, true, false, segment.name
+     FROM (
+       SELECT street.*
+       FROM (SELECT ST_Subdivide(boundary, 32) AS geom FROM areas WHERE osm_relation_id = ${areaId}) AS piece
+       JOIN street_segments AS street ON ST_DWithin(street.path, piece.geom, ${BORDER_STREETS_DEGREES}::float8)
+       ${aroundOutsideStart}
+     ) AS segment
+     WHERE segment.area_id <> ${areaId} AND ${notReported}
+     ORDER BY segment.id)`;
   const rows = await database.execute<{
     id: number;
     geometry: string;
@@ -640,6 +653,23 @@ export function createCoverageRepository(
     },
 
     async getFinishMeters(userId, areaId, start, loop = true) {
+      // Most cities are far from finishable in one run: told from one sum, without loading a street. Only a street
+      // whose name has a run piece can be credited by the planner as a twin, so the rest is a floor of what is left.
+      const [floor] = await database.execute<{ meters: number }>(sql`
+        WITH run AS MATERIALIZED (${segmentsHardCoveredBy(userId)})
+        SELECT coalesce(sum(segment.length_meters), 0)::float8 AS meters
+        FROM street_segments AS segment
+        WHERE segment.area_id = ${areaId}
+          AND segment.counts_for_coverage
+          AND segment.id NOT IN (SELECT segment_id FROM run)
+          AND ${notReportedBy(userId)}
+          AND (segment.name IS NULL OR segment.name NOT IN (
+            SELECT named.name FROM street_segments AS named
+            WHERE named.area_id = ${areaId} AND named.counts_for_coverage AND named.name IS NOT NULL
+              AND named.id IN (SELECT segment_id FROM run)
+          ))
+      `);
+      if ((floor?.meters ?? 0) > MAX_FINISH_BUDGET_METERS) return null;
       const segments = await loadPlanSegments(database, areaId, segmentsHardCoveredBy(userId), userId, start);
       // A loop by default, as the app plans: a budget that closes the loop also finishes an open run.
       return estimateFinishMeters(segments, start ? [start.lng, start.lat] : undefined, loop);

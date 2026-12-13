@@ -201,6 +201,19 @@ describe("street coverage in PostGIS", () => {
       expect(coordinates.length).toBeGreaterThan(2);
     });
 
+    it("tells a city too long for one run without planning it, and still plans one that fits", async () => {
+      const runner = await linkRunner(98);
+      await linkCity(runner.id, 1001, "Squareville");
+      await recordRun(runner.id, 1, encodeRoute(MAIN_STREET_LATITUDE, 2.001, 2.004));
+      await coverage.matchPendingActivities({ userId: runner.id });
+
+      expect(await coverage.getFinishMeters(runner.id, 1001)).toBeGreaterThan(0);
+
+      // The same streets, each a thousand times longer: far more left than one run holds.
+      await testDatabase.database.execute("UPDATE street_segments SET length_meters = length_meters * 1000");
+      expect(await coverage.getFinishMeters(runner.id, 1001)).toBeNull();
+    });
+
     it("measures the distance from a position to each city boundary, zero inside", async () => {
       const runner = await linkRunner(77);
       await linkCity(runner.id, 1001, "Squareville");

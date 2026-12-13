@@ -122,6 +122,9 @@ function toRadians(degrees: number): number {
   return (degrees * Math.PI) / 180;
 }
 
+/** A floor of what one degree of latitude measures by {@link distanceMeters} (111 194.9 m), kept just under it. */
+const METERS_PER_LATITUDE_DEGREE = 111_190;
+
 /** Haversine distance in meters between two [lng, lat] positions. */
 export function distanceMeters(from: Position, to: Position): number {
   const [lng1, lat1] = from as [number, number];
@@ -1235,7 +1238,10 @@ function roundTrips(graph: StreetGraph, home: NodeId, budgetMeters: number): Rou
     let best: NodeId | null = null;
     let bestMeters = reach;
     for (const node of through) {
-      const meters = distanceMeters(point, graph.nodes[node]!);
+      const position = graph.nodes[node]!;
+      // No two points are nearer than their latitudes are apart: most junctions are ruled out without the trigonometry.
+      if (Math.abs(position[1]! - point[1]!) * METERS_PER_LATITUDE_DEGREE >= bestMeters) continue;
+      const meters = distanceMeters(point, position);
       if (meters < bestMeters) {
         best = node;
         bestMeters = meters;
