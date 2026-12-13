@@ -20,6 +20,7 @@
     "osm:import-city": "tsx --env-file=.env.local scripts/import-osm-city.ts",
     "osm:seed-idf-catalog": "tsx --env-file=.env.local scripts/seed-idf-catalog.ts",
     "osm:enqueue-priority-cities": "tsx --env-file=.env.local scripts/enqueue-priority-cities.ts",
+    "indexnow:submit": "tsx scripts/indexnow-submit.ts",
     "osm:import-queue": "tsx --env-file=.env.local scripts/drain-city-import-queue.ts",
     "coverage:rematch": "tsx --env-file=.env.local scripts/rematch-coverage.ts",
     "coverage:backfill-full-traces": "tsx --env-file=.env.local scripts/backfill-full-traces.ts",

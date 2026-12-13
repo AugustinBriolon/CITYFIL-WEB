@@ -112,6 +112,9 @@ scripts/seed-review-account.ts --confirm`: runs planned on real streets in two c
   ([ADR 0061](docs/adr/0061-count-app-store-button-taps-in-daily-counters.md)). The admin console shows them per
   page over 7 and 28 days; per day and language, read them with
   `SELECT day, source, locale, taps FROM store_taps ORDER BY day DESC`.
+- Answers an unknown address with a real 404 page, and tells IndexNow (Bing, and through it ChatGPT search and
+  Copilot) each night which city pages and loops changed. The key is public: `public/<key>.txt`, declared in
+  `src/lib/indexnow.ts`. `pnpm indexnow:submit` sends every address of the live sitemaps, once after a large change.
 - Sends security headers with every answer (`next.config.ts`): `X-Content-Type-Options`, `Referrer-Policy`,
   `X-Frame-Options: DENY`, `Permissions-Policy` and a `Content-Security-Policy` that allows this site, the CARTO
   basemap and avatar images only. Browsers post what it refuses to `/api/csp-report`, which logs one line per
