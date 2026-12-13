@@ -4,7 +4,7 @@ Date: 2026-12-10
 
 ## Status
 
-Accepted
+Accepted. Extended to website sessions by [ADR 0060](0060-revoke-website-sessions-with-the-same-valid-from-date.md)
 
 ## Context
 
