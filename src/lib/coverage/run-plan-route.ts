@@ -983,7 +983,12 @@ function throughNodes(graph: StreetGraph): Set<NodeId> {
  */
 type Effort = { left: number };
 const COLLECTION_EFFORT = 2_500_000;
-const ROUND_TRIP_EFFORT = 2_500_000;
+// A leg heads straight for its waypoint ({@link Walking.toward}): this draws more circles than 2.5 million did
+// when every leg looked all around itself.
+const ROUND_TRIP_EFFORT = 1_000_000;
+
+/** A straight line in flat-earth metres, kept a hair short: never more than the streets between the two points. */
+const STRAIGHT_LINE_FLOOR = 0.99;
 
 /** What a metre costs the loop search: new street is cheap, a street already in this loop nearly forbidden. */
 const NEW_STREET_COST = 0.45;
@@ -1000,7 +1005,7 @@ const REPEAT_COST = 12;
  */
 function streetSearch(
   graph: StreetGraph,
-  { from, arrivedBy, taken, maxMeters, turnAtDeadEnds = false, effort }: Walking,
+  { from, arrivedBy, taken, maxMeters, turnAtDeadEnds = false, effort, toward }: Walking,
   answers: "once" | "again",
 ): (reached: (edge: DirectedEdge) => boolean, costBelow?: number) => DirectedEdge[] | null | undefined {
   const { edges } = graph;
@@ -1008,7 +1013,15 @@ function streetSearch(
   const book = answers === "once" ? sharedBook(graph) : newBook(graph);
   const search = (book.search += 1);
   const { cost, meters, via, seenIn } = book;
-  const { firstWay, wayEdge, toOf, segmentOf, lengthOf, untakenCost, deadEnds } = streetColumns(graph);
+  const { firstWay, wayEdge, toOf, segmentOf, lengthOf, untakenCost, deadEnds, nodeX, nodeY } = streetColumns(graph);
+  // Heading for one junction, the streets that lead towards it are looked at first, and those from which it
+  // can no longer be reached within `maxMeters` not at all: the walk found costs the same, for far fewer visits.
+  const guided = toward != null;
+  const towardX = toward?.x ?? 0;
+  const towardY = toward?.y ?? 0;
+  const within = toward?.within ?? 0;
+  const straightTo = (node: NodeId) =>
+    STRAIGHT_LINE_FLOOR * Math.max(0, Math.hypot(nodeX[node]! - towardX, nodeY[node]! - towardY) - within);
   // The heap, as two columns: no street visited allocates anything.
   const heapCost: number[] = [];
   const heapEdge: number[] = [];
@@ -1069,6 +1082,8 @@ function streetSearch(
       const length = lengthOf[index]!;
       const walked = metersSoFar + length;
       if (walked > maxMeters) continue;
+      const ahead = guided ? straightTo(toOf[index]!) : 0;
+      if (walked + ahead > maxMeters) continue;
       const weight = !noneTaken && taken.has(segmentId) ? REPEAT_COST : untakenCost[index]!;
       const next = soFar + length * weight;
       if (seenIn[index] === search && next >= cost[index]!) continue;
@@ -1076,7 +1091,8 @@ function streetSearch(
       cost[index] = next;
       meters[index] = walked;
       via[index] = by;
-      push(next, index);
+      // No street costs less than a new one: what is left to walk costs at least that much a metre.
+      push(next + ahead * NEW_STREET_COST, index);
     }
   };
   const pathTo = (last: number) => {
@@ -1099,10 +1115,10 @@ function streetSearch(
       dropTop();
       if (effort) effort.left -= 1;
       // Left behind by a cheaper walk to the same street found since.
-      if (edgeCost > cost[edge]!) continue;
+      if (edgeCost > cost[edge]! + (guided ? straightTo(toOf[edge]!) * NEW_STREET_COST : 0)) continue;
       // Only a search asked again goes back over what it has settled.
       if (answers === "again") settled.push(edge);
-      extend(edgeCost, toOf[edge]!, edge);
+      extend(guided ? cost[edge]! : edgeCost, toOf[edge]!, edge);
       if (reached(edges[edge]!)) return pathTo(edge);
     }
     return null;
@@ -1117,7 +1133,28 @@ type Walking = {
   maxMeters: number;
   turnAtDeadEnds?: boolean;
   effort?: Effort;
+  /** Where every street the walk is for ends. Only for a search asked once. */
+  toward?: Aim;
 };
+
+/** A place a walk heads for: every junction it may end at lies within `within` metres of (x, y), in flat-earth metres. */
+type Aim = { x: number; y: number; within: number };
+function aimAtNode(graph: StreetGraph, node: NodeId): Aim {
+  const { nodeX, nodeY } = streetColumns(graph);
+  return { x: nodeX[node]!, y: nodeY[node]!, within: 0 };
+}
+function aimAtNodes(graph: StreetGraph, nodes: ReadonlySet<NodeId>): Aim {
+  const { nodeX, nodeY } = streetColumns(graph);
+  let x = 0;
+  let y = 0;
+  for (const node of nodes) {
+    x += nodeX[node]! / nodes.size;
+    y += nodeY[node]! / nodes.size;
+  }
+  let within = 0;
+  for (const node of nodes) within = Math.max(within, Math.hypot(nodeX[node]! - x, nodeY[node]! - y));
+  return { x, y, within };
+}
 
 /**
  * What a search reads of the streets, as columns by {@link DirectedEdge.index}: it visits millions of them, and
@@ -1134,12 +1171,16 @@ type StreetColumns = {
   untakenCost: Float64Array;
   /** By junction: 1 where {@link isDeadEnd}. */
   deadEnds: Uint8Array;
+  /** By junction: where it is, in flat-earth metres. Exact enough across a city to tell what lies ahead. */
+  nodeX: Float64Array;
+  nodeY: Float64Array;
 };
 const streetColumnsOf = new WeakMap<StreetGraph, StreetColumns>();
 function streetColumns(graph: StreetGraph): StreetColumns {
   let columns = streetColumnsOf.get(graph);
   if (columns) return columns;
   const { nodes, edges, outgoing } = graph;
+  const metersPerLng = 111_320 * Math.cos(toRadians(nodes[0]?.[1] ?? 0));
   columns = {
     firstWay: new Int32Array(nodes.length + 1),
     wayEdge: new Int32Array(edges.length),
@@ -1148,6 +1189,8 @@ function streetColumns(graph: StreetGraph): StreetColumns {
     lengthOf: Float64Array.from(edges, (edge) => edge.lengthMeters),
     untakenCost: Float64Array.from(edges, (edge) => (isConquestEdge(edge) ? NEW_STREET_COST : 1)),
     deadEnds: Uint8Array.from(nodes, (_, node) => (isDeadEnd(graph, node) ? 1 : 0)),
+    nodeX: Float64Array.from(nodes, (position) => position[0]! * metersPerLng),
+    nodeY: Float64Array.from(nodes, (position) => position[1]! * 111_320),
   };
   let way = 0;
   for (let node = 0; node < nodes.length; node++) {
@@ -1403,7 +1446,14 @@ function roundTrips(graph: StreetGraph, home: NodeId, budgetMeters: number): Rou
           const leg = arrivedBy
             ? walkWithoutTurningBack(
                 graph,
-                { from, arrivedBy, taken, maxMeters: Math.min(budgetMeters, roomMeters), effort },
+                {
+                  from,
+                  arrivedBy,
+                  taken,
+                  maxMeters: Math.min(budgetMeters, roomMeters),
+                  effort,
+                  toward: aimAtNode(graph, to),
+                },
                 reached,
               )
             : fromHome(reached);
@@ -1554,22 +1604,33 @@ function collectionLoop(
       if (pocket) walk.takenIn.set(pocket, (walk.takenIn.get(pocket) ?? 0) + 1);
     }
   };
-  const searchFrom = (walk: Walk, answers: "once" | "again") => {
+  const searchFrom = (walk: Walk, answers: "once" | "again", toward?: Aim) => {
     const arrivedBy = walk.walked[walk.walked.length - 1] ?? null;
     const from = arrivedBy?.to ?? home;
-    const walking = { from, arrivedBy, taken: walk.taken, maxMeters: Infinity, turnAtDeadEnds: true, effort };
+    const walking = { from, arrivedBy, taken: walk.taken, maxMeters: Infinity, turnAtDeadEnds: true, effort, toward };
     return streetSearch(graph, walking, answers);
   };
-  const walkTo = (walk: Walk, reached: (edge: DirectedEdge) => boolean): boolean => {
-    const leg = searchFrom(walk, "once")(reached);
+  /** Somewhere to walk to: the streets that end the walk, and where they all lie. */
+  type Goal = { reached: (edge: DirectedEdge) => boolean; toward: Aim };
+  const walkTo = (walk: Walk, { reached, toward }: Goal): boolean => {
+    const leg = searchFrom(walk, "once", toward)(reached);
     for (const edge of leg ?? []) step(walk, edge);
     return leg != null;
+  };
+  const homeward: Goal = { reached: (edge) => edge.to === home, toward: aimAtNode(graph, home) };
+  const aims = new Map<Pocket, Aim>();
+  const aimAt = (pocket: Pocket) => {
+    let aim = aims.get(pocket);
+    if (!aim) aims.set(pocket, (aim = aimAtNodes(graph, pocket.nodes)));
+    return aim;
   };
   // Two orders through the same streets cost the same to the last bit or so: a search is only cut short
   // where it is over by more than rounding, so the order kept is the one comparing whole walks keeps.
   const clearlyOver = (cost: number) => cost + 1e-6;
-  const leftIn = (pocket: Pocket, walk: Walk) => (edge: DirectedEdge) =>
-    pocket.segments.has(edge.segmentId) && !walk.taken.has(edge.segmentId);
+  const leftIn = (pocket: Pocket, walk: Walk): Goal => ({
+    reached: (edge) => pocket.segments.has(edge.segmentId) && !walk.taken.has(edge.segmentId),
+    toward: aimAt(pocket),
+  });
 
   /**
    * Cheapest way through what is left of a pocket, counting the leg that leaves it. The nearest street first
@@ -1578,7 +1639,7 @@ function collectionLoop(
   const throughPocket = (
     walk: Walk,
     pocket: Pocket,
-    leave: (walk: Walk) => ((edge: DirectedEdge) => boolean) | null,
+    leave: (walk: Walk) => Goal | null,
     bound: number,
   ): { walk: Walk; cost: number } | null => {
     const left = [...pocket.nodes]
@@ -1587,7 +1648,7 @@ function collectionLoop(
     if (left.length === 0) {
       // The way out costs at least what the search says: past the bound, it is not worth walking.
       const next = leave(walk);
-      const wayOut = next ? searchFrom(walk, "once")(next, clearlyOver(bound - walk.cost)) : null;
+      const wayOut = next ? searchFrom(walk, "once", next.toward)(next.reached, clearlyOver(bound - walk.cost)) : null;
       if (wayOut === undefined) return null;
       const onward = copyOf(walk);
       for (const edge of wayOut ?? []) step(onward, edge);
@@ -1616,11 +1677,7 @@ function collectionLoop(
    * What the pocket costs taking the nearest street each time. It is one of the orders tried, so the best
    * order costs no more: searching under it from the first try leaves every dearer walk unexplored.
    */
-  const nearestFirstCost = (
-    walk: Walk,
-    pocket: Pocket,
-    leave: (walk: Walk) => ((edge: DirectedEdge) => boolean) | null,
-  ): number => {
+  const nearestFirstCost = (walk: Walk, pocket: Pocket, leave: (walk: Walk) => Goal | null): number => {
     const greedy = copyOf(walk);
     while (leftOf(pocket, greedy) > 0) if (!walkTo(greedy, leftIn(pocket, greedy))) return Infinity;
     const next = leave(greedy);
@@ -1637,7 +1694,7 @@ function collectionLoop(
       const after = order[index + 1];
       // Nowhere to go when the next stop was run in passing: a search cut short must not read as "too far".
       const leave = (from: Walk) => {
-        if (!after) return (edge: DirectedEdge) => edge.to === home;
+        if (!after) return homeward;
         return leftOf(after, from) > 0 ? leftIn(after, from) : null;
       };
       for (;;) {
@@ -1658,7 +1715,7 @@ function collectionLoop(
     if (walk.meters > limitMeters) return "too-long";
     const { walked, taken } = walk;
     if (walked.length === 0) return null;
-    if (walked[walked.length - 1]!.to !== home && !walkTo(walk, (edge) => edge.to === home)) return null;
+    if (walked[walked.length - 1]!.to !== home && !walkTo(walk, homeward)) return null;
     return { ...measureWalk(walked), taken };
   };
   const fits = (tour: Tour): tour is WalkedLoop & { taken: Set<number> } =>
@@ -1676,6 +1733,9 @@ function collectionLoop(
     if (!tours.has(drops)) tours.set(drops, walkTour(stopsAfter(drops)));
     return tours.get(drops)!;
   };
+  // Every tour keeps the stop given up last. When that one alone is too long a run, none fits: halving would
+  // walk a dozen tours to find that out, in every city with more left to run than scraps.
+  if (everyStop.length > 0 && tourAfter(everyStop.length - 1) === "too-long") return null;
   let tooFew = 0;
   let enough = everyStop.length;
   while (tooFew < enough) {
