@@ -28,8 +28,11 @@ export function createInMemoryStreetReportRepository(ways: FakeWay[] = []) {
     async countPending(userId) {
       return rows.filter((row) => row.userId === userId && row.status === "pending").length;
     },
-    async create(report) {
+    async create(report, maxPending) {
       if (rows.some((row) => sameWay(row, report) && row.userId === report.userId)) return null;
+      if (rows.filter((row) => row.userId === report.userId && row.status === "pending").length >= maxPending) {
+        return null;
+      }
       const row: Row = { ...report, id: `report-${rows.length + 1}`, status: "pending", createdAt: new Date() };
       rows.push(row);
       return toView(row);

@@ -37,17 +37,15 @@ export function createStreetReportService({ reports, coverage }: Dependencies): 
       }
       if ((await reports.countPending(userId)) >= STREET_REPORT_PENDING_LIMIT) return { status: "too_many_reports" };
 
-      const report = await reports.create({
-        userId,
-        areaId,
-        osmWayId: way.osmWayId,
-        streetName: way.name,
-        lng,
-        lat,
-        comment: comment || null,
-      });
-      // Null only when the same report arrived twice at once and the other request won.
-      return report ? { status: "created", report } : { status: "already_reported" };
+      const report = await reports.create(
+        { userId, areaId, osmWayId: way.osmWayId, streetName: way.name, lng, lat, comment: comment || null },
+        STREET_REPORT_PENDING_LIMIT,
+      );
+      if (report) return { status: "created", report };
+      // Another request of this runner won meanwhile: either this very report or the last free place.
+      return (await reports.countPending(userId)) >= STREET_REPORT_PENDING_LIMIT
+        ? { status: "too_many_reports" }
+        : { status: "already_reported" };
     },
 
     listForMap: (userId, areaId) => reports.listForMap(userId, areaId),

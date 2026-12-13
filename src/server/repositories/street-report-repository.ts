@@ -29,8 +29,8 @@ export type StreetReportRepository = {
   /** True when this runner already reported the street (whatever became of it) or anyone's report was approved. */
   isAlreadyReported: (userId: string, way: ReportedWay) => Promise<boolean>;
   countPending: (userId: string) => Promise<number>;
-  /** Null when this runner already has a report on that street. */
-  create: (report: NewStreetReportRow) => Promise<StreetReportView | null>;
+  /** Null when this runner already has a report on that street, or `maxPending` pending ones. */
+  create: (report: NewStreetReportRow, maxPending: number) => Promise<StreetReportView | null>;
   /** The runner's pending reports in the city and every approved one, one entry per street. */
   listForMap: (userId: string, areaId: number) => Promise<StreetReportView[]>;
   /** Every report waiting for a decision, newest first. */
@@ -116,12 +116,22 @@ export function createStreetReportRepository(database: Database): StreetReportRe
       return row?.total ?? 0;
     },
 
-    async create({ lng, lat, ...report }) {
-      const [created] = await database
-        .insert(streetReports)
-        .values({ ...report, point: pointSql({ lng, lat }) })
-        .onConflictDoNothing()
-        .returning({ id: streetReports.id });
+    async create({ lng, lat, ...report }, maxPending) {
+      // One runner's reports wait for each other, so reports sent together cannot all pass the count.
+      const created = await database.transaction(async (transaction) => {
+        await transaction.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`street_reports:${report.userId}`}))`);
+        const [pending] = await transaction
+          .select({ total: count() })
+          .from(streetReports)
+          .where(and(eq(streetReports.userId, report.userId), eq(streetReports.status, "pending")));
+        if ((pending?.total ?? 0) >= maxPending) return undefined;
+        const [row] = await transaction
+          .insert(streetReports)
+          .values({ ...report, point: pointSql({ lng, lat }) })
+          .onConflictDoNothing()
+          .returning({ id: streetReports.id });
+        return row;
+      });
       if (!created) return null;
       const [view] = await selectViews(sql`report.id = ${created.id}`);
       return view ?? null;

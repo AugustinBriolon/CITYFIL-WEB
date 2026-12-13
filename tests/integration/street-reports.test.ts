@@ -12,6 +12,7 @@ import {
 import { createStravaAccountRepository } from "@/server/repositories/strava-account-repository";
 import { createStreetReportRepository } from "@/server/repositories/street-report-repository";
 import { createStreetReportService } from "@/server/services/street-report-service";
+import { STREET_REPORT_PENDING_LIMIT } from "@/lib/streets/street-report";
 import { toActivityRecord } from "@/server/strava/run-activity";
 
 import { buildStravaActivity } from "../fixtures/strava";
@@ -187,19 +188,39 @@ describe("street reports in PostGIS", () => {
 
     expect(await report(ada.id, NEAR_MAIN)).toEqual({ status: "already_reported" });
     expect(
-      await reports.create({
-        userId: ada.id,
-        areaId: AREA,
-        osmWayId: MAIN_WAY,
-        streetName: null,
-        ...NEAR_MAIN,
-        comment: null,
-      }),
+      await reports.create(
+        {
+          userId: ada.id,
+          areaId: AREA,
+          osmWayId: MAIN_WAY,
+          streetName: null,
+          ...NEAR_MAIN,
+          comment: null,
+        },
+        STREET_REPORT_PENDING_LIMIT,
+      ),
     ).toBeNull();
 
     await service.review(id, "approved");
     // The street no longer counts, yet tapping it still says why instead of "no street here".
     expect(await report(bob.id, NEAR_MAIN)).toEqual({ status: "already_reported" });
+  });
+
+  it("lets reports sent together past the pending limit only up to it", async () => {
+    const ada = await linkRunner(1);
+    const street = (osmWayId: number) => ({
+      userId: ada.id,
+      areaId: AREA,
+      osmWayId,
+      streetName: null,
+      ...NEAR_MAIN,
+      comment: null,
+    });
+
+    const created = await Promise.all([MAIN_WAY, CROSS_WAY, 3, 4, 5].map((way) => reports.create(street(way), 2)));
+
+    expect(created.filter(Boolean)).toHaveLength(2);
+    expect(await reports.countPending(ada.id)).toBe(2);
   });
 
   describe("planner input", () => {
