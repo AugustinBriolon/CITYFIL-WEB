@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 
 import { AdminLoginForm } from "@/components/admin/admin-login-form";
 import { CityfilLogo } from "@/components/brand/cityfil-logo";
+import { adminSignInNotice } from "@/lib/admin-sign-in-notice";
 import { isAdminSession } from "@/server/session";
 
 import { signInAsAdmin } from "./actions";
@@ -12,8 +13,9 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default async function AdminLoginRoute() {
+export default async function AdminLoginRoute({ searchParams }: PageProps<"/admin/login">) {
   if (await isAdminSession()) redirect("/admin");
+  const notice = adminSignInNotice((await searchParams).reason);
 
   return (
     <main className="flex min-h-dvh items-center justify-center bg-background px-4">
@@ -25,6 +27,14 @@ export default async function AdminLoginRoute() {
             <p className="text-sm text-muted-foreground">Restricted. Runners sign in with Strava.</p>
           </div>
         </div>
+        {notice ? (
+          <p
+            role="status"
+            className="rounded-lg border border-border bg-muted/40 px-4 py-3 text-sm text-muted-foreground"
+          >
+            {notice}
+          </p>
+        ) : null}
         <AdminLoginForm signInAction={signInAsAdmin} />
       </div>
     </main>

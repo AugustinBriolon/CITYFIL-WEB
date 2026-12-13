@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { cache } from "react";
 
 import { auth } from "@/auth";
+import { adminSignInReason } from "@/lib/admin-sign-in-notice";
 import type { User } from "@/server/db/schema";
 import { isSessionRevoked } from "@/server/mobile/session-token";
 import { getServices } from "@/server/services";
@@ -33,5 +34,8 @@ export async function isAdminSession(): Promise<boolean> {
 
 /** Every admin page AND server action calls this: the role is re-checked on each request, not just on page load. */
 export async function requireAdmin(): Promise<void> {
-  if (!(await isAdminSession())) redirect("/admin/login");
+  const session = await auth();
+  if (session?.user?.role === "admin") return;
+  const reason = adminSignInReason(session?.user);
+  redirect(reason ? `/admin/login?reason=${reason}` : "/admin/login");
 }
