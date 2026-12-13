@@ -4,7 +4,7 @@ Date: 2026-12-10
 
 ## Status
 
-Accepted
+Accepted. Amended by [ADR 0058](0058-enforce-the-measured-usage-caps.md): the three measured caps are enforced.
 
 ## Context
 
