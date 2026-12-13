@@ -112,7 +112,7 @@ export function RoutePage({ data, webAppHref }: { data: CityRouteData; webAppHre
         </h2>
         <p className={PROSE_BODY}>{copy.ctaBody}</p>
         <div className="flex flex-wrap items-center gap-4">
-          <AppStoreButton locale="fr" />
+          <AppStoreButton source="route" locale="fr" />
           <Link href={webAppHref} className={PROSE_LINK}>
             {copy.ctaWeb}
           </Link>

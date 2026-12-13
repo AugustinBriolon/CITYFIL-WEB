@@ -24,6 +24,7 @@ import { createUsageLimiter } from "./usage/usage-limiter";
 import { createReviewAccessRepository } from "./repositories/review-access-repository";
 import { createRunnerSignalRepository } from "./repositories/runner-signal-repository";
 import { createUsageRepository } from "./repositories/usage-repository";
+import { createStoreTapRepository } from "./repositories/store-tap-repository";
 import { createStravaAccountRepository } from "./repositories/strava-account-repository";
 import { createStreetReportRepository } from "./repositories/street-report-repository";
 import { createUserCityRepository } from "./repositories/user-city-repository";
@@ -122,6 +123,7 @@ function buildServices(database: Database) {
     pushDevices,
     pipelineLeases: createPipelineLeaseRepository(database),
     savedRoutes: createSavedRouteRepository(database),
+    storeTaps: createStoreTapRepository(database),
     streetReports: createStreetReportService({ reports: createStreetReportRepository(database), coverage }),
     analysisNotify: createAnalysisNotifyService({ users, devices: pushDevices, apns }),
     accountLinking: createAccountLinkingService({ users, accounts, tokens }),

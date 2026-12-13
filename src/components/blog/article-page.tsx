@@ -47,7 +47,7 @@ export function ArticlePage({ article }: { article: Article }) {
         <ArticleBody blocks={article.blocks} />
       </article>
       <div>
-        <AppStoreButton locale="fr" />
+        <AppStoreButton source="blog" locale="fr" />
       </div>
     </main>
   );

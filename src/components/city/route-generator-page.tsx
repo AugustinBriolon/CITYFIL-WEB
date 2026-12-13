@@ -98,7 +98,7 @@ export function RouteGeneratorPage({ cities }: { cities: { slug: string; name: s
           que toi, tu n’as jamais courues.
         </p>
         <p className="flex flex-wrap items-center gap-4">
-          <AppStoreButton locale="fr" />
+          <AppStoreButton source="routeGenerator" locale="fr" />
           <Link href={CITIES_PATH} className={PROSE_LINK}>
             Toutes les villes
           </Link>

@@ -3,6 +3,7 @@ import {
   bigserial,
   boolean,
   customType,
+  date,
   doublePrecision,
   index,
   integer,
@@ -400,6 +401,21 @@ export const usageEvents = pgTable(
     occurredAt: timestamp({ withTimezone: true }).notNull(),
   },
   (table) => [index().on(table.occurredAt), index().on(table.subjectKey, table.action, table.occurredAt)],
+);
+
+/**
+ * Taps on the App Store button of the website, counted per day, page and language (ADR 0061). Counters only:
+ * nothing about who tapped.
+ */
+export const storeTaps = pgTable(
+  "store_taps",
+  {
+    day: date().notNull(),
+    source: text().notNull(),
+    locale: text().notNull(),
+    taps: integer().notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.day, table.source, table.locale] })],
 );
 
 /** Devices that accepted notifications, one row per APNs token. */

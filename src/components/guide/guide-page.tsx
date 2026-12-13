@@ -86,7 +86,7 @@ export function GuidePage({ locale }: { locale: LandingLocale }) {
       </section>
 
       <div>
-        <AppStoreButton locale={locale} />
+        <AppStoreButton source="guide" locale={locale} />
       </div>
     </main>
   );

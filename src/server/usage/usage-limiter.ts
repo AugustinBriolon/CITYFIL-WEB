@@ -15,6 +15,8 @@ export const USAGE_LIMITS = {
   cityLookup: { max: 300, windowMs: HOUR_MS },
   cityPlan: { max: 60, windowMs: HOUR_MS },
   streets: { max: 120, windowMs: HOUR_MS },
+  // Signed-out and open to anyone: a visitor taps the button a few times at most, a script would not stop.
+  storeTap: { max: 20, windowMs: HOUR_MS },
 } as const;
 
 export type UsageAction = keyof typeof USAGE_LIMITS;

@@ -1,4 +1,7 @@
+"use client";
+
 import { IOS_APP_STORE_URL } from "@/lib/ios-app-store";
+import { reportStoreTap, type StoreTapSource } from "@/lib/store-tap";
 import { cn } from "@/lib/utils";
 
 /**
@@ -11,12 +14,22 @@ const BADGE_COPY = {
   fr: { label: "Télécharger dans l'App Store", top: "Télécharger dans l'" },
 } as const;
 
-export function AppStoreButton({ className, locale = "en" }: { className?: string; locale?: keyof typeof BADGE_COPY }) {
+export function AppStoreButton({
+  className,
+  locale = "en",
+  source,
+}: {
+  className?: string;
+  locale?: keyof typeof BADGE_COPY;
+  /** The page showing the button, so taps can be counted per page (ADR 0061). */
+  source: StoreTapSource;
+}) {
   const copy = BADGE_COPY[locale];
   return (
     <a
       href={IOS_APP_STORE_URL}
       aria-label={copy.label}
+      onClick={() => reportStoreTap({ source, locale })}
       className={cn(
         "flex h-12 w-[237px] items-center justify-center gap-2.5 rounded-full border border-white/25 bg-black text-white",
         "transition-[filter,transform] duration-150 ease-out hover:brightness-125 active:scale-[0.97]",

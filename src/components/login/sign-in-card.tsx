@@ -46,7 +46,7 @@ export function SignInCard({ signInAction, notice, privacy }: SignInCardProps) {
         <form action={signInAction}>
           <StravaConnectButton />
         </form>
-        <AppStoreButton />
+        <AppStoreButton source="signIn" />
         {/* Strava's guidelines ask apps that talk to it to say so with its own mark. */}
         <Image
           src="/brand/strava/powered-by-strava-white.svg"

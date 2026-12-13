@@ -125,7 +125,7 @@ export function ComparePage({ locale }: { locale: LandingLocale }) {
       </section>
 
       <div>
-        <AppStoreButton locale={locale} />
+        <AppStoreButton source="compare" locale={locale} />
       </div>
     </main>
   );

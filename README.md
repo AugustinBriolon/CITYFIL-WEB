@@ -107,6 +107,10 @@ scripts/seed-review-account.ts --confirm`: runs planned on real streets in two c
   route plans and 120 street reads an hour; past a cap the API answers 429 with `Retry-After`
   ([ADR 0049](docs/adr/0049-cap-costly-actions-per-runner-in-the-database.md),
   [ADR 0058](docs/adr/0058-enforce-the-measured-usage-caps.md)).
+- Counts taps on the website's App Store button per day, page and language in `store_taps`
+  (`POST /api/store-tap`, capped at 20 an hour per caller). Counters only, nothing about the visitor
+  ([ADR 0061](docs/adr/0061-count-app-store-button-taps-in-daily-counters.md)). Read them with
+  `SELECT day, source, locale, taps FROM store_taps ORDER BY day DESC`.
 - Sends security headers with every answer (`next.config.ts`): `X-Content-Type-Options`, `Referrer-Policy`,
   `X-Frame-Options: DENY`, `Permissions-Policy` and a `Content-Security-Policy` that allows this site, the CARTO
   basemap and avatar images only. Browsers post what it refuses to `/api/csp-report`, which logs one line per
