@@ -668,6 +668,16 @@ describe("round trips", () => {
     expect(plan(2).coordinates).not.toEqual(plan(1).coordinates);
     expect(plan(1).coordinates).toEqual(plan(0).coordinates);
   });
+
+  it("joins the streets of a city west of Greenwich and south of the equator just the same", () => {
+    // Streets meet where they are drawn on the same point: told by numbers that must hold for negative ones too.
+    const moved = ([lng, lat]: number[]): [number, number] => [lng! - 45.2, lat! - 70.9];
+    const streets = grid().map((street) => ({ ...street, coordinates: street.coordinates.map(moved) }));
+    const route = buildRunPlanRoute(streets, { budgetMeters: 1_600, start: moved(athlete), loop: true, salt: 0 });
+    expect(route.coordinates.at(-1)).toEqual(moved(athlete));
+    expect(route.uncoveredMeters).toBeGreaterThanOrEqual(1_200);
+    expect(route.jumpCount).toBeLessThanOrEqual(1);
+  });
 });
 
 describe("collection loops", () => {
