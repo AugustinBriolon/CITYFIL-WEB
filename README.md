@@ -94,9 +94,9 @@ scripts/seed-review-account.ts --confirm`: runs planned on real streets in two c
   ([ADR 0054](docs/adr/0054-deliver-pipeline-hops-through-vercel-queues.md)), with the runner's cities jumping the import queue.
   When that work finishes, a push goes to every device the runner registered (`POST /api/mobile/push-devices`,
   through APNs, [ADR 0031](docs/adr/0031-native-push-through-apns.md)) and to the older app's Expo token.
-  A cron every 10 minutes restarts any of that work left with nothing driving it
+  A cron every 30 minutes restarts any of that work left with nothing driving it
   ([ADR 0028](docs/adr/0028-queue-draining-import-hops-and-a-cron-watchdog.md),
-  [ADR 0053](docs/adr/0053-run-the-pipeline-watchdog-every-ten-minutes.md)).
+  [ADR 0057](docs/adr/0057-run-the-pipeline-watchdog-every-thirty-minutes.md)).
   See [ADR 0011](docs/adr/0011-first-login-sync-returns-a-page-then-notifies.md). Only plausible runs (≤ 7 m/s,
   ≤ 200 km) open new cities, and a runner has at most three cities queued for street import at once
   ([ADR 0030](docs/adr/0030-city-import-budget-and-plausible-runs.md)). The same limits decide street credit,
@@ -203,7 +203,7 @@ Defined in [`.env.example`](.env.example), loaded from `.env.local`.
 | `STRAVA_WEBHOOK_VERIFY_TOKEN`    | Shared secret echoed by Strava when validating the subscription | `openssl rand -hex 24`                              |
 | `STRAVA_WEBHOOK_SUBSCRIPTION_ID` | Optional; drops webhook events of any other subscription        | `pnpm strava:webhook:subscribe --show`              |
 | `ADMIN_PASSWORD_HASH`            | Optional; enables `/admin` (username `admin`). Hash only        | `printf %s 'password' \| pnpm admin:hash-password`  |
-| `CRON_SECRET`                    | Optional; lets Vercel's 10-minute cron restart stalled imports  | `openssl rand -hex 24`                              |
+| `CRON_SECRET`                    | Optional; lets Vercel's 30-minute cron restart stalled imports  | `openssl rand -hex 24`                              |
 | `APNS_KEY_ID`                    | Optional, with the two below; enables native push (APNs)        | Apple Developer → Keys → APNs key, 10 characters    |
 | `APNS_TEAM_ID`                   | Apple developer team id                                         | Apple Developer → Membership, 10 characters         |
 | `APNS_PRIVATE_KEY`               | The APNs key's `.p8` file, whole (PEM text)                     | Downloaded once when the key is created             |
@@ -258,8 +258,8 @@ pnpm osm:purge-non-communes
 
 See [ADR 0008](docs/adr/0008-street-coverage-from-osm-with-postgis.md) for matching rules.
 
-Runs imported from Strava's activity list only carry a summary trace, cut around the runner's home. The 10-minute
-cron fetches their full trace in the background, ten runs a tick, and matches them again
+Runs imported from Strava's activity list only carry a summary trace, cut around the runner's home. The 30-minute
+cron fetches their full trace in the background, thirty runs a tick, and matches them again
 ([ADR 0052](docs/adr/0052-match-runs-on-their-full-trace.md)). To catch up faster by hand (stops at Strava's rate
 limit; run it again a quarter of an hour later):
 

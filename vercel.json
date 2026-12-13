@@ -12,7 +12,7 @@
   "crons": [
     {
       "path": "/api/internal/cron/pipeline",
-      "schedule": "*/10 * * * *"
+      "schedule": "*/30 * * * *"
     },
     {
       "path": "/api/internal/cron/warm-city-pages",

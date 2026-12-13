@@ -7,13 +7,13 @@ import type { CityImportQueueService } from "./city-import-queue-service";
 import type { ConquestService } from "./conquest-service";
 import type { FullTraceService } from "./full-trace-service";
 
-/** Runners picked up per tick; the next tick, 10 minutes later (ADR 0053), takes the following ones. */
+/** Runners picked up per tick; the next tick, 30 minutes later (ADR 0057), takes the following ones. */
 export const MAX_RUNNERS_PER_TICK = 10;
 /**
- * Full traces read per tick (ADRs 0052, 0053): a tick every 10 minutes makes 15 a quarter hour and at most 1,440 a
- * day, under Strava's read limits of 200 and 2,000 with room for sign-ins, syncs and webhooks.
+ * Full traces read per tick (ADRs 0052, 0057): a tick every 30 minutes makes 30 in one burst and at most 1,440 a
+ * day, under Strava's read limits of 200 a quarter hour and 2,000 a day with room for sign-ins, syncs and webhooks.
  */
-export const FULL_TRACES_PER_TICK = 10;
+export const FULL_TRACES_PER_TICK = 30;
 
 type ImportQueue = Pick<CityImportQueueService, "drain" | "hasWork" | "hasImportSlot" | "reviveStalled">;
 

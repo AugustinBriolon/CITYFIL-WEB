@@ -4,7 +4,7 @@ import type { PipelineHop } from "./pipeline-hop";
 
 /**
  * Longer than a hop (300 s) plus a queue retry, so a live chain never loses it; short enough that a dead chain's
- * runner is picked up by the watchdog cron (every 10 minutes) soon after.
+ * runner is picked up by the watchdog cron (every 30 minutes) soon after.
  */
 export const PIPELINE_LEASE_MS = 15 * 60 * 1000;
 
