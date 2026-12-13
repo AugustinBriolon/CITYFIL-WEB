@@ -378,7 +378,7 @@ describe("street coverage in PostGIS", () => {
       expect(city!.coveredMeters).toBeLessThan(400);
     });
 
-    it("drops coverage with the run, and re-matches everything on demand", async () => {
+    it("drops coverage with the run once recounted, and re-matches everything on demand", async () => {
       const runner = await linkRunner(42);
       await linkCity(runner.id, 1001, "Squareville");
       await recordRun(runner.id, 1, encodeRoute(MAIN_STREET_LATITUDE, 2.001, 2.009));
@@ -388,6 +388,7 @@ describe("street coverage in PostGIS", () => {
       expect(await coverage.matchPendingActivities()).toBe(1);
 
       await activities.deleteForUser(runner.id, "1");
+      await coverage.refreshCityCoverage({ userId: runner.id });
       expect((await coverage.listCityCoverage(runner.id))[0]?.coveredMeters ?? 0).toBe(0);
     });
 
@@ -478,12 +479,13 @@ describe("street coverage in PostGIS", () => {
       const runner = await linkRunner(206);
       await recordRun(runner.id, 1, encodeRoute(MAIN_STREET_LATITUDE, 2.001, 2.009));
       await coverage.matchPendingActivities({ userId: runner.id });
-      const before = await storedMeters(runner.id);
+      const before = (await storedMeters(runner.id)).get(1001)!;
       await testDatabase.database.execute(sql`DELETE FROM runner_city_coverage`);
 
       await coverage.refreshCityCoverage();
 
-      expect(await storedMeters(runner.id)).toEqual(before);
+      // To the millimetre: the sum of the same lengths can differ in its last digit from one run to the next.
+      expect((await storedMeters(runner.id)).get(1001)).toBeCloseTo(before, 3);
     });
   });
 

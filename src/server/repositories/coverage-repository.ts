@@ -307,13 +307,6 @@ export function createCoverageRepository(
     WHERE covered.covered_share >= ${rules.minCoveredShare}
   `;
 
-  /** Best touched share per segment for this runner (soft % / partial credit). */
-  const segmentSharesForUser = (userId: string) => sql`
-    SELECT covered.segment_id, max(covered.covered_share)::float8 AS covered_share
-    FROM ${creditedSegmentsOf(userId)} AS covered
-    GROUP BY covered.segment_id
-  `;
-
   // Bound params are typed unknown; ::float8 avoids Postgres 42725 on unknown - unknown.
   const softCreditSql = (shareExpr: ReturnType<typeof sql>) => sql`
     CASE
@@ -548,21 +541,11 @@ export function createCoverageRepository(
         north: number | null;
         import_progress: number | null;
       }>(sql`
-        WITH shares AS (
-          ${segmentSharesForUser(userId)}
-        ),
-        -- Soft and strict metres in one pass: a segment is hard-covered exactly when its best share reaches the
-        -- threshold, so the runner's matches are read once instead of twice.
-        covered AS (
-          SELECT segment.area_id,
-                 sum(segment.length_meters * (${softCreditSql(sql`shares.covered_share`)}))::float8 AS covered_meters,
-                 sum(segment.length_meters) FILTER (
-                   WHERE shares.covered_share >= ${rules.minCoveredShare}::float8
-                 )::float8 AS strict_covered_meters
-          FROM street_segments AS segment
-          JOIN shares ON shares.segment_id = segment.id
-          WHERE segment.counts_for_coverage
-          GROUP BY segment.area_id
+        -- Stored when the runner's matches last changed (ADR 0059), not counted again on each read.
+        WITH covered AS (
+          SELECT area_id, covered_meters, strict_covered_meters
+          FROM runner_city_coverage
+          WHERE user_id = ${userId}
         )
         SELECT user_cities.osm_relation_id AS area_id,
                user_cities.name,
@@ -817,35 +800,11 @@ export function createCoverageRepository(
         areaIds.map((id) => sql`${id}`),
         sql`, `,
       )}]::int[]`;
-      // Same credit as CREDITED_SEGMENTS_SQL, but starting from the cities' segments: joining the all-runners union
-      // first sorted every match on disk (2.5 s for a 40k-segment city, 0.2 s this way).
       const rows = await database.execute<{ area_id: number; user_id: string; covered_meters: number }>(sql`
-        WITH city_segments AS MATERIALIZED (
-          SELECT id, area_id, length_meters FROM street_segments
-          WHERE area_id = ANY(${areas}) AND counts_for_coverage
-        ),
-        credited AS (
-          SELECT segment.id AS segment_id, matched.activity_id, matched.covered_share
-          FROM city_segments AS segment
-          JOIN activity_street_segments AS matched ON matched.segment_id = segment.id
-          UNION ALL
-          SELECT segment.id, matched.activity_id, matched.covered_share
-          FROM city_segments AS segment
-          JOIN street_segment_twins AS twin ON twin.twin_id = segment.id
-          JOIN activity_street_segments AS matched ON matched.segment_id = twin.segment_id
-        ),
-        shares AS (
-          SELECT activities.user_id, credited.segment_id, max(credited.covered_share)::float8 AS covered_share
-          FROM credited
-          JOIN activities ON activities.strava_activity_id = credited.activity_id
-          GROUP BY activities.user_id, credited.segment_id
-        )
-        SELECT segment.area_id::int AS area_id, shares.user_id,
-               sum(segment.length_meters * (${softCreditSql(sql`shares.covered_share`)}))::float8 AS covered_meters
-        FROM shares
-        JOIN city_segments AS segment ON segment.id = shares.segment_id
-        JOIN user_cities ON user_cities.user_id = shares.user_id AND user_cities.osm_relation_id = segment.area_id
-        GROUP BY segment.area_id, shares.user_id
+        SELECT stored.area_id::int AS area_id, stored.user_id, stored.covered_meters
+        FROM runner_city_coverage AS stored
+        JOIN user_cities ON user_cities.user_id = stored.user_id AND user_cities.osm_relation_id = stored.area_id
+        WHERE stored.area_id = ANY(${areas})
       `);
       return rows.map((row) => ({
         areaId: Number(row.area_id),

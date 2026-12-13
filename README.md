@@ -269,6 +269,15 @@ pnpm coverage:backfill-full-traces                    # every runner
 pnpm coverage:backfill-full-traces --user-id=<uuid>   # one runner
 ```
 
+What each runner covers of each city is stored in `runner_city_coverage` and rewritten whenever their runs are
+matched ([ADR 0059](docs/adr/0059-store-what-each-runner-covers-of-each-city.md)); city lists and rankings read
+it. Rebuild it after changing the coverage rules, or after touching matches or twins by hand:
+
+```bash
+pnpm coverage:refresh-city-coverage           # rebuild for everyone, then list any row that differs
+pnpm coverage:refresh-city-coverage --check   # only compare with the live figures
+```
+
 ## Tests
 
 | Type        | Command                 | Notes                                                                                                  |

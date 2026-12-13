@@ -98,13 +98,15 @@ describe("createStravaWebhookService", () => {
     expect(announceRun).not.toHaveBeenCalled();
   });
 
-  it("removes a run that Strava no longer returns", async () => {
+  it("removes a run that Strava no longer returns, and recounts what its runner covers", async () => {
     harness.strava.getActivity.mockResolvedValueOnce(harness.buildOwnedActivity({ id: "1001" }));
     await service.handleEvent(activityEvent());
+    const recount = vi.spyOn(harness.coverage, "refreshCityCoverage");
 
     await service.handleEvent(activityEvent({ aspect_type: "delete" }));
 
     expect(harness.activityRows.has("1001")).toBe(false);
+    expect(recount).toHaveBeenCalledExactlyOnceWith({ userId: expect.any(String) });
   });
 
   it("keeps a run when a forged delete event targets an activity that still exists", async () => {
