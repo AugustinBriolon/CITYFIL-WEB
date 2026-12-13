@@ -757,30 +757,44 @@ describe("collection loops", () => {
   }
   /** Colombes shape: a city barely started, its unfinished streets in hundreds of pockets. */
   const scattered = () => blocks(40, (id) => id % 7 !== 0);
+  /**
+   * The full suite runs files in parallel and slows a ~0.5 s plan to ~5 s. These tests guard against the
+   * three-minute search coming back, so their bounds sit an order of magnitude above a loaded run, not a quiet one.
+   */
+  const SCATTERED_PLAN_MAX_MS = 20_000;
+  const SCATTERED_TEST_TIMEOUT_MS = 60_000;
 
-  it("stays fast when hundreds of scraps are scattered over a large city", () => {
-    // Walking the whole tour and dropping one stop per walk took two minutes, past the app's timeout.
-    const { city, at } = scattered();
-
-    const startedAt = performance.now();
-    const route = buildRunPlanRoute(city, { budgetMeters: 10_000, start: at(20, 20), loop: true, salt: 1 });
-    const elapsedMs = performance.now() - startedAt;
-
-    expect(route.coordinates.at(-1)).toEqual(route.coordinates[0]);
-    expect(route.pathMeters).toBeLessThanOrEqual(10_000 * 1.1);
-    expect(route.uncoveredMeters).toBeGreaterThan(0);
-    // ~0.5 s; three minutes before.
-    expect(elapsedMs).toBeLessThan(3_000);
-  });
-
-  it("gives the same loop for the same request, however much searching it took", () => {
-    // The search stops on effort spent, not on the clock: a slow server must not draw another route.
-    const plan = () => {
+  it(
+    "stays fast when hundreds of scraps are scattered over a large city",
+    () => {
+      // Walking the whole tour and dropping one stop per walk took two minutes, past the app's timeout.
       const { city, at } = scattered();
-      return buildRunPlanRoute(city, { budgetMeters: 10_000, start: at(20, 20), loop: true, salt: 1 });
-    };
-    expect(plan().coordinates).toEqual(plan().coordinates);
-  });
+
+      const startedAt = performance.now();
+      const route = buildRunPlanRoute(city, { budgetMeters: 10_000, start: at(20, 20), loop: true, salt: 1 });
+      const elapsedMs = performance.now() - startedAt;
+
+      expect(route.coordinates.at(-1)).toEqual(route.coordinates[0]);
+      expect(route.pathMeters).toBeLessThanOrEqual(10_000 * 1.1);
+      expect(route.uncoveredMeters).toBeGreaterThan(0);
+      // ~0.5 s alone, ~5 s under the full suite; three minutes before.
+      expect(elapsedMs).toBeLessThan(SCATTERED_PLAN_MAX_MS);
+    },
+    SCATTERED_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "gives the same loop for the same request, however much searching it took",
+    () => {
+      // The search stops on effort spent, not on the clock: a slow server must not draw another route.
+      const plan = () => {
+        const { city, at } = scattered();
+        return buildRunPlanRoute(city, { budgetMeters: 10_000, start: at(20, 20), loop: true, salt: 1 });
+      };
+      expect(plan().coordinates).toEqual(plan().coordinates);
+    },
+    SCATTERED_TEST_TIMEOUT_MS,
+  );
 
   it("plans a short loop in a city far larger than the run without walking the whole city", () => {
     // Paris shape: 16,000 streets, none run. A 3 km loop cannot leave the few blocks around its start.
