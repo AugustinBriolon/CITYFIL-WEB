@@ -8,7 +8,14 @@ const KEEP_ATTEMPTS = sql`interval '2 days'`;
 export type ReviewAccessRepository = {
   /** Failed review sign-ins since `since`, from one client when `clientKey` is given, from anyone otherwise. */
   countFailures: (since: Date, clientKey?: string) => Promise<number>;
-  record: (clientKey: string, succeeded: boolean) => Promise<void>;
+  /**
+   * Records an attempt as a wrong code before it is counted or compared, so attempts arriving together each see the
+   * others. Returns its id, to settle it with `succeed` or take it back with `forget`.
+   */
+  begin: (clientKey: string) => Promise<number>;
+  succeed: (attemptId: number) => Promise<void>;
+  /** For an attempt refused before its code was compared: it was no guess. */
+  forget: (attemptId: number) => Promise<void>;
 };
 
 export function createReviewAccessRepository(database: Database): ReviewAccessRepository {
@@ -24,11 +31,20 @@ export function createReviewAccessRepository(database: Database): ReviewAccessRe
       return row?.failures ?? 0;
     },
 
-    async record(clientKey, succeeded) {
-      await database.execute(sql`
-        INSERT INTO review_access_attempts (client_key, succeeded) VALUES (${clientKey}, ${succeeded})
+    async begin(clientKey) {
+      const [row] = await database.execute<{ id: number }>(sql`
+        INSERT INTO review_access_attempts (client_key, succeeded) VALUES (${clientKey}, false) RETURNING id
       `);
       await database.execute(sql`DELETE FROM review_access_attempts WHERE attempted_at < now() - ${KEEP_ATTEMPTS}`);
+      return Number(row!.id);
+    },
+
+    async succeed(attemptId) {
+      await database.execute(sql`UPDATE review_access_attempts SET succeeded = true WHERE id = ${attemptId}`);
+    },
+
+    async forget(attemptId) {
+      await database.execute(sql`DELETE FROM review_access_attempts WHERE id = ${attemptId}`);
     },
   };
 }

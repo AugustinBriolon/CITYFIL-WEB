@@ -60,7 +60,7 @@ runs; this package is the web globe plus the mobile API.
   which only the finishing run takes ([ADR 0026](docs/adr/0026-collection-loops-leave-short-dead-ends.md)). `GET /api/mobile/cities/:areaId/finish` gives the length of one run
   that finishes the city, for the same route shape (`loop=0` for one way).
 - App Review: `POST /api/mobile/auth/review` exchanges `REVIEW_ACCESS_CODE` for a session on the demo account
-  (`REVIEW_ACCESS_USER_ID`). Wrong codes are capped at 5 per client per 15 minutes and 50 per day in total
+  (`REVIEW_ACCESS_USER_ID`). Wrong codes are capped at 5 per client per 15 minutes and 50 per day in total, even when sent together
   ([ADR 0027](docs/adr/0027-review-access-attempt-limits.md)); remove the code once review is done. The demo account
   is created (or recreated, if a reviewer deleted it) by `pnpm exec tsx --env-file=.env.local
 scripts/seed-review-account.ts --confirm`: runs planned on real streets in two cities no real runner uses.
