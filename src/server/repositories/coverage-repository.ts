@@ -689,23 +689,35 @@ export function createCoverageRepository(
         areaIds.map((id) => sql`${id}`),
         sql`, `,
       )}]::int[]`;
+      // Same credit as CREDITED_SEGMENTS_SQL, but starting from the cities' segments: joining the all-runners union
+      // first sorted every match on disk (2.5 s for a 40k-segment city, 0.2 s this way).
       const rows = await database.execute<{ area_id: number; user_id: string; covered_meters: number }>(sql`
-        WITH shares AS (
-          SELECT segment.area_id, activities.user_id, covered.segment_id,
-                 max(covered.covered_share)::float8 AS covered_share
-          FROM street_segments AS segment
-          JOIN ${creditedSegments} AS covered ON covered.segment_id = segment.id
-          JOIN activities ON activities.strava_activity_id = covered.activity_id
-          JOIN user_cities ON user_cities.user_id = activities.user_id
-                          AND user_cities.osm_relation_id = segment.area_id
-          WHERE segment.area_id = ANY(${areas}) AND segment.counts_for_coverage
-          GROUP BY segment.area_id, activities.user_id, covered.segment_id
+        WITH city_segments AS MATERIALIZED (
+          SELECT id, area_id, length_meters FROM street_segments
+          WHERE area_id = ANY(${areas}) AND counts_for_coverage
+        ),
+        credited AS (
+          SELECT segment.id AS segment_id, matched.activity_id, matched.covered_share
+          FROM city_segments AS segment
+          JOIN activity_street_segments AS matched ON matched.segment_id = segment.id
+          UNION ALL
+          SELECT segment.id, matched.activity_id, matched.covered_share
+          FROM city_segments AS segment
+          JOIN street_segment_twins AS twin ON twin.twin_id = segment.id
+          JOIN activity_street_segments AS matched ON matched.segment_id = twin.segment_id
+        ),
+        shares AS (
+          SELECT activities.user_id, credited.segment_id, max(credited.covered_share)::float8 AS covered_share
+          FROM credited
+          JOIN activities ON activities.strava_activity_id = credited.activity_id
+          GROUP BY activities.user_id, credited.segment_id
         )
-        SELECT shares.area_id::int AS area_id, shares.user_id,
+        SELECT segment.area_id::int AS area_id, shares.user_id,
                sum(segment.length_meters * (${softCreditSql(sql`shares.covered_share`)}))::float8 AS covered_meters
         FROM shares
-        JOIN street_segments AS segment ON segment.id = shares.segment_id
-        GROUP BY shares.area_id, shares.user_id
+        JOIN city_segments AS segment ON segment.id = shares.segment_id
+        JOIN user_cities ON user_cities.user_id = shares.user_id AND user_cities.osm_relation_id = segment.area_id
+        GROUP BY segment.area_id, shares.user_id
       `);
       return rows.map((row) => ({
         areaId: Number(row.area_id),
