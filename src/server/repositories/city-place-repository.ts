@@ -7,6 +7,9 @@ import type { Database } from "@/server/db/client";
 /** A place as OpenStreetMap draws it: the rings of a park or wood, or the lines of a waterway. */
 export type PlaceShape = { kind: PlaceKind; name: string; lines: Position[][] };
 
+/** At least {@link WATERSIDE_METERS} in degrees up to 77° of latitude: the box the spatial index searches. */
+const WATERSIDE_BOX_DEGREES = 0.005;
+
 /** Parks, woods and waterways of each city, kept as figures (ADR 0062). */
 export type CityPlaceRepository = {
   /**
@@ -47,15 +50,25 @@ export function createCityPlaceRepository(database: Database): CityPlaceReposito
           )
           SELECT ${areaId}, shape.kind, shape.name,
                  CASE WHEN shape.kind <> 'water' THEN ST_Area(shape.geom::geography) END,
-                 coalesce((
+                 -- Two queries, not one CASE in a WHERE: the spatial index only serves a plain "&&" condition.
+                 coalesce(CASE WHEN shape.kind = 'water' THEN (
+                   SELECT sum(near.length_meters) FROM (
+                     -- Line by line, so each search box stays small; a segment near two lines counts once.
+                     SELECT DISTINCT segment.id, segment.length_meters
+                     FROM line JOIN street_segments AS segment
+                       ON segment.area_id = ${areaId}
+                      AND segment.path && ST_Expand(line.geom, ${WATERSIDE_BOX_DEGREES})
+                      AND segment.highway IN ('pedestrian', 'footway', 'path')
+                      AND ST_DWithin(segment.path::geography, line.geom::geography, ${WATERSIDE_METERS})
+                     WHERE line.kind = shape.kind AND line.name = shape.name
+                   ) AS near
+                 ) ELSE (
                    SELECT sum(segment.length_meters) FROM street_segments AS segment
                    WHERE segment.area_id = ${areaId}
                      AND segment.highway <> 'steps'
-                     AND CASE WHEN shape.kind = 'water'
-                           THEN segment.highway IN ('pedestrian', 'footway', 'path')
-                             AND ST_DWithin(segment.path::geography, shape.geom::geography, ${WATERSIDE_METERS})
-                           ELSE ST_Contains(shape.geom, ST_LineInterpolatePoint(segment.path, 0.5)) END
-                 ), 0)
+                     AND segment.path && shape.geom
+                     AND ST_Contains(shape.geom, ST_LineInterpolatePoint(segment.path, 0.5))
+                 ) END, 0)
           FROM shape
           WHERE shape.geom IS NOT NULL AND NOT ST_IsEmpty(shape.geom)
         `);
