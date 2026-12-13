@@ -22,7 +22,7 @@ type Dependencies = {
   activities: ActivityRepository;
   strava: StravaClient;
   tokens: StravaTokenService;
-  coverage: Pick<CoverageRepository, "matchPendingActivities" | "listCityCoverage">;
+  coverage: Pick<CoverageRepository, "matchPendingActivities" | "listCityCoverage" | "refreshCityCoverage">;
   /** Absent: runs are imported without telling the runner what they conquered. */
   runNotify?: Pick<RunNotifyService, "announceRun" | "announceBadges">;
   /**
@@ -62,6 +62,12 @@ export function createStravaWebhookService({
     }
   }
 
+  /** Deletes a run, then recounts what its runner covers: its matched streets went with it. */
+  async function forgetActivity(userId: string, activityId: StravaId) {
+    await activities.deleteForUser(userId, activityId);
+    await coverage.refreshCityCoverage({ userId }).catch((error: unknown) => console.error(error));
+  }
+
   async function reconcileActivity(athleteId: StravaId, activityId: StravaId) {
     const account = await accounts.findByAthleteId(athleteId);
     if (!account) return;
@@ -97,11 +103,11 @@ export function createStravaWebhookService({
             .catch((error: unknown) => console.error("Badge refresh failed", error));
         }
       } else {
-        await activities.deleteForUser(account.userId, activityId);
+        await forgetActivity(account.userId, activityId);
       }
     } catch (error) {
       if (!(error instanceof StravaApiError && error.isNotFound)) throw error;
-      await activities.deleteForUser(account.userId, activityId);
+      await forgetActivity(account.userId, activityId);
     }
   }
 

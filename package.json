@@ -24,6 +24,7 @@
     "coverage:rematch": "tsx --env-file=.env.local scripts/rematch-coverage.ts",
     "coverage:backfill-full-traces": "tsx --env-file=.env.local scripts/backfill-full-traces.ts",
     "coverage:backfill-street-offsets": "tsx --env-file=.env.local scripts/backfill-street-offsets.ts",
+    "coverage:refresh-city-coverage": "tsx --env-file=.env.local scripts/refresh-city-coverage.ts",
     "osm:enqueue-france-communes": "tsx --env-file=.env.local scripts/enqueue-france-communes.ts",
     "areas:backfill-identity": "tsx --env-file=.env.local scripts/backfill-area-identity.ts",
     "stats:backfill": "tsx --env-file=.env.local scripts/backfill-runner-stats.ts",

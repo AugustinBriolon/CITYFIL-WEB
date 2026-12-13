@@ -45,6 +45,13 @@ export type CoverageRepository = {
    * imported there. Returns how many were marked.
    */
   markActivitiesPendingInBox: (areaId: number, box: TileBox) => Promise<number>;
+  /**
+   * Rewrites `runner_city_coverage` (ADR 0059) from the matches as they stand: for one runner, or for everyone.
+   * Matching does it for the runners it matched; anything else that changes matches or twins must call this.
+   */
+  refreshCityCoverage: (scope?: { userId: string }) => Promise<void>;
+  /** Rows of `runner_city_coverage` that differ from what the matches give now; empty when the table is true. */
+  findCityCoverageDrift: () => Promise<CityCoverageDrift[]>;
   listCityCoverage: (userId: string) => Promise<CityCoverage[]>;
   /** Covered street geometry per city (merged), for map layers; one city only when `areaId` is given. */
   getCoveredStreets: (userId: string, areaId?: number) => Promise<CoveredStreets>;
@@ -107,6 +114,14 @@ export type CoverageRepository = {
   listCityRankings: (
     areaIds: readonly number[],
   ) => Promise<{ areaId: number; userId: string; coveredMeters: number }[]>;
+};
+
+/** One runner and city whose stored covered metres differ from the live ones; null where a side has no row. */
+export type CityCoverageDrift = {
+  userId: string;
+  areaId: number;
+  storedMeters: number | null;
+  liveMeters: number | null;
 };
 
 export type RunPlanRequestOptions = { salt?: number; start?: LngLat; loop?: boolean };
@@ -309,6 +324,55 @@ export function createCoverageRepository(
     END
   `;
 
+  /**
+   * Covered metres per runner and city, computed from the matches: the one definition of city coverage, which
+   * `runner_city_coverage` stores (ADR 0059). `runners` is a query giving the runner ids to compute.
+   */
+  const cityCoverageOf = (runners: SQL) => sql`
+    WITH mine AS MATERIALIZED (
+      SELECT activities.user_id, matched.segment_id, matched.covered_share
+      FROM activities
+      JOIN activity_street_segments AS matched ON matched.activity_id = activities.strava_activity_id
+      WHERE activities.user_id IN (${runners})
+    ),
+    credited AS (
+      SELECT user_id, segment_id, covered_share FROM mine
+      UNION ALL
+      SELECT mine.user_id, twin.twin_id, mine.covered_share
+      FROM mine
+      JOIN street_segment_twins AS twin ON twin.segment_id = mine.segment_id
+    ),
+    shares AS (
+      SELECT user_id, segment_id, max(covered_share)::float8 AS covered_share
+      FROM credited
+      GROUP BY user_id, segment_id
+    )
+    SELECT shares.user_id, segment.area_id,
+           sum(segment.length_meters * (${softCreditSql(sql`shares.covered_share`)}))::float8 AS covered_meters,
+           coalesce(
+             sum(segment.length_meters) FILTER (WHERE shares.covered_share >= ${rules.minCoveredShare}::float8), 0
+           )::float8 AS strict_covered_meters
+    FROM shares
+    JOIN street_segments AS segment ON segment.id = shares.segment_id
+    WHERE segment.counts_for_coverage
+    GROUP BY shares.user_id, segment.area_id
+  `;
+
+  /** Rewrites the stored coverage of `runners`; must run inside a transaction, after their matches were written. */
+  async function storeCityCoverage(transaction: Pick<Database, "execute">, runners: SQL): Promise<void> {
+    // One writer per runner at a time, in a fixed order: two refreshes of the same runner would otherwise each
+    // store what they saw before the other's matches were committed.
+    await transaction.execute(sql`
+      SELECT pg_advisory_xact_lock(hashtextextended(runner.id::text, 59))
+      FROM (SELECT DISTINCT listed.id FROM (${runners}) AS listed(id) ORDER BY listed.id) AS runner
+    `);
+    await transaction.execute(sql`DELETE FROM runner_city_coverage WHERE user_id IN (${runners})`);
+    await transaction.execute(sql`
+      INSERT INTO runner_city_coverage (user_id, area_id, covered_meters, strict_covered_meters)
+      ${cityCoverageOf(runners)}
+    `);
+  }
+
   return {
     async hasPendingMatch(scope) {
       const [row] = await database.execute<{ pending: boolean }>(sql`
@@ -379,6 +443,10 @@ export function createCoverageRepository(
         await transaction.execute(
           sql`UPDATE activities SET coverage_matched_at = now() WHERE strava_activity_id IN (${activityIds})`,
         );
+        await storeCityCoverage(
+          transaction,
+          sql`SELECT user_id FROM activities WHERE strava_activity_id IN (${activityIds})`,
+        );
         return pending.length;
       });
     },
@@ -434,6 +502,36 @@ export function createCoverageRepository(
         RETURNING strava_activity_id
       `);
       return rows.length;
+    },
+
+    async refreshCityCoverage(scope) {
+      const runners = scope ? sql`SELECT ${scope.userId}::uuid` : sql`SELECT id FROM users`;
+      await database.transaction((transaction) => storeCityCoverage(transaction, runners));
+    },
+
+    async findCityCoverageDrift() {
+      const rows = await database.execute<{
+        user_id: string;
+        area_id: string;
+        stored_meters: number | null;
+        live_meters: number | null;
+      }>(sql`
+        WITH live AS (${cityCoverageOf(sql`SELECT id FROM users`)})
+        SELECT coalesce(stored.user_id, live.user_id) AS user_id,
+               coalesce(stored.area_id, live.area_id) AS area_id,
+               stored.covered_meters AS stored_meters, live.covered_meters AS live_meters
+        FROM runner_city_coverage AS stored
+        FULL JOIN live ON live.user_id = stored.user_id AND live.area_id = stored.area_id
+        WHERE stored.user_id IS NULL OR live.user_id IS NULL
+           OR abs(stored.covered_meters - live.covered_meters) > 0.01
+           OR abs(stored.strict_covered_meters - live.strict_covered_meters) > 0.01
+      `);
+      return rows.map((row) => ({
+        userId: row.user_id,
+        areaId: Number(row.area_id),
+        storedMeters: row.stored_meters,
+        liveMeters: row.live_meters,
+      }));
     },
 
     async listCityCoverage(userId) {

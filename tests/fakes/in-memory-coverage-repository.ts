@@ -42,6 +42,10 @@ export function createInMemoryCoverageRepository(
     async markActivitiesPendingInBox() {
       return 0;
     },
+    async refreshCityCoverage() {},
+    async findCityCoverageDrift() {
+      return [];
+    },
     async listCityCoverage() {
       return [];
     },

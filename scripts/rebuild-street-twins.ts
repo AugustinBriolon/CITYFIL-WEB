@@ -1,9 +1,11 @@
 import { createDatabase } from "../src/server/db/client";
 import { createAreaRepository } from "../src/server/repositories/area-repository";
+import { createCoverageRepository } from "../src/server/repositories/coverage-repository";
 
 /**
  * Recomputes twin carriageways (ADR 0023) for every imported city, or for the ones given by relation id.
- * Only `street_segment_twins` is written: no street, run or credit is touched. Safe to run again.
+ * No street or run is touched; what each runner covers is recounted at the end, since twins credit streets
+ * (ADR 0059). Safe to run again.
  *
  * Usage:
  *   pnpm exec tsx --env-file=.env.local scripts/rebuild-street-twins.ts
@@ -12,7 +14,8 @@ import { createAreaRepository } from "../src/server/repositories/area-repository
 async function main() {
   const connectionUrl = process.env.DATABASE_URL;
   if (!connectionUrl) throw new Error("DATABASE_URL is required");
-  const areas = createAreaRepository(createDatabase(connectionUrl));
+  const database = createDatabase(connectionUrl);
+  const areas = createAreaRepository(database);
 
   const requested = process.argv.slice(2).map(Number);
   if (requested.some((id) => !Number.isInteger(id) || id <= 0))
@@ -27,6 +30,7 @@ async function main() {
     total += stored;
     console.log(`${city.name}: ${stored} twin rows`);
   }
+  await createCoverageRepository(database).refreshCityCoverage();
   console.log(`Done: ${total} twin rows over ${cities.length} cities`);
 }
 

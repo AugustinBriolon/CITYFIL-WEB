@@ -493,6 +493,27 @@ export const pipelineLeases = pgTable(
   (table) => [primaryKey({ columns: [table.userId, table.chain] })],
 );
 
+/**
+ * What each runner has covered of each city (ADR 0059): the figures city lists and rankings read. Derived from
+ * `activity_street_segments`, rewritten for a runner whenever their matches change; safe to rebuild at any time
+ * with `pnpm coverage:refresh-city-coverage`. A runner with nothing matched in a city has no row.
+ */
+export const runnerCityCoverage = pgTable(
+  "runner_city_coverage",
+  {
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    areaId: bigint({ mode: "number" }).notNull(),
+    /** Street metres with partial credit (ADR 0013). */
+    coveredMeters: doublePrecision().notNull(),
+    /** Street metres of segments fully covered: what decides a finished city. */
+    strictCoveredMeters: doublePrecision().notNull(),
+    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.areaId] }), index().on(table.areaId)],
+);
+
 export type User = typeof users.$inferSelect;
 export type StravaAccount = typeof stravaAccounts.$inferSelect;
 export type Activity = typeof activities.$inferSelect;

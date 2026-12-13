@@ -410,6 +410,83 @@ describe("street coverage in PostGIS", () => {
     });
   });
 
+  describe("stored city coverage (ADR 0059)", () => {
+    const storedMeters = async (userId: string) => {
+      const rows = await testDatabase.database.execute<{ area_id: string; covered_meters: number }>(
+        sql`SELECT area_id, covered_meters FROM runner_city_coverage WHERE user_id = ${userId}`,
+      );
+      return new Map(rows.map((row) => [Number(row.area_id), row.covered_meters]));
+    };
+
+    beforeEach(async () => {
+      await areas.replaceArea(squareCity);
+    });
+
+    it("is written by matching, for the runner matched only", async () => {
+      const runner = await linkRunner(201);
+      const other = await linkRunner(202);
+      await recordRun(runner.id, 1, encodeRoute(MAIN_STREET_LATITUDE, 2.001, 2.009));
+
+      await coverage.matchPendingActivities({ userId: runner.id });
+
+      expect((await storedMeters(runner.id)).get(1001)).toBeGreaterThan(400);
+      expect(await storedMeters(other.id)).toEqual(new Map());
+      expect(await coverage.findCityCoverageDrift()).toEqual([]);
+    });
+
+    it("grows with each run and never drifts from the matches", async () => {
+      const runner = await linkRunner(203);
+      await recordRun(runner.id, 1, encodeRoute(MAIN_STREET_LATITUDE, 2.001, 2.004));
+      await coverage.matchPendingActivities({ userId: runner.id });
+      const first = (await storedMeters(runner.id)).get(1001)!;
+
+      await recordRun(runner.id, 2, encodeRoute(MAIN_STREET_LATITUDE, 2.004, 2.009));
+      await coverage.matchPendingActivities({ userId: runner.id });
+
+      expect((await storedMeters(runner.id)).get(1001)).toBeGreaterThan(first);
+      expect(await coverage.findCityCoverageDrift()).toEqual([]);
+    });
+
+    it("loses the streets of a deleted run once refreshed, and reports the drift until then", async () => {
+      const runner = await linkRunner(204);
+      const run = await recordRun(runner.id, 1, encodeRoute(MAIN_STREET_LATITUDE, 2.001, 2.009));
+      await coverage.matchPendingActivities({ userId: runner.id });
+
+      await activities.deleteForUser(runner.id, run.stravaActivityId);
+      expect(await coverage.findCityCoverageDrift()).toHaveLength(1);
+
+      await coverage.refreshCityCoverage({ userId: runner.id });
+      expect(await storedMeters(runner.id)).toEqual(new Map());
+      expect(await coverage.findCityCoverageDrift()).toEqual([]);
+    });
+
+    it("follows a city whose streets are imported again", async () => {
+      const runner = await linkRunner(205);
+      await recordRun(runner.id, 1, encodeRoute(MAIN_STREET_LATITUDE, 2.001, 2.009));
+      await coverage.matchPendingActivities({ userId: runner.id });
+
+      // Main Street is gone from the new import: nothing of this run is left to credit.
+      await coverage.markActivitiesPendingForArea(1001);
+      await areas.replaceArea({ ...squareCity, streets: squareCity.streets.slice(1) });
+      await coverage.matchPendingActivities();
+
+      expect(await coverage.findCityCoverageDrift()).toEqual([]);
+      expect((await storedMeters(runner.id)).get(1001) ?? 0).toBeLessThan(60);
+    });
+
+    it("rebuilds everyone's rows from nothing", async () => {
+      const runner = await linkRunner(206);
+      await recordRun(runner.id, 1, encodeRoute(MAIN_STREET_LATITUDE, 2.001, 2.009));
+      await coverage.matchPendingActivities({ userId: runner.id });
+      const before = await storedMeters(runner.id);
+      await testDatabase.database.execute(sql`DELETE FROM runner_city_coverage`);
+
+      await coverage.refreshCityCoverage();
+
+      expect(await storedMeters(runner.id)).toEqual(before);
+    });
+  });
+
   describe("plausible runs only (ADR 0048)", () => {
     const alongMainStreet = encodeRoute(MAIN_STREET_LATITUDE, 2.0005, 2.0095);
 
