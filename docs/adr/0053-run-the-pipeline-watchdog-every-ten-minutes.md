@@ -5,7 +5,8 @@ Date: 2026-12-11
 ## Status
 
 Accepted. Amends [ADR 0028](0028-queue-draining-import-hops-and-a-cron-watchdog.md) (cron cadence) and
-[ADR 0052](0052-match-runs-on-their-full-trace.md) (full traces per tick).
+[ADR 0052](0052-match-runs-on-their-full-trace.md) (full traces per tick). Superseded by
+[ADR 0057](0057-run-the-pipeline-watchdog-every-thirty-minutes.md) (every 30 minutes, thirty full traces a tick).
 
 ## Context
 
