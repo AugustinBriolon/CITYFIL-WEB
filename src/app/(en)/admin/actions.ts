@@ -52,12 +52,12 @@ export async function adminSetRankingStatus(userId: string, rankingStatus: strin
   return { status: "success", message: RANKING_STATUS_MESSAGE[parsed] };
 }
 
-/** Ends every mobile session of a runner, for a lost phone or a leaked token. Nothing of theirs is deleted. */
+/** Ends every app and website session of a runner, for a lost phone or a leaked token. Nothing of theirs is deleted. */
 export async function adminRevokeSessions(userId: string): Promise<AdminActionResult> {
   const id = await authorize("revoke-sessions", userId);
   if (!id) return INVALID_ACCOUNT;
   await getServices().users.revokeSessions(id, new Date());
-  return { status: "success", message: "Signed out of the app everywhere" };
+  return { status: "success", message: "Signed out of the app and the website everywhere" };
 }
 
 export async function adminSyncRuns(userId: string): Promise<RunSyncActionResult> {

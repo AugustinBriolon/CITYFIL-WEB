@@ -27,8 +27,8 @@ runs; this package is the web globe plus the mobile API.
   sync health, search, force sync, visibility change, a reversible hold out of every ranking
   ([ADR 0047](docs/adr/0047-activity-provenance-and-an-admin-hold-on-rankings.md)), signals on histories that do not look like running
   (a trace drawn on the street centre line, too much new street in a week, an impossible trip between two runs:
-  [ADR 0051](docs/adr/0051-flag-runners-whose-history-does-not-look-like-running.md)), signing a runner out of the app on every device
-  ([ADR 0050](docs/adr/0050-revoke-mobile-sessions-with-a-valid-from-date.md)) and deletion, plus launch metrics (weekly sign-ups and active
+  [ADR 0051](docs/adr/0051-flag-runners-whose-history-does-not-look-like-running.md)), signing a runner out of the app and the website on every device
+  ([ADR 0050](docs/adr/0050-revoke-mobile-sessions-with-a-valid-from-date.md), [ADR 0060](docs/adr/0060-revoke-website-sessions-with-the-same-valid-from-date.md)) and deletion, plus launch metrics (weekly sign-ups and active
   runners, share of runners who ran in week 1 and week 5 after joining). See
   [ADR 0016](docs/adr/0016-admin-console-with-a-separate-password-identity.md).
 - Lets runners permanently delete their data, which also revokes Strava access, and publishes a privacy policy at

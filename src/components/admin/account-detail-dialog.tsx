@@ -167,7 +167,10 @@ function AccountDetail({
             {pendingAction === "sync" ? "Syncing…" : "Force sync"}
           </Button>
         </PanelRow>
-        <PanelRow label="App sessions" description="For a lost phone: the runner signs in with Strava again">
+        <PanelRow
+          label="Sessions"
+          description="For a lost phone or a shared computer: the runner signs in with Strava again"
+        >
           <Button
             variant="outline"
             size="sm"

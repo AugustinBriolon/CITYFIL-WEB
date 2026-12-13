@@ -5,17 +5,20 @@ import { cache } from "react";
 
 import { auth } from "@/auth";
 import type { User } from "@/server/db/schema";
+import { isSessionRevoked } from "@/server/mobile/session-token";
 import { getServices } from "@/server/services";
 
 /**
- * Resolves the signed-in user from the session cookie AND the database, so a user
- * deleted after a Strava deauthorization is treated as signed out.
+ * Resolves the signed-in user from the session cookie AND the database, so a user deleted after a Strava
+ * deauthorization, or signed out everywhere after this cookie was issued (ADR 0060), is treated as signed out.
  */
 export const getCurrentUser = cache(async (): Promise<User | null> => {
   const session = await auth();
   const userId = session?.user?.id;
   if (!userId) return null;
-  return (await getServices().users.findById(userId)) ?? null;
+  const user = await getServices().users.findById(userId);
+  if (!user || isSessionRevoked(new Date(session.user.signedInAt), user.sessionsValidFrom)) return null;
+  return user;
 });
 
 export async function requireCurrentUser(): Promise<User> {

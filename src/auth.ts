@@ -10,8 +10,11 @@ import { toAthleteIdentity } from "@/server/strava/strava-profile";
 
 declare module "next-auth" {
   interface Session {
-    /** `id` is empty for the admin, who is not a runner; `role` is set only while the admin session is fresh. */
-    user: { id: string; role?: "admin" };
+    /**
+     * `id` is empty for the admin, who is not a runner; `role` is set only while the admin session is fresh.
+     * `signedInAt` (epoch ms) is when the runner signed in with Strava, 0 for a cookie older than the claim.
+     */
+    user: { id: string; role?: "admin"; signedInAt: number };
   }
 }
 
@@ -67,8 +70,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           expiresAtEpochSeconds: account.expires_at,
         },
       });
-      // Only the internal id is kept in the cookie; Strava tokens stay encrypted in the database.
-      return { sub: userId, userId };
+      // Only the internal id is kept in the cookie; Strava tokens stay encrypted in the database. The JWT's own
+      // `iat` is reset each time the cookie is renewed, so the sign-in time is kept apart for revocation (ADR 0060).
+      return { sub: userId, userId, signedInAt: Date.now() };
     },
     session({ session, token }) {
       const isAdmin = token.role === "admin" && isAdminSessionFresh(token.adminIssuedAt);
@@ -76,6 +80,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         ...session.user,
         id: typeof token.userId === "string" ? token.userId : "",
         role: isAdmin ? "admin" : undefined,
+        signedInAt: typeof token.signedInAt === "number" ? token.signedInAt : 0,
       };
       return session;
     },
