@@ -1,3 +1,4 @@
+import { placesToShow, type CityPlace } from "@/lib/cities/city-places";
 import "server-only";
 
 import { unstable_cache } from "next/cache";
@@ -43,6 +44,8 @@ export type CityPageData = {
   streets: { kind: "neverRun" | "longest"; items: PublicStreet[] };
   neighbours: CityNeighbour[];
   board: PublicCityBoard;
+  /** Parks, woods and watersides worth naming, the largest first (ADR 0062); empty until the city's places are read. */
+  places: CityPlace[];
   /** A local runner's guide to the city, when one is written. */
   guide: CityGuide | null;
 };
@@ -64,15 +67,16 @@ export const listCityPages = unstable_cache(
 /** The database part of a city page, cached a day. */
 export const loadCityFigures = unstable_cache(
   async (slug: string): Promise<Omit<CityPageData, "guide"> | null> => {
-    const { publicCities, conquest } = getServices();
+    const { publicCities, cityPlaces, conquest } = getServices();
     const city = await publicCities.findBySlug(slug);
     if (!city) return null;
     const kind = streetListKind(city);
-    const [coveredMeters, streets, neighbours, board] = await Promise.all([
+    const [coveredMeters, streets, neighbours, board, places] = await Promise.all([
       publicCities.communityCoveredMeters(city.areaId),
       publicCities.listLongestStreets(city.areaId, { neverRun: kind === "neverRun", limit: STREETS_SHOWN }),
       publicCities.listNeighbours(city.areaId, NEIGHBOURS_SHOWN),
       conquest.getPublicCityBoard(city.areaId, city.streetLengthMeters, RANKING_SHOWN),
+      cityPlaces.list(city.areaId),
     ]);
     return {
       city: toListing(city),
@@ -81,6 +85,7 @@ export const loadCityFigures = unstable_cache(
       streets: { kind, items: streets },
       neighbours,
       board,
+      places: placesToShow(places),
     };
   },
   ["city-page"],

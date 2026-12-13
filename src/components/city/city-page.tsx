@@ -45,12 +45,25 @@ export function CityPage({ data, webAppHref }: { data: CityPageData; webAppHref:
 
       <StatGrid stats={copy.stats} caption={copy.factsCaption} footnote={copy.statsFootnote} />
 
-      {data.guide && (
-        <section aria-labelledby="guide" className="flex flex-col gap-4">
-          <h2 id="guide" className={PROSE_SECTION_TITLE}>
+      {(copy.places.length > 0 || data.guide) && (
+        <section aria-labelledby="ou-courir" className="flex flex-col gap-4">
+          <h2 id="ou-courir" className={PROSE_SECTION_TITLE}>
             {copy.guideTitle}
           </h2>
-          {data.guide.blocks.map((block, index) =>
+          {copy.places.length > 0 && (
+            <>
+              <ul className="flex flex-col">
+                {copy.places.map((place) => (
+                  <li key={place.name} className="flex justify-between gap-4 border-b border-border py-2 text-sm">
+                    <span>{place.name}</span>
+                    <span className="text-right text-muted-foreground tabular-nums">{place.detail}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="text-xs text-muted-foreground">{copy.placesNote}</p>
+            </>
+          )}
+          {data.guide?.blocks.map((block, index) =>
             block.kind === "heading" ? (
               <h3 key={index} className="text-lg font-semibold tracking-tight">
                 {block.text}
@@ -61,7 +74,9 @@ export function CityPage({ data, webAppHref }: { data: CityPageData; webAppHref:
               </p>
             ),
           )}
-          <p className="text-xs text-muted-foreground">{copy.guideByline(data.guide.author, data.guide.updated)}</p>
+          {data.guide && (
+            <p className="text-xs text-muted-foreground">{copy.guideByline(data.guide.author, data.guide.updated)}</p>
+          )}
         </section>
       )}
 

@@ -19,6 +19,7 @@ describe("createCityImportService", () => {
     const calls: string[] = [];
     const overpass: OverpassClient = {
       fetchIdentities: async () => [],
+      fetchPlaces: async () => [],
       fetchDuplicateFootwayIds: async () => [],
       fetchCommunes: async () => [],
       fetchCity: vi.fn().mockResolvedValue(city),

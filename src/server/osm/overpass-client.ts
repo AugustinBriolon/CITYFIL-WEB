@@ -5,6 +5,7 @@ import { z } from "zod";
 import { countsForCoverage, PLAN_HIGHWAY_TYPES } from "@/server/coverage/coverage-rules";
 import type { AreaBoundary, AreaImport, AreaStreet, TileBox } from "@/server/repositories/area-repository";
 import type { CatalogCityBoundary } from "@/server/repositories/city-catalog-repository";
+import type { PlaceShape } from "@/server/repositories/city-place-repository";
 
 /**
  * Public Overpass instances, tried in order; `OVERPASS_URL` goes first when set. Measured on 2026-11-21:
@@ -94,6 +95,8 @@ export type OverpassClient = {
   fetchIdentities: (osmRelationIds: readonly number[]) => Promise<AreaIdentity[]>;
   /** Ids of the sidewalk and crossing ways in a box, which imports now leave out (ADR 0042): ids only, no geometry. */
   fetchDuplicateFootwayIds: (box: TileBox) => Promise<number[]>;
+  /** The named parks, woods and waterways of a city, as drawn (ADR 0062). */
+  fetchPlaces: (osmRelationId: number) => Promise<PlaceShape[]>;
   /** Fetches admin_level=8 boundaries inside Île-de-France (no streets — catalog seed). */
   fetchAdminCitiesInRegion: (regionRelationId: number) => Promise<CatalogCityBoundary[]>;
 };
@@ -174,6 +177,38 @@ rel(id:${osmRelationId})->.city;
 .city map_to_area->.cityArea;
 way(area.cityArea)${STREET_FILTER};
 out tags geom;`;
+}
+
+/** Named and open to the public: an unnamed lawn or a private garden is not somewhere to send a runner. */
+export function buildPlacesQuery(osmRelationId: number): string {
+  return `[out:json][timeout:120];
+rel(id:${osmRelationId})->.city;
+.city map_to_area->.cityArea;
+(
+  wr(area.cityArea)["leisure"~"^(park|garden|nature_reserve)$"]["name"]["access"!~"^(private|no)$"];
+  wr(area.cityArea)["landuse"="forest"]["name"]["access"!~"^(private|no)$"];
+  wr(area.cityArea)["natural"="wood"]["name"]["access"!~"^(private|no)$"];
+  way(area.cityArea)["waterway"~"^(river|canal)$"]["name"];
+);
+out tags geom;`;
+}
+
+type PlaceElement = z.infer<typeof catalogFetchResponseSchema>["elements"][number];
+
+/** A park or wood from its outer rings, a waterway from its line; null for anything unnamed or without geometry. */
+export function toPlaceShape(element: PlaceElement): PlaceShape | null {
+  const name = element.tags?.name;
+  if (!name) return null;
+  const lines =
+    element.type === "way"
+      ? [element.geometry ?? []]
+      : (element.members ?? []).flatMap((member) =>
+          member.type === "way" && member.role !== "inner" && member.geometry ? [member.geometry] : [],
+        );
+  const drawn = lines.filter((points) => points.length >= 2).map(toPositions);
+  if (drawn.length === 0) return null;
+  const kind = element.tags?.waterway ? "water" : element.tags?.leisure ? "park" : "forest";
+  return { kind, name, lines: drawn };
 }
 
 export function buildBoundaryQuery(osmRelationId: number): string {
@@ -377,6 +412,10 @@ export function createOverpassClient({
     },
     async fetchStreetsInBox(box) {
       return toAreaStreets(cityFetchResponseSchema.parse(await query(buildStreetsInBoxQuery(box))));
+    },
+    async fetchPlaces(osmRelationId) {
+      const response = catalogFetchResponseSchema.parse(await query(buildPlacesQuery(osmRelationId)));
+      return response.elements.flatMap((element) => toPlaceShape(element) ?? []);
     },
     async fetchAdminCitiesInRegion(regionRelationId) {
       // Île-de-France: one Overpass call per département keeps geometries complete.

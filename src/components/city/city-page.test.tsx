@@ -36,6 +36,7 @@ const data: CityPageData = {
     conqueror: null,
     keeper: null,
   },
+  places: [],
   guide: null,
 };
 
@@ -120,5 +121,32 @@ describe("CityPage", () => {
     expect(faq.mainEntity).toHaveLength(cityCopy(data).faq.length);
     const crumbs = graph.find((node) => node["@type"] === "BreadcrumbList") as { itemListElement: { name: string }[] };
     expect(crumbs.itemListElement.map(({ name }) => name)).toEqual(["Cityfil", "Courir", "Hauts-de-Seine", "Colombes"]);
+  });
+
+  it("answers where to run with the city's own parks and watersides, on the page and in its FAQ", () => {
+    const withPlaces: CityPageData = {
+      ...data,
+      places: [
+        { kind: "park", name: "Parc Pierre Lagravère", pathMeters: 4_200, areaSquareMeters: 260_000 },
+        { kind: "park", name: "Square Colbert", pathMeters: 450, areaSquareMeters: 4_000 },
+        { kind: "water", name: "La Seine", pathMeters: 2_600, areaSquareMeters: null },
+      ],
+    };
+    render(<CityPage data={withPlaces} webAppHref="/globe" />);
+    const section = screen.getByRole("region", { name: "Où courir à Colombes" });
+    expect(within(section).getByText("Parc Pierre Lagravère")).toBeInTheDocument();
+    expect(section.textContent).toMatch(/4,2\skm d'allées · 26\sha/);
+    expect(section.textContent).toMatch(/0,5\skm d'allées(?! ·)/);
+    expect(section.textContent).toMatch(/2,6\skm de chemins sans voiture/);
+
+    const answer = cityCopy(withPlaces).faq.find(({ question }) => question.startsWith("Où courir"))?.answer;
+    expect(answer).toMatch(/sont Parc Pierre Lagravère \(4,2\skm\) et Square Colbert \(0,5\skm\)/);
+    expect(answer).toMatch(/longent La Seine \(2,6\skm\)/);
+  });
+
+  it("shows no places section and keeps the general answer while a city's places are unknown", () => {
+    render(<CityPage data={data} webAppHref="/globe" />);
+    expect(screen.queryByRole("region", { name: "Où courir à Colombes" })).not.toBeInTheDocument();
+    expect(cityCopy(data).faq[3]?.answer).toMatch(/^Partout où il y a des rues/);
   });
 });

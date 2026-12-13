@@ -16,6 +16,7 @@ import { createCityImportQueueRepository } from "./repositories/city-import-queu
 import { createConquestRepository } from "./repositories/conquest-repository";
 import { createRunnerStatsRepository } from "./repositories/runner-stats-repository";
 import { createCoverageRepository } from "./repositories/coverage-repository";
+import { createCityPlaceRepository } from "@/server/repositories/city-place-repository";
 import { createPublicCityRepository } from "./repositories/public-city-repository";
 import { createPipelineLeaseRepository } from "@/server/repositories/pipeline-lease-repository";
 import { createPushDeviceRepository } from "./repositories/push-device-repository";
@@ -100,6 +101,7 @@ function buildServices(database: Database) {
     catalog,
     coverage,
     publicCities: createPublicCityRepository(database),
+    cityPlaces: createCityPlaceRepository(database),
     userCities,
     conquest,
     runNotify,

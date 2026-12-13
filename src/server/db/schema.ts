@@ -144,9 +144,32 @@ export const areas = pgTable(
     inseeCode: text(),
     /** ISO 3166-1 alpha-2, from the boundary's position. */
     countryCode: text(),
+    /** When the city's parks and waterways were last read from OSM (ADR 0062); null until then. */
+    placesImportedAt: timestamp({ withTimezone: true }),
     ...timestamps,
   },
   (table) => [index().using("gist", table.boundary)],
+);
+
+/**
+ * Where to run in a city besides its streets (ADR 0062): named parks, woods and waterways from OpenStreetMap, each
+ * with the length of the city's paths it holds. Figures only, no geometry; rebuilt whole by the places import.
+ */
+export const cityPlaces = pgTable(
+  "city_places",
+  {
+    areaId: bigint({ mode: "number" })
+      .notNull()
+      .references(() => areas.osmRelationId, { onDelete: "cascade" }),
+    /** "park", "forest" or "water". */
+    kind: text().notNull(),
+    name: text().notNull(),
+    /** Null for a waterway, which is a line. */
+    areaSquareMeters: doublePrecision(),
+    /** Paths inside the park or wood; car-free paths along the waterway. */
+    pathMeters: doublePrecision().notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.areaId, table.kind, table.name] })],
 );
 
 /**

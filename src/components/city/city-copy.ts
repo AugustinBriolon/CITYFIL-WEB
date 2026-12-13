@@ -1,3 +1,4 @@
+import type { CityPlace } from "@/lib/cities/city-places";
 import { ROUTE_KILOMETRES, routeSegment } from "@/lib/cities/city-routes";
 import { formatLongDate, formatPercent } from "@/lib/format";
 import type { CityPageData } from "@/server/cities/public-city-pages";
@@ -23,8 +24,36 @@ export function kilometres(meters: number, { precise = false } = {}): string {
 
 export const count = (value: number) => wholeNumber.format(value);
 
+const SQUARE_METERS_PER_HECTARE = 10_000;
+const frenchList = new Intl.ListFormat("fr", { type: "conjunction" });
+
+/** What a place offers a runner: "4,2 km d'allées · 26 ha" for a park, "2,6 km de chemins sans voiture" by the water. */
+export function placeDetail({ kind, pathMeters, areaSquareMeters }: CityPlace): string {
+  if (kind === "water") return `${kilometres(pathMeters)} km de chemins sans voiture`;
+  const hectares = areaSquareMeters === null ? 0 : Math.round(areaSquareMeters / SQUARE_METERS_PER_HECTARE);
+  return `${kilometres(pathMeters)} km d'allées${hectares >= 1 ? ` · ${count(hectares)} ha` : ""}`;
+}
+
+/** The answer to "où courir à {ville} ?", from the city's own places; null when none is known. */
+function whereToRun(cityName: string, places: readonly CityPlace[]): string | null {
+  const named = ({ name, pathMeters }: CityPlace) => `${name} (${kilometres(pathMeters)} km)`;
+  const parks = places.filter(({ kind }) => kind !== "water").slice(0, 3);
+  const watersides = places.filter(({ kind }) => kind === "water");
+  if (parks.length === 0 && watersides.length === 0) return null;
+  const sentences = [
+    parks.length > 1 &&
+      `Les plus grands espaces pour courir à ${cityName} sont ${frenchList.format(parks.map(named))}, en kilomètres d'allées.`,
+    parks.length === 1 &&
+      `Le plus grand espace pour courir à ${cityName} est ${named(parks[0]!)}, en kilomètres d'allées.`,
+    watersides.length > 0 &&
+      `Au bord de l'eau, des chemins sans voiture longent ${frenchList.format(watersides.map(named))}.`,
+    "Pour le reste de la ville, Cityfil trace une boucle par les rues que tu n'as jamais courues.",
+  ];
+  return sentences.filter(Boolean).join(" ");
+}
+
 /** The words a city page is built from: one function per sentence, so the page, its metadata and FAQ agree. */
-export function cityCopy({ city, communityShare, runsToFinish }: CityPageData) {
+export function cityCopy({ city, communityShare, runsToFinish, places }: CityPageData) {
   const km = kilometres(city.streetLengthMeters);
   const streets = count(city.streetCount);
   const runs = count(runsToFinish);
@@ -71,6 +100,9 @@ export function cityCopy({ city, communityShare, runsToFinish }: CityPageData) {
     statsFootnote: `${runners} Cityfil · rues mises à jour le ${date}`,
     mapTitle: `Les rues de ${city.name}`,
     guideTitle: `Où courir à ${city.name}`,
+    places: places.map((place) => ({ name: place.name, detail: placeDetail(place) })),
+    placesNote:
+      "Parcs, bois et cours d'eau : OpenStreetMap. Allées : chemins et voies piétonnes à l'intérieur du parc. Bord de l'eau : chemins sans voiture à moins de 120 m.",
     guideByline: (author: string, updated: string) => `Par ${author}, mis à jour le ${formatLongDate(updated, "fr")}`,
     routesTitle: `Parcours running à ${city.name}`,
     routesBody: `Trois boucles prêtes à courir, par les rues de ${city.name}, avec leur fichier GPX pour ta montre.`,
@@ -96,7 +128,9 @@ export function cityCopy({ city, communityShare, runsToFinish }: CityPageData) {
       { question: `Combien de coureurs courent à ${city.name} ?`, answer: communityAnswer },
       {
         question: `Où courir à ${city.name} ?`,
-        answer: `Partout où il y a des rues que tu n'as jamais courues. Connecte Strava : Cityfil te montre les rues de ${city.name} que tu as déjà courues et trace une boucle de la distance que tu veux par celles qui te manquent.`,
+        answer:
+          whereToRun(city.name, places) ??
+          `Partout où il y a des rues que tu n'as jamais courues. Connecte Strava : Cityfil te montre les rues de ${city.name} que tu as déjà courues et trace une boucle de la distance que tu veux par celles qui te manquent.`,
       },
       {
         question: `Quel parcours de 10 km faire à ${city.name} ?`,

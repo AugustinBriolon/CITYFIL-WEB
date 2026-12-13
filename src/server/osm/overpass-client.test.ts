@@ -8,7 +8,9 @@ import {
   parsePopulation,
   buildAdminCitiesInRegionQuery,
   buildCityQuery,
+  buildPlacesQuery,
   buildStreetsInBoxQuery,
+  toPlaceShape,
   createOverpassClient,
 } from "./overpass-client";
 
@@ -325,5 +327,56 @@ describe("instance fallback", () => {
 
     await expect(client.fetchBoundary(91775)).rejects.toThrow("Overpass request failed: 504");
     expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+});
+
+describe("places", () => {
+  it("asks for the named, public parks, woods and waterways of the city", () => {
+    const query = buildPlacesQuery(91738);
+    expect(query).toContain("rel(id:91738)->.city;");
+    expect(query).toContain('["leisure"~"^(park|garden|nature_reserve)$"]["name"]["access"!~"^(private|no)$"]');
+    expect(query).toContain('way(area.cityArea)["waterway"~"^(river|canal)$"]["name"]');
+    expect(query).toContain("out tags geom;");
+  });
+
+  it("reads a park from its ring, a multipolygon from its outer rings, a river from its line", () => {
+    const ring = [
+      { lat: 48, lon: 2 },
+      { lat: 48, lon: 2.001 },
+      { lat: 48.001, lon: 2 },
+      { lat: 48, lon: 2 },
+    ];
+    expect(toPlaceShape({ type: "way", id: 1, tags: { leisure: "park", name: "Parc" }, geometry: ring })).toEqual({
+      kind: "park",
+      name: "Parc",
+      lines: [
+        [
+          [2, 48],
+          [2.001, 48],
+          [2, 48.001],
+          [2, 48],
+        ],
+      ],
+    });
+    const wood = toPlaceShape({
+      type: "relation",
+      id: 2,
+      tags: { natural: "wood", name: "Bois" },
+      members: [
+        { type: "way", role: "outer", geometry: ring },
+        { type: "way", role: "inner", geometry: ring },
+        { type: "node", role: "" },
+      ],
+    });
+    expect(wood?.kind).toBe("forest");
+    expect(wood?.lines).toHaveLength(1);
+    expect(
+      toPlaceShape({ type: "way", id: 3, tags: { waterway: "river", name: "La Seine" }, geometry: ring })?.kind,
+    ).toBe("water");
+  });
+
+  it("drops a place with no name or nothing drawn", () => {
+    expect(toPlaceShape({ type: "way", id: 1, tags: { leisure: "park" }, geometry: [] })).toBeNull();
+    expect(toPlaceShape({ type: "relation", id: 2, tags: { leisure: "park", name: "Parc" } })).toBeNull();
   });
 });
