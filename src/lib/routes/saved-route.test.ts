@@ -42,6 +42,31 @@ describe("saved route contract", () => {
     expect(savedRoutePlanSchema.safeParse(plan).success).toBe(false);
   });
 
+  it("refuses a street carrying megabytes beyond its kind", () => {
+    const [street] = fixture.plan.streets.features;
+    const properties = { kind: "conquest", padding: "x".repeat(2_000_000) };
+    const plan = { streets: { ...fixture.plan.streets, features: [{ ...street, properties }] } };
+    expect(savedRoutePlanSchema.safeParse(plan).success).toBe(false);
+  });
+
+  it("accepts a plan at the point cap with every turn named", () => {
+    const coordinates = Array.from({ length: 20_000 }, (_, index) => [
+      2.123456789012345 + index * 1e-9,
+      48.12345678901234,
+    ]);
+    const maneuvers = Array.from({ length: 2_000 }, (_, index) => ({ type: "left", name: "n".repeat(200), index }));
+    const plan = {
+      streets: {
+        type: "FeatureCollection",
+        features: [
+          { type: "Feature", properties: { kind: "conquest" }, geometry: { type: "LineString", coordinates } },
+        ],
+      },
+      maneuvers,
+    };
+    expect(savedRoutePlanSchema.safeParse(plan).success).toBe(true);
+  });
+
   it("refuses an empty name", () => {
     expect(newSavedRouteSchema.safeParse({ ...fixture, name: "   " }).success).toBe(false);
   });

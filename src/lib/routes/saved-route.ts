@@ -6,6 +6,8 @@ export const SAVED_ROUTE_SCHEMA_VERSION = 1;
 export const SAVED_ROUTE_LIMIT = 50;
 /** About ten times the points of a 30 km plan: stops a hand-made request from storing megabytes. */
 const MAX_PLAN_POINTS = 20_000;
+/** A plan at the point cap with every turn named is about 1.3 MB: this also bounds what a street carries beyond its kind. */
+const MAX_PLAN_CHARACTERS = 2_000_000;
 
 const position = z.tuple([z.number().min(-180).max(180), z.number().min(-90).max(90)]);
 const line = z.array(position).min(2);
@@ -31,7 +33,8 @@ export const savedRoutePlanSchema = z
     streets: z.object({ type: z.literal("FeatureCollection"), features: z.array(streetFeature).min(1) }),
     maneuvers: z.array(maneuver).max(2_000).optional(),
   })
-  .refine((plan) => countPoints(plan.streets.features) <= MAX_PLAN_POINTS, { message: "plan_too_large" });
+  .refine((plan) => countPoints(plan.streets.features) <= MAX_PLAN_POINTS, { message: "plan_too_large" })
+  .refine((plan) => JSON.stringify(plan).length <= MAX_PLAN_CHARACTERS, { message: "plan_too_large" });
 
 export const newSavedRouteSchema = z.object({
   areaId: z.number().int().positive(),
