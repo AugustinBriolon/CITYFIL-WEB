@@ -34,10 +34,13 @@ describe("hostRedirect", () => {
     }
   });
 
-  it("sends anything else on the landing host to the landing", () => {
+  it("sends the app's pages on the landing host to the landing", () => {
     expect(go("https://cityfil.run/globe")).toBe("https://cityfil.run/");
-    expect(go("https://cityfil.run/nope?x=1")).toBe("https://cityfil.run/");
     expect(go("https://www.cityfil.run/login")).toBe("https://www.cityfil.run/");
+  });
+
+  it("lets an unknown address on the landing host through, to be answered 404", () => {
+    expect(go("https://cityfil.run/nope?x=1")).toBeNull();
   });
 
   it("keeps the app host's own pages", () => {

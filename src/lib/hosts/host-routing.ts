@@ -27,7 +27,9 @@ export function appUrl(path: string, appHost: string | undefined): string {
  * Where a request must go once the web app lives on its own host (`APP_HOST`, e.g. app.cityfil.run) and the
  * landing on the bare domain. Null keeps the request where it is.
  *
- * Each host serves only its own pages: anything else goes to that host's home (the landing, or the globe).
+ * The app host serves only its own pages: anything else opens the globe. The landing host sends the app's pages
+ * home and lets every other address through, so an address that does not exist answers 404 rather than a
+ * redirect search engines would keep retrying.
  * Only the two production hosts are ever redirected: previews, localhost and other aliases serve every page.
  */
 export function hostRedirect(url: URL, appHost: string | undefined): URL | null {
@@ -40,7 +42,7 @@ export function hostRedirect(url: URL, appHost: string | undefined): URL | null 
     return startsWithAny(pathname, APP_PATHS) ? null : new URL("/globe", url);
   }
   if (hostname === siteHost || hostname === `www.${siteHost}`) {
-    return pathname === "/" || startsWithAny(pathname, SITE_PATHS) ? null : new URL("/", url);
+    return startsWithAny(pathname, APP_PATHS) && !startsWithAny(pathname, SITE_PATHS) ? new URL("/", url) : null;
   }
   return null;
 }

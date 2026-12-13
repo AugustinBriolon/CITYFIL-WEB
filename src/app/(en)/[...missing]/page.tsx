@@ -1,9 +1,9 @@
-import { redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 
 /**
- * No dead ends: any path no other route matches goes home (the landing, or the globe on the app host).
- * A catch-all page rather than not-found.tsx, whose redirect Vercel serves as a 404 followed by a client hop.
+ * Any path no other route matches is answered 404 (`not-found.tsx` beside the layout), never a redirect:
+ * search engines read "unknown address, go home" as a soft 404 and keep coming back for it.
  */
 export default function MissingPage() {
-  redirect("/");
+  notFound();
 }
