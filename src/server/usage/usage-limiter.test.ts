@@ -63,14 +63,13 @@ describe("usage limiter", () => {
     expect(await consume("runner", "manualSync")).toEqual({ ok: true });
   });
 
-  it("only reports a cap that is still being measured", async () => {
+  it.each(["cityLookup", "cityPlan", "streets"] as const)("refuses %s past its cap and reports it", async (action) => {
     const { consume, report } = setup();
-    const { max } = USAGE_LIMITS.streets;
-    for (let use = 0; use < max; use++) await consume("runner", "streets");
+    for (let use = 0; use < USAGE_LIMITS[action].max; use++) await consume("runner", action);
     expect(report).not.toHaveBeenCalled();
 
-    expect(await consume("runner", "streets")).toEqual({ ok: true });
-    expect(report).toHaveBeenCalledWith("Usage cap passed", expect.objectContaining({ action: "streets" }));
+    expect(await consume("runner", action)).toEqual({ ok: false, retryAfterSeconds: 3600 });
+    expect(report).toHaveBeenCalledWith("Usage cap passed", expect.objectContaining({ action }));
   });
 
   it("lets runners through when uses cannot be counted", async () => {

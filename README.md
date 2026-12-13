@@ -103,9 +103,10 @@ scripts/seed-review-account.ts --confirm`: runs planned on real streets in two c
   measured on the longer of the declared distance and the trace
   ([ADR 0048](docs/adr/0048-plausible-runs-only-earn-street-credit.md)).
 - Caps what one account can repeat, counted in the database so the caps hold across serverless instances: 30 run
-  uploads and 5 added cities a day, 5 manual syncs and 5 admin sign-ins per 15 minutes; past a cap the API answers
-  429 with `Retry-After`. Position lookups, route plans and street reads are counted and reported, not refused yet
-  ([ADR 0049](docs/adr/0049-cap-costly-actions-per-runner-in-the-database.md)).
+  uploads and 5 added cities a day, 5 manual syncs and 5 admin sign-ins per 15 minutes, 300 position lookups, 60
+  route plans and 120 street reads an hour; past a cap the API answers 429 with `Retry-After`
+  ([ADR 0049](docs/adr/0049-cap-costly-actions-per-runner-in-the-database.md),
+  [ADR 0058](docs/adr/0058-enforce-the-measured-usage-caps.md)).
 - Sends security headers with every answer (`next.config.ts`): `X-Content-Type-Options`, `Referrer-Policy`,
   `X-Frame-Options: DENY`, `Permissions-Policy` and a `Content-Security-Policy` that allows this site, the CARTO
   basemap and avatar images only. Browsers post what it refuses to `/api/csp-report`, which logs one line per
