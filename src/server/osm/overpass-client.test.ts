@@ -321,6 +321,29 @@ describe("instance fallback", () => {
     expect(wait).toHaveBeenCalledOnce();
   });
 
+  it("asks the next instance when a city comes back without a street or cut short", async () => {
+    const boundaryOnly = { elements: cityResponse.elements.filter((element) => element.type !== "way") };
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json(boundaryOnly))
+      .mockResolvedValueOnce(Response.json({ ...cityResponse, remark: "runtime error: Query timed out" }))
+      .mockImplementation(async () => Response.json(cityResponse));
+    const client = createOverpassClient({ fetch: fetchMock, wait: async () => {}, endpoints });
+
+    const city = await client.fetchCity(91775);
+
+    expect(city.streets.length).toBeGreaterThan(0);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("refuses a city no instance gives a street for", async () => {
+    const boundaryOnly = { elements: cityResponse.elements.filter((element) => element.type !== "way") };
+    const fetchMock = vi.fn<typeof fetch>(async () => Response.json(boundaryOnly));
+    const client = createOverpassClient({ fetch: fetchMock, wait: async () => {}, endpoints });
+
+    await expect(client.fetchCity(91775)).rejects.toThrow("Overpass request failed: incomplete answer");
+  });
+
   it("gives up after every instance refused twice", async () => {
     const fetchMock = vi.fn<typeof fetch>(async () => new Response("busy", { status: 504 }));
     const client = createOverpassClient({ fetch: fetchMock, wait: async () => {}, endpoints });

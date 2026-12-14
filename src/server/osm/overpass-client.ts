@@ -308,6 +308,19 @@ function toAreaStreets(response: CityFetchResponse): AreaStreet[] {
   );
 }
 
+/**
+ * An instance whose area index lacks the city answers its boundary with no street; importing that would empty the
+ * city, so the next instance is asked. Anything that is not a boundary goes on to fail as such.
+ */
+function hasStreets(json: unknown): boolean {
+  const answer = cityFetchResponseSchema.safeParse(json);
+  if (!answer.success) return true;
+  const isBoundary = answer.data.elements.some(
+    (element) => element.type === "relation" && element.tags.boundary === "administrative",
+  );
+  return !isBoundary || answer.data.elements.some((element) => element.type === "way");
+}
+
 function toAreaImport(osmRelationId: number, response: CityFetchResponse): AreaImport {
   return { ...toAreaBoundary(osmRelationId, response), streets: toAreaStreets(response) };
 }
@@ -339,24 +352,28 @@ export function createOverpassClient({
     if (RETRYABLE_STATUSES.has(response.status)) return { ok: false, why: String(response.status) };
     if (!response.ok) throw new Error(`Overpass request failed: ${response.status}`);
     try {
-      return { ok: true, json: await response.json() };
+      const json: unknown = await response.json();
+      // Out of time or memory, Overpass still answers 200 with what it had: a `remark` and half the elements.
+      if (typeof (json as { remark?: unknown } | null)?.remark === "string")
+        return { ok: false, why: "partial answer" };
+      return { ok: true, json };
     } catch {
       // A busy instance can answer 200 with an HTML error page.
       return { ok: false, why: "unreadable answer" };
     }
   }
 
-  async function query(body: string): Promise<unknown> {
+  async function query(body: string, isComplete: (json: unknown) => boolean = () => true): Promise<unknown> {
     let why = "no instance";
     for (let round = 1; round <= MAX_ROUNDS; round++) {
       for (let offset = 0; offset < endpoints.length; offset++) {
         const index = (preferred + offset) % endpoints.length;
         const answer = await ask(endpoints[index]!, body);
-        if (answer.ok) {
+        if (answer.ok && isComplete(answer.json)) {
           preferred = index;
           return answer.json;
         }
-        why = answer.why;
+        why = answer.ok ? "incomplete answer" : answer.why;
       }
       // Every instance is shedding load; waiting usually helps.
       if (round < MAX_ROUNDS) await wait(RETRY_DELAY_MS * round);
@@ -366,7 +383,7 @@ export function createOverpassClient({
 
   return {
     async fetchCity(osmRelationId) {
-      const response = cityFetchResponseSchema.parse(await query(buildCityQuery(osmRelationId)));
+      const response = cityFetchResponseSchema.parse(await query(buildCityQuery(osmRelationId), hasStreets));
       return toAreaImport(osmRelationId, response);
     },
     async fetchBoundary(osmRelationId) {
