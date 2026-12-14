@@ -4,7 +4,7 @@ Date: 2026-09-16
 
 ## Status
 
-Accepted
+Accepted. Amended by [ADR 0067](0067-develop-against-the-local-database.md) on the database local development uses.
 
 ## Context
 

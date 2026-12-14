@@ -1,6 +1,6 @@
 # Restore the database to an earlier point in time
 
-When to use: production data was damaged (a bad migration, a script run against `.env.local`, an attack that
+When to use: production data was damaged (a bad migration, a script run against `.env.prod`, an attack that
 wrote rows) and has to go back to how it was before.
 
 Drilled on 2026-12-11 against a copy; the switch of production itself (step 5) has never been done.
@@ -25,7 +25,7 @@ Drilled on 2026-12-11 against a copy; the switch of production itself (step 5) h
    parent `production`, "Past data" at that time, with a compute. Or through the API:
    `POST /projects/<project>/branches` with `branch.parent_timestamp` set to the time. From a snapshot instead:
    Backup & restore → the snapshot → Restore → **Multi-step restore**. Either way the copy has its own password:
-   take its connection string from the console, not from `.env.local`.
+   take its connection string from the console, not from `.env.prod`.
 4. **Bring the copy up to date and check it**, with `DATABASE_URL` pointing at the copy's endpoint:
    1. `pnpm tsx scripts/migrate.ts`. The copy has the schema of that moment, which can be older than the deployed
       code: the drill restored version 20 while the code expected 25.
@@ -39,7 +39,7 @@ Drilled on 2026-12-11 against a copy; the switch of production itself (step 5) h
      (`production_old_<timestamp>`) is protected too and counts toward the plan's 2 protected branches: unprotect it
      before deleting it. Through the API, `preserve_under_name` is mandatory.
    - From a snapshot: finalize the multi-step restore. The hostname stays, but **every Postgres role gets a new
-     password**: update `DATABASE_URL` in Vercel (Production) and `.env.local`, then redeploy.
+     password**: update `DATABASE_URL` in Vercel (Production) and `.env.prod`, then redeploy.
    - Or point Vercel's `DATABASE_URL` (Production) at the copy's pooled endpoint and redeploy.
 6. **Redo what happened after the chosen moment**, which the restore threw away:
    - admin decisions: holds and exclusions from rankings, "Sign out everywhere";

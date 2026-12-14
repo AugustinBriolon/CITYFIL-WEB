@@ -332,9 +332,18 @@ production; other branches get preview deployments.
 [GitHub Actions](.github/workflows/ci.yml) runs lint, type-check, format, unit, integration (PostGIS service
 container) and E2E tests on every push and pull request. Vercel deploys independently of the CI result.
 
-The maintainer's `.env.local` points at the production Neon database (see
-[ADR 0007](docs/adr/0007-host-on-vercel-with-a-managed-postgres-database.md)): `pnpm dev` and `pnpm db:migrate` then
-act on real data, and `TOKEN_ENCRYPTION_KEY` must match the Vercel value. Automated tests never use it.
+The maintainer's `.env.local` points at the local Docker database
+([ADR 0067](docs/adr/0067-develop-against-the-local-database.md)): `pnpm dev`, the `pnpm` scripts and local benchmarks
+never read production. `.env.prod` holds the same values with the production Neon `DATABASE_URL` (its
+`TOKEN_ENCRYPTION_KEY` must match the Vercel value) and is used only by naming it, for example to apply released
+migrations:
+
+```bash
+pnpm exec tsx --env-file=.env.prod scripts/migrate.ts
+```
+
+That applies every migration in `drizzle/`, including one another branch or session has not released yet: check the
+folder first. Automated tests never use either file.
 
 To put the database back as it was earlier (the last 24 hours only), follow
 [docs/runbooks/restore-the-database.md](docs/runbooks/restore-the-database.md), drilled on a copy in December 2026.

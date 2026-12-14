@@ -13,7 +13,7 @@ in Server Actions).
 
 ```bash
 pnpm db:up                 # Postgres 17 + PostGIS in Docker (host port 5433), waits until healthy
-pnpm db:migrate            # apply drizzle/ migrations to the DATABASE_URL in .env.local (currently production Neon!)
+pnpm db:migrate            # apply drizzle/ migrations to the DATABASE_URL in .env.local (the local Docker database, ADR 0067)
 pnpm db:generate --name x  # generate a migration after editing src/server/db/schema.ts (needs DATABASE_URL)
 pnpm osm:import-city <id>  # (re-)import a city's streets from OSM and re-match every runner against it
 pnpm osm:seed-idf-catalog  # seed Île-de-France commune boundaries into city_catalog (no streets)
@@ -35,9 +35,12 @@ On this machine Docker Desktop's credential helper may be missing from `PATH`; p
 `PATH="$HOME/Applications/Docker.app/Contents/Resources/bin:$PATH"` if an image pull fails with
 `docker-credential-desktop`.
 
-`.env.local` holds secrets (see `.env.example`). It points at the production Neon database shared with Vercel
-(ADR 0007): anything run with it (`pnpm dev`, `db:migrate`, scripts) touches real tester data. Never run destructive
-queries or unreleased migrations against it; integration tests use `TEST_DATABASE_URL` / Docker instead. Only `STRAVA_CLIENT_ID`/`STRAVA_CLIENT_SECRET` come from the
+`.env.local` holds secrets (see `.env.example`). It points at the local Docker database (ADR 0067): `pnpm dev`, every
+`pnpm` script and local benchmarks stay off production. `.env.prod` is the same file with the production Neon
+`DATABASE_URL`; nothing loads it by default. To act on production on purpose, name it:
+`pnpm exec tsx --env-file=.env.prod scripts/<script>.ts`. That touches real tester data: check first that `drizzle/`
+holds no migration that is not committed and released (`db:migrate` applies everything in the journal), and never run
+destructive queries against it. Integration tests use `TEST_DATABASE_URL` / Docker. Only `STRAVA_CLIENT_ID`/`STRAVA_CLIENT_SECRET` come from the
 Strava app settings; the others are generated locally. Server env is validated lazily by `getServerEnv()`
 (`src/server/env.ts`), so builds do not need secrets.
 
