@@ -669,6 +669,11 @@ describe("round trips", () => {
     expect(plan(1).coordinates).toEqual(plan(0).coordinates);
   });
 
+  it("plans an outing on streets prepared once, as a route asked for directly is", () => {
+    const options = { budgetMeters: 1_600, start: athlete, loop: true, salt: 0 };
+    expect(planOuting(grid(), options).route).toEqual(buildRunPlanRoute(grid(), options));
+  });
+
   it("joins the streets of a city west of Greenwich and south of the equator just the same", () => {
     // Streets meet where they are drawn on the same point: told by numbers that must hold for negative ones too.
     const moved = ([lng, lat]: number[]): [number, number] => [lng! - 45.2, lat! - 70.9];

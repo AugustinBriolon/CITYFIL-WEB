@@ -380,6 +380,8 @@ function joinStreets(segments: readonly PlanSegment[], joinToleranceMeters: numb
  * boulevard as its own line; to a runner they are one street, and running one of them has run it.
  */
 function twinSegments(segments: readonly PlanSegment[]): Map<number, PlanSegment[]> {
+  const known = knownTwins.get(segments);
+  if (known) return known;
   const cellDeg = 60 / 111_320;
   const keyOf = pointKeys(segments);
   const lines = segments
@@ -484,15 +486,19 @@ function cutAtJunctions(segments: readonly PlanSegment[]): PlanSegment[] {
 }
 
 /**
- * The streets as the planner needs them: one of each, twins credited, then cut where they meet.
- * One request asks for the same streets several times over, and a city is thousands of them: prepared once.
+ * The streets as the planner needs them: one of each, twins credited, cut where they meet, then one of each and
+ * twins credited again. A boundary street and the neighbour's copy of it are only drawn on the same points once
+ * both are cut, and a carriageway may only run alongside its twin once cut to the same length.
+ * One request asks for the same streets several times over, and a city is thousands of them: prepared once,
+ * and prepared streets are handed back as they are.
  */
 const preparedStreets = new WeakMap<readonly PlanSegment[], PlanSegment[]>();
 function streetsAsRun(streets: readonly PlanSegment[]): PlanSegment[] {
   let prepared = preparedStreets.get(streets);
   if (!prepared) {
-    prepared = cutAtJunctions(withTwinsCredited(withoutCopies(streets)));
+    prepared = withTwinsCredited(withoutCopies(cutAtJunctions(withTwinsCredited(withoutCopies(streets)))));
     preparedStreets.set(streets, prepared);
+    preparedStreets.set(prepared, prepared);
   }
   return prepared;
 }
@@ -518,10 +524,22 @@ function withoutCopies(segments: readonly PlanSegment[]): PlanSegment[] {
 /** The streets as the runner sees them: a carriageway whose twin is run needs no run of its own. */
 function withTwinsCredited(segments: readonly PlanSegment[]): PlanSegment[] {
   const twins = twinSegments(segments);
-  return segments.map((segment) =>
+  const credited = segments.map((segment) =>
     !segment.covered && twins.get(segment.id)?.some((twin) => twin.covered) ? { ...segment, covered: true } : segment,
   );
+  // Crediting moves no street: the twins found are those of the streets handed back, as they now are.
+  const byId = new Map(credited.map((segment) => [segment.id, segment]));
+  const creditedTwins = new Map<number, PlanSegment[]>();
+  for (const [id, alongside] of twins)
+    creditedTwins.set(
+      id,
+      alongside.map((twin) => byId.get(twin.id)!),
+    );
+  knownTwins.set(credited, creditedTwins);
+  return credited;
 }
+/** Twins already worked out for these very streets: finding them is the dearest part of preparing a city. */
+const knownTwins = new WeakMap<readonly PlanSegment[], Map<number, PlanSegment[]>>();
 
 function isConquestEdge(edge: DirectedEdge): boolean {
   return !edge.covered && edge.countsForCoverage;
