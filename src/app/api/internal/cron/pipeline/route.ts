@@ -15,8 +15,11 @@ export async function GET(request: Request) {
   after(async () => {
     const { users, accounts, cityImportQueue, fullTraces, coverage, conquest, cityPlaces, overpass, queryStats } =
       getServices();
-    // First, while the tick is young: what the database ran since it woke is lost when it sleeps (ADR 0065).
-    await queryStats.snapshot().catch((error: unknown) => console.error("Query stats snapshot failed", error));
+    // What the database ran since it woke is lost when it sleeps (ADR 0065). Before the work, in case the tick is cut
+    // short; after it, because a tick that woke the database has nothing to keep yet but its own queries.
+    const keepQueryStats = () =>
+      queryStats.snapshot().catch((error: unknown) => console.error("Query stats snapshot failed", error));
+    await keepQueryStats();
     await runPipelineWatchdog(
       {
         users,
@@ -31,6 +34,7 @@ export async function GET(request: Request) {
       },
       () => Date.now() >= deadline,
     ).catch((error: unknown) => console.error("Pipeline watchdog failed", error));
+    await keepQueryStats();
   });
   return new Response(null, { status: 202 });
 }
