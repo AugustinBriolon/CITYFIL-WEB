@@ -42,6 +42,14 @@ const serverEnvSchema = z.object({
     .includes("BEGIN PRIVATE KEY")
     .transform((pem) => pem.replaceAll("\\n", "\n"))
     .optional(),
+  /**
+   * Cloudflare R2 bucket holding one street file per city (ADR 0069), all four or none.
+   * Absent → plans read a city's streets from the database each time.
+   */
+  R2_ACCOUNT_ID: z.string().trim().min(1).optional(),
+  R2_ACCESS_KEY_ID: z.string().trim().min(1).optional(),
+  R2_SECRET_ACCESS_KEY: z.string().trim().min(1).optional(),
+  R2_BUCKET: z.string().trim().min(1).optional(),
   /** Absent → the admin console is disabled. Generate with `pnpm admin:hash-password`. */
   ADMIN_PASSWORD_HASH: z
     .string()

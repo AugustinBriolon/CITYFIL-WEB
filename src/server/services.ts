@@ -31,6 +31,7 @@ import { createStravaAccountRepository } from "./repositories/strava-account-rep
 import { createStreetReportRepository } from "./repositories/street-report-repository";
 import { createUserCityRepository } from "./repositories/user-city-repository";
 import { createUserRepository } from "./repositories/user-repository";
+import { createR2CityStreetFiles } from "./streets/r2-city-street-files";
 import { queueApproachStreets } from "./services/approach-streets";
 import { findCityAt, linkCityHere } from "./services/city-here";
 import { createAnalysisNotifyService } from "./services/analysis-notify-service";
@@ -58,7 +59,16 @@ function buildServices(database: Database) {
   const activities = createActivityRepository(database);
   const areas = createAreaRepository(database);
   const catalog = createCityCatalogRepository(database);
-  const coverage = createCoverageRepository(database);
+  const streetFiles =
+    env.R2_ACCOUNT_ID && env.R2_ACCESS_KEY_ID && env.R2_SECRET_ACCESS_KEY && env.R2_BUCKET
+      ? createR2CityStreetFiles({
+          accountId: env.R2_ACCOUNT_ID,
+          accessKeyId: env.R2_ACCESS_KEY_ID,
+          secretAccessKey: env.R2_SECRET_ACCESS_KEY,
+          bucket: env.R2_BUCKET,
+        })
+      : undefined;
+  const coverage = createCoverageRepository(database, undefined, streetFiles);
   const conquests = createConquestRepository(database);
   const runnerStats = createRunnerStatsRepository(database);
   const userCities = createUserCityRepository(database);
@@ -101,7 +111,7 @@ function buildServices(database: Database) {
     areas,
     catalog,
     coverage,
-    publicCities: createPublicCityRepository(database),
+    publicCities: createPublicCityRepository(database, undefined, undefined, streetFiles),
     cityPlaces: createCityPlaceRepository(database),
     overpass,
     userCities,
