@@ -61,7 +61,8 @@ block that shows names and two numbers.
 
 ### Negative
 
-- New cities get no places until `pnpm osm:import-places` is run again; nothing schedules it yet.
+- New cities get their places from the pipeline watchdog (every 30 minutes, three cities a tick, after the street
+  queue), which also retries the cities Overpass refused; `pnpm osm:import-places` stays for a full pass by hand.
 - "Within 120 m" is an approximation: beside a narrow canal it can count a path one street back.
 - A park that straddles two cities shows its whole surface, but only the paths inside the city.
 - Places are only as good as OpenStreetMap's names and `access` tags in that city.

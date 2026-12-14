@@ -13,9 +13,19 @@ export async function GET(request: Request) {
 
   const deadline = Date.now() + DRAIN_BUDGET_MS;
   after(async () => {
-    const { users, accounts, cityImportQueue, fullTraces, coverage, conquest } = getServices();
+    const { users, accounts, cityImportQueue, fullTraces, coverage, conquest, cityPlaces, overpass } = getServices();
     await runPipelineWatchdog(
-      { users, accounts, cityImportQueue, runHop: runPipelineHop, fullTraces, coverage, conquest },
+      {
+        users,
+        accounts,
+        cityImportQueue,
+        runHop: runPipelineHop,
+        fullTraces,
+        coverage,
+        conquest,
+        cityPlaces,
+        overpass,
+      },
       () => Date.now() >= deadline,
     ).catch((error: unknown) => console.error("Pipeline watchdog failed", error));
   });

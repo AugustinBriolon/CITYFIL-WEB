@@ -102,6 +102,7 @@ function buildServices(database: Database) {
     coverage,
     publicCities: createPublicCityRepository(database),
     cityPlaces: createCityPlaceRepository(database),
+    overpass,
     userCities,
     conquest,
     runNotify,

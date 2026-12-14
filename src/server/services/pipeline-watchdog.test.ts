@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { PipelineHop } from "@/server/pipeline/pipeline-hop";
 
-import { FULL_TRACES_PER_TICK, runPipelineWatchdog } from "./pipeline-watchdog";
+import { FULL_TRACES_PER_TICK, PLACE_CITIES_PER_TICK, runPipelineWatchdog } from "./pipeline-watchdog";
 
 function harness({
   pending = [] as string[],
@@ -10,6 +10,7 @@ function harness({
   hasWork = false,
   slotsFull = false,
   runners = [] as string[],
+  placeCities = [] as { areaId: number; name: string }[],
 } = {}) {
   const cityImportQueue = {
     drain: vi.fn(async () => ({ imported: true, cityName: "Colombes", hasMore: false, claimed: 1 })),
@@ -26,6 +27,10 @@ function harness({
     fullTraces: { fetchMissing: vi.fn(async () => ({ fetched: runners.length, runners, rateLimited: false })) },
     coverage: { matchPendingActivities: vi.fn(async () => runners.length) },
     conquest: { refreshForUser: vi.fn(async () => ({ newBadges: [] })) },
+    cityPlaces: { listPending: vi.fn(async () => placeCities), replace: vi.fn(async () => {}) },
+    overpass: {
+      fetchPlaces: vi.fn(async (areaId: number) => [{ kind: "park" as const, name: `Park ${areaId}`, lines: [] }]),
+    },
   };
   return { dependencies, cityImportQueue, runHop };
 }
@@ -90,5 +95,29 @@ describe("runPipelineWatchdog", () => {
     const busy = harness({ hasWork: true, slotsFull: true });
     await runPipelineWatchdog(busy.dependencies, () => false);
     expect(busy.cityImportQueue.drain).not.toHaveBeenCalled();
+  });
+
+  it("reads the places of a few cities that have none, and keeps going past one Overpass refuses", async () => {
+    const { dependencies } = harness({
+      placeCities: [
+        { areaId: 1, name: "A" },
+        { areaId: 2, name: "B" },
+      ],
+    });
+    dependencies.overpass.fetchPlaces.mockRejectedValueOnce(new Error("502"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await runPipelineWatchdog(dependencies, () => false);
+
+    expect(dependencies.cityPlaces.listPending).toHaveBeenCalledWith(PLACE_CITIES_PER_TICK);
+    expect(dependencies.cityPlaces.replace.mock.calls).toEqual([[2, [{ kind: "park", name: "Park 2", lines: [] }]]]);
+  });
+
+  it("leaves places for the next tick when time is up", async () => {
+    const { dependencies } = harness({ placeCities: [{ areaId: 1, name: "A" }] });
+
+    await runPipelineWatchdog(dependencies, () => true);
+
+    expect(dependencies.overpass.fetchPlaces).not.toHaveBeenCalled();
   });
 });

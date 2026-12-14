@@ -119,7 +119,7 @@ scripts/seed-review-account.ts --confirm`: runs planned on real streets in two c
   `src/lib/indexnow.ts`. `pnpm indexnow:submit` sends every address of the live sitemaps, once after a large change.
 - Names each city's parks, woods and watersides on its page, with the kilometres of paths they hold, read from
   OpenStreetMap into `city_places` ([ADR 0062](docs/adr/0062-name-parks-and-watersides-on-city-pages-from-openstreetmap.md)).
-  `pnpm osm:import-places [max cities]` reads the cities not read yet; run it again after new cities are imported.
+  The pipeline watchdog reads three new cities a tick; `pnpm osm:import-places [max cities]` reads every city not read yet.
 - Sends security headers with every answer (`next.config.ts`): `X-Content-Type-Options`, `Referrer-Policy`,
   `X-Frame-Options: DENY`, `Permissions-Policy` and a `Content-Security-Policy` that allows this site, the CARTO
   basemap and avatar images only. Browsers post what it refuses to `/api/csp-report`, which logs one line per

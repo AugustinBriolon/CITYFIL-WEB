@@ -1,4 +1,6 @@
+import type { OverpassClient } from "@/server/osm/overpass-client";
 import type { PipelineHop } from "@/server/pipeline/pipeline-hop";
+import type { CityPlaceRepository } from "@/server/repositories/city-place-repository";
 import type { CoverageRepository } from "@/server/repositories/coverage-repository";
 import type { StravaAccountRepository } from "@/server/repositories/strava-account-repository";
 import type { UserRepository } from "@/server/repositories/user-repository";
@@ -14,6 +16,12 @@ export const MAX_RUNNERS_PER_TICK = 10;
  * day, under Strava's read limits of 200 a quarter hour and 2,000 a day with room for sign-ins, syncs and webhooks.
  */
 export const FULL_TRACES_PER_TICK = 30;
+/**
+ * Cities whose parks and watersides are read per tick (ADR 0062), when time is left after the street queue: one
+ * Overpass request each, so 144 a day at most, far more than the cities imported in a day. A city Overpass refuses
+ * stays pending for the next tick.
+ */
+export const PLACE_CITIES_PER_TICK = 3;
 
 type ImportQueue = Pick<CityImportQueueService, "drain" | "hasWork" | "hasImportSlot" | "reviveStalled">;
 
@@ -25,15 +33,18 @@ type Dependencies = {
   fullTraces: Pick<FullTraceService, "fetchMissing">;
   coverage: Pick<CoverageRepository, "matchPendingActivities">;
   conquest: Pick<ConquestService, "refreshForUser">;
+  cityPlaces: Pick<CityPlaceRepository, "listPending" | "replace">;
+  overpass: Pick<OverpassClient, "fetchPlaces">;
 };
 
 /**
  * Restarts background work whose chain of hops died (a timeout, a refused hop) while the app is closed:
  * every runner still waiting for their analysis gets a hop, a few runs imported from Strava's list get their full
- * trace, imports whose hop died are put back in line, then the street queue is drained if a slot is free.
+ * trace, imports whose hop died are put back in line, then the street queue is drained if a slot is free, and
+ * cities without places get theirs with the time left.
  */
 export async function runPipelineWatchdog(
-  { users, accounts, cityImportQueue, runHop, fullTraces, coverage, conquest }: Dependencies,
+  { users, accounts, cityImportQueue, runHop, fullTraces, coverage, conquest, cityPlaces, overpass }: Dependencies,
   shouldStop: () => boolean,
 ): Promise<void> {
   for (const userId of await users.listAnalysisPendingIds(MAX_RUNNERS_PER_TICK)) {
@@ -53,5 +64,13 @@ export async function runPipelineWatchdog(
   await cityImportQueue.reviveStalled();
   if ((await cityImportQueue.hasWork()) && (await cityImportQueue.hasImportSlot())) {
     await cityImportQueue.drain(shouldStop);
+  }
+  // shortcut: retries the largest pending cities first, so three that always fail would block the rest; none has.
+  for (const city of await cityPlaces.listPending(PLACE_CITIES_PER_TICK)) {
+    if (shouldStop()) return;
+    await overpass
+      .fetchPlaces(city.areaId)
+      .then((shapes) => cityPlaces.replace(city.areaId, shapes))
+      .catch((error: unknown) => console.error(`Places of ${city.name} failed`, error));
   }
 }
