@@ -20,6 +20,7 @@ import { createCityPlaceRepository } from "@/server/repositories/city-place-repo
 import { createPublicCityRepository } from "./repositories/public-city-repository";
 import { createPipelineLeaseRepository } from "@/server/repositories/pipeline-lease-repository";
 import { createPushDeviceRepository } from "./repositories/push-device-repository";
+import { createQueryStatsRepository } from "./repositories/query-stats-repository";
 import { createSavedRouteRepository } from "./repositories/saved-route-repository";
 import { createUsageLimiter } from "./usage/usage-limiter";
 import { createReviewAccessRepository } from "./repositories/review-access-repository";
@@ -125,6 +126,7 @@ function buildServices(database: Database) {
       linkCityHere({ areas, catalog, nominatim, userCities, importQueue }, userId, position),
     pushDevices,
     pipelineLeases: createPipelineLeaseRepository(database),
+    queryStats: createQueryStatsRepository(database),
     savedRoutes: createSavedRouteRepository(database),
     storeTaps: createStoreTapRepository(database),
     streetReports: createStreetReportService({ reports: createStreetReportRepository(database), coverage }),

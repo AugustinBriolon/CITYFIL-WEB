@@ -427,6 +427,26 @@ export const usageEvents = pgTable(
 );
 
 /**
+ * What `pg_stat_statements` held at each watchdog tick (ADR 0065). The database forgets it whenever it goes to
+ * sleep; `statsSince` is when it last woke, so a query has one row per waking, holding its latest totals.
+ */
+export const queryStats = pgTable(
+  "query_stats",
+  {
+    statsSince: timestamp({ withTimezone: true }).notNull(),
+    queryId: bigint({ mode: "bigint" }).notNull(),
+    /** Normalized text, constants replaced by `$n`: never a value of a runner. */
+    query: text().notNull(),
+    calls: bigint({ mode: "number" }).notNull(),
+    totalExecMs: doublePrecision().notNull(),
+    rows: bigint({ mode: "number" }).notNull(),
+    sharedBlocksRead: bigint({ mode: "number" }).notNull(),
+    capturedAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.statsSince, table.queryId] })],
+);
+
+/**
  * Taps on the App Store button of the website, counted per day, page and language (ADR 0061). Counters only:
  * nothing about who tapped.
  */

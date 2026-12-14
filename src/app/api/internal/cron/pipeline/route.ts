@@ -13,7 +13,10 @@ export async function GET(request: Request) {
 
   const deadline = Date.now() + DRAIN_BUDGET_MS;
   after(async () => {
-    const { users, accounts, cityImportQueue, fullTraces, coverage, conquest, cityPlaces, overpass } = getServices();
+    const { users, accounts, cityImportQueue, fullTraces, coverage, conquest, cityPlaces, overpass, queryStats } =
+      getServices();
+    // First, while the tick is young: what the database ran since it woke is lost when it sleeps (ADR 0065).
+    await queryStats.snapshot().catch((error: unknown) => console.error("Query stats snapshot failed", error));
     await runPipelineWatchdog(
       {
         users,
