@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 
 import { COVERAGE_RULES, type CoverageRules } from "@/server/coverage/coverage-rules";
 import type { Database } from "@/server/db/client";
+import type { CityStreetFiles } from "@/server/streets/city-street-files";
 import type { Position } from "geojson";
 
 import { planOuting, type PlanSegment } from "@/lib/coverage/run-plan-route";
@@ -108,6 +109,7 @@ export function createPublicCityRepository(
   database: Database,
   rules: Pick<CoverageRules, "minCoveredShare"> = COVERAGE_RULES,
   now: () => number = Date.now,
+  streetFiles?: CityStreetFiles,
 ): PublicCityRepository {
   // shortcut: one city only, so two cities planned in turns reload each time; keep several if pages ever do that.
   let lastStreets: { key: string; loadedAt: number; segments: Promise<PlanSegment[]> } | undefined;
@@ -115,7 +117,7 @@ export function createPublicCityRepository(
   const newcomerStreets = (areaId: number, start: RouteStart) => {
     const key = `${areaId}:${start.lng}:${start.lat}`;
     if (lastStreets?.key !== key || now() - lastStreets.loadedAt > NEWCOMER_STREETS_TTL_MS) {
-      const segments = loadPlanSegments(database, areaId, NO_COVERED_SEGMENTS, null, start);
+      const segments = loadPlanSegments(database, areaId, NO_COVERED_SEGMENTS, null, start, streetFiles);
       lastStreets = { key, loadedAt: now(), segments };
       // A failed load is not kept: the next loop asks the database again.
       segments.catch(() => {

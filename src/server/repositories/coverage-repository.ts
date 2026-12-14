@@ -14,6 +14,7 @@ import {
 import { COVERAGE_RULES, PLAUSIBLE_RUN, STREET_OFFSET, type CoverageRules } from "@/server/coverage/coverage-rules";
 import type { Database } from "@/server/db/client";
 import type { TileBox } from "@/server/repositories/area-repository";
+import type { CityStreet, CityStreetFiles } from "@/server/streets/city-street-files";
 
 /**
  * Max runs rematched in one DB transaction — keeps serverless hops under the time budget. A run takes about 150 ms
@@ -173,72 +174,153 @@ export async function loadPlanSegments(
   /** The runner planned for, whose pending street reports apply too; null for a page that plans for a newcomer. */
   plannerUserId: string | null,
   start?: { lng: number; lat: number },
+  /** Where the city's streets are kept outside the database; without it they are read from the database each time. */
+  streetFiles?: CityStreetFiles,
 ): Promise<PlanSegment[]> {
-  const notReported = notReportedBy(plannerUserId);
-  const startPoint = start ? sql`ST_SetSRID(ST_MakePoint(${start.lng}::float8, ${start.lat}::float8), 4326)` : null;
-  const aroundOutsideStart = startPoint
-    ? sql`UNION ALL
-        SELECT street.*
-        FROM street_segments AS street
-        JOIN areas AS city ON city.osm_relation_id = ${areaId}
-        WHERE street.path && ST_Expand(${startPoint}, ${APPROACH_STREETS_DEGREES}::float8)
-          AND NOT ST_Covers(city.boundary, ${startPoint})`
+  const [cityStreets, approachStreets] = await Promise.all([
+    readCityStreets(database, areaId, streetFiles),
+    start ? loadApproachStreets(database, areaId, start) : [],
+  ]);
+  const streets = [...new Map([...cityStreets, ...approachStreets].map((street) => [street.id, street])).values()];
+  const areaIds = [...new Set(streets.map((street) => street.areaId))];
+  const pendingForPlanner = plannerUserId
+    ? sql`OR (report.status = 'pending' AND report.user_id = ${plannerUserId})`
     : sql``;
-  // The boundary is cut into small pieces first: against the whole of it, the index offers every street in the
-  // city's bounding box and each is measured against every point of the boundary (2.7 s for Paris, 0.08 s cut).
-  const neighbourStreets = sql`
-    UNION ALL
-    (SELECT DISTINCT ON (segment.id)
-            segment.id::int, ST_AsEncodedPolyline(segment.path, ${PLAN_PATH_PRECISION}::int), segment.length_meters::float8, true, false, segment.name
-     FROM (
-       SELECT street.*
-       FROM (SELECT ST_Subdivide(boundary, 32) AS geom FROM areas WHERE osm_relation_id = ${areaId}) AS piece
-       JOIN street_segments AS street ON ST_DWithin(street.path, piece.geom, ${BORDER_STREETS_DEGREES}::float8)
-       ${aroundOutsideStart}
-     ) AS segment
-     WHERE segment.area_id <> ${areaId} AND ${notReported}
-     ORDER BY segment.id)`;
-  const rows = await database.execute<{
-    id: number;
-    path: string;
-    length_meters: number;
-    covered: boolean;
-    counts_for_coverage: boolean;
-    name: string | null;
-  }>(sql`
-    WITH uncovered AS (
-      SELECT segment.id
+  // Only what differs from one runner to the next is asked of the database: a few ids, never a geometry.
+  const [reported, run] = await Promise.all([
+    database.execute<{ area_id: number; osm_way_id: number }>(sql`
+      SELECT report.area_id::float8 AS area_id, report.osm_way_id::float8 AS osm_way_id
+      FROM street_reports AS report
+      WHERE report.area_id = ANY(ARRAY[${sql.join(
+        areaIds.map((id) => sql`${id}`),
+        sql`, `,
+      )}]::bigint[])
+        AND (report.status = 'approved' ${pendingForPlanner})
+    `),
+    database.execute<{ id: number }>(sql`
+      SELECT segment.id::int AS id
       FROM street_segments AS segment
-      WHERE segment.area_id = ${areaId}
-        AND segment.counts_for_coverage
-        AND segment.id NOT IN (${coveredSegmentIds})
-    )
-    SELECT
-      segment.id::int AS id,
-      ST_AsEncodedPolyline(segment.path, ${PLAN_PATH_PRECISION}::int) AS path,
-      segment.length_meters::float8 AS length_meters,
-      (NOT EXISTS (SELECT 1 FROM uncovered WHERE uncovered.id = segment.id)) AS covered,
-      segment.counts_for_coverage AS counts_for_coverage,
-      segment.name AS name
-    FROM street_segments AS segment
-    WHERE segment.area_id = ${areaId} AND ${notReported}
-    ${neighbourStreets}
-  `);
-  return rows.flatMap((row) => {
+      WHERE segment.area_id = ${areaId} AND segment.id IN (${coveredSegmentIds})
+    `),
+  ]);
+  const reportedWays = new Set(reported.map((row) => `${row.area_id}:${row.osm_way_id}`));
+  const runIds = new Set(run.map((row) => row.id));
+  return streets.flatMap((street) => {
+    // Streets reported unreachable are left out altogether: approved for everyone, pending for their reporter.
+    if (reportedWays.has(`${street.areaId}:${street.osmWayId}`)) return [];
     // Encoded polylines are [lat, lng]; the planner expects [lng, lat].
-    const coordinates = polyline.decode(row.path, PLAN_PATH_PRECISION).map(([lat, lng]) => [lng, lat]);
+    const coordinates = polyline.decode(street.path, PLAN_PATH_PRECISION).map(([lat, lng]) => [lng, lat]);
     if (coordinates.length < 2) return [];
+    const inCity = street.areaId === areaId;
+    const countsForCoverage = inCity && street.countsForCoverage;
     return [
       {
-        id: row.id,
+        id: street.id,
         coordinates,
-        lengthMeters: row.length_meters,
-        covered: Boolean(row.covered),
-        countsForCoverage: Boolean(row.counts_for_coverage),
-        name: row.name,
+        lengthMeters: street.lengthMeters,
+        // A neighbour's street and a connector count for nothing: only a street to run can be left to do.
+        covered: !countsForCoverage || runIds.has(street.id),
+        countsForCoverage,
+        name: street.name,
       },
     ];
   });
+}
+
+type CityStreetRow = {
+  id: number;
+  area_id: number;
+  osm_way_id: number;
+  path: string;
+  length_meters: number;
+  counts_for_coverage: boolean;
+  name: string | null;
+};
+
+/** Reads `street` as a row of `street_segments`. */
+const CITY_STREET_COLUMNS = sql`
+  street.id::int AS id, street.area_id::float8 AS area_id, street.osm_way_id::float8 AS osm_way_id,
+  ST_AsEncodedPolyline(street.path, ${PLAN_PATH_PRECISION}::int) AS path, street.length_meters::float8 AS length_meters,
+  street.counts_for_coverage AS counts_for_coverage, street.name AS name`;
+
+const toCityStreet = (row: CityStreetRow): CityStreet => ({
+  id: row.id,
+  areaId: row.area_id,
+  osmWayId: row.osm_way_id,
+  path: row.path,
+  lengthMeters: row.length_meters,
+  countsForCoverage: Boolean(row.counts_for_coverage),
+  name: row.name,
+});
+
+/** The city's streets and its neighbours' along its boundary: the same for everyone, whoever plans. */
+async function loadCityStreets(database: Database, areaId: number): Promise<CityStreet[]> {
+  // The boundary is cut into small pieces first: against the whole of it, the index offers every street in the
+  // city's bounding box and each is measured against every point of the boundary (2.7 s for Paris, 0.08 s cut).
+  const rows = await database.execute<CityStreetRow>(sql`
+    SELECT ${CITY_STREET_COLUMNS}
+    FROM street_segments AS street
+    WHERE street.area_id = ${areaId}
+    UNION ALL
+    (SELECT DISTINCT ON (street.id) ${CITY_STREET_COLUMNS}
+     FROM (SELECT ST_Subdivide(boundary, 32) AS geom FROM areas WHERE osm_relation_id = ${areaId}) AS piece
+     JOIN street_segments AS street ON ST_DWithin(street.path, piece.geom, ${BORDER_STREETS_DEGREES}::float8)
+     WHERE street.area_id <> ${areaId}
+     ORDER BY street.id)
+  `);
+  return rows.map(toCityStreet);
+}
+
+/** Other cities' streets around a start that stands outside the city: how the plan reaches it along streets. */
+async function loadApproachStreets(
+  database: Database,
+  areaId: number,
+  start: { lng: number; lat: number },
+): Promise<CityStreet[]> {
+  const startPoint = sql`ST_SetSRID(ST_MakePoint(${start.lng}::float8, ${start.lat}::float8), 4326)`;
+  const rows = await database.execute<CityStreetRow>(sql`
+    SELECT ${CITY_STREET_COLUMNS}
+    FROM street_segments AS street
+    JOIN areas AS city ON city.osm_relation_id = ${areaId}
+    WHERE street.path && ST_Expand(${startPoint}, ${APPROACH_STREETS_DEGREES}::float8)
+      AND NOT ST_Covers(city.boundary, ${startPoint})
+      AND street.area_id <> ${areaId}
+  `);
+  return rows.map(toCityStreet);
+}
+
+/** Bumped when the file's content changes shape, so every stored file is rewritten. */
+const CITY_STREETS_FORMAT = 1;
+
+/** Changes whenever the city or a neighbour along its boundary is imported again. */
+async function cityStreetsVersion(database: Database, areaId: number): Promise<string> {
+  const [row] = await database.execute<{ version: string | null }>(sql`
+    SELECT md5(string_agg(
+             near.osm_relation_id::text || ':' || near.updated_at::text || ':' || near.street_length_meters::text,
+             ',' ORDER BY near.osm_relation_id
+           )) AS version
+    FROM areas AS city
+    JOIN areas AS near ON ST_DWithin(near.boundary, city.boundary, ${BORDER_STREETS_DEGREES}::float8)
+    WHERE city.osm_relation_id = ${areaId}
+  `);
+  return `${CITY_STREETS_FORMAT}:${row?.version ?? "none"}`;
+}
+
+/** From the city's file when it is current, else from the database, which then rewrites the file. */
+async function readCityStreets(database: Database, areaId: number, files?: CityStreetFiles): Promise<CityStreet[]> {
+  if (!files) return loadCityStreets(database, areaId);
+  const version = await cityStreetsVersion(database, areaId);
+  const stored = await files.read(areaId).catch((error: unknown) => {
+    console.error(`City street file ${areaId} unreadable`, error);
+    return null;
+  });
+  if (stored?.version === version) return stored.streets;
+  const streets = await loadCityStreets(database, areaId);
+  // A file that cannot be written costs the next plan a database read, nothing else.
+  await files
+    .write(areaId, { version, streets })
+    .catch((error: unknown) => console.error(`City street file ${areaId} not written`, error));
+  return streets;
 }
 
 /**
@@ -279,6 +361,7 @@ async function measureStreetOffsets(executor: Pick<Database, "execute">, activit
 export function createCoverageRepository(
   database: Database,
   rules: CoverageRules = COVERAGE_RULES,
+  streetFiles?: CityStreetFiles,
 ): CoverageRepository {
   /**
    * Map layers only, never coverage math: ~1 m simplification and 5 decimals (1.1 m) cut Paris's uncovered
@@ -722,7 +805,14 @@ export function createCoverageRepository(
 
     async getRunPlanStreets(userId, areaId, budgetMeters, { salt = 0, start, loop = true } = {}) {
       const budget = Math.max(500, Math.min(budgetMeters, 40_000));
-      const segments = await loadPlanSegments(database, areaId, segmentsHardCoveredBy(userId), userId, start);
+      const segments = await loadPlanSegments(
+        database,
+        areaId,
+        segmentsHardCoveredBy(userId),
+        userId,
+        start,
+        streetFiles,
+      );
       const { route, startsFromPosition } = planOuting(segments, {
         budgetMeters: budget,
         salt,
@@ -759,7 +849,14 @@ export function createCoverageRepository(
           ))
       `);
       if ((floor?.meters ?? 0) > MAX_FINISH_BUDGET_METERS) return null;
-      const segments = await loadPlanSegments(database, areaId, segmentsHardCoveredBy(userId), userId, start);
+      const segments = await loadPlanSegments(
+        database,
+        areaId,
+        segmentsHardCoveredBy(userId),
+        userId,
+        start,
+        streetFiles,
+      );
       // A loop by default, as the app plans: a budget that closes the loop also finishes an open run.
       return estimateFinishMeters(segments, start ? [start.lng, start.lat] : undefined, loop);
     },

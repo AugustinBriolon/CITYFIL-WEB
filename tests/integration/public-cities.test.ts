@@ -8,6 +8,7 @@ import { createCoverageRepository } from "@/server/repositories/coverage-reposit
 import { createPublicCityRepository, NEWCOMER_STREETS_TTL_MS } from "@/server/repositories/public-city-repository";
 import { createStravaAccountRepository } from "@/server/repositories/strava-account-repository";
 import { toActivityRecord } from "@/server/strava/run-activity";
+import type { CityStreetFiles, CityStreets } from "@/server/streets/city-street-files";
 
 import { buildStravaActivity } from "../fixtures/strava";
 
@@ -144,6 +145,40 @@ describe("public city pages", () => {
     expect(loop?.pathMeters).toBeGreaterThan(300);
     expect(loop?.coordinates.length).toBeGreaterThan(1);
     expect(loop?.streetNames[0]).toBe("Rue Longue");
+  });
+
+  it("plans from the city's file what it plans from the database, and rewrites it on a new import (ADR 0068)", async () => {
+    const stored = new Map<number, CityStreets>();
+    let writes = 0;
+    const files: CityStreetFiles = {
+      read: async (areaId) => stored.get(areaId) ?? null,
+      write: async (areaId, streets) => {
+        writes += 1;
+        stored.set(areaId, streets);
+      },
+    };
+    // A clock that always moves on: every loop asks for the streets again.
+    let clock = 0;
+    const fromFile = createPublicCityRepository(
+      testDatabase.database,
+      undefined,
+      () => (clock += NEWCOMER_STREETS_TTL_MS + 1),
+      files,
+    );
+    await areas.replaceArea(squareCity(2001, "Squareville", 2.0));
+    await areas.replaceArea(squareCity(2002, "Nextville", 2.01));
+    const start = await publicCities.routeStart(2001);
+
+    const fromDatabase = await publicCities.planNewcomerLoop(2001, 1_000, start!);
+    expect(await fromFile.planNewcomerLoop(2001, 1_000, start!)).toEqual(fromDatabase);
+    expect(await fromFile.planNewcomerLoop(2001, 1_000, start!)).toEqual(fromDatabase);
+    expect(writes).toBe(1);
+    // The neighbour's streets along the boundary are in the file too.
+    expect(new Set(stored.get(2001)!.streets.map((street) => street.areaId))).toEqual(new Set([2001, 2002]));
+
+    await areas.replaceArea(squareCity(2002, "Nextville", 2.01));
+    expect(await fromFile.planNewcomerLoop(2001, 1_000, start!)).not.toBeNull();
+    expect(writes).toBe(2);
   });
 
   it("loads a city's streets once for the loops planned within minutes (ADR 0065)", async () => {
