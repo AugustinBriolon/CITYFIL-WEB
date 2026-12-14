@@ -2,12 +2,38 @@ import { describe, expect, it } from "vitest";
 
 import fixture from "@tests/fixtures/saved-route.json";
 
+import { runPlanRouteToGeoJson, type RunPlanRoute } from "@/lib/coverage/run-plan-route";
+
 import { newSavedRouteSchema, savedRoutePlanSchema } from "./saved-route";
+
+function emptyRouteWith(coordinates: [number, number][]): RunPlanRoute {
+  return {
+    coordinates,
+    uncoveredMeters: 0,
+    pathMeters: 0,
+    start: coordinates[0]!,
+    jumpCount: 0,
+    jumpMeters: 0,
+    legs: [],
+    coversAll: false,
+    completeAtMeters: null,
+    maneuvers: [],
+  };
+}
 
 describe("saved route contract", () => {
   // The iOS app decodes the same file in its own tests: the two clients cannot drift apart unnoticed.
   it("accepts the route both clients agree on", () => {
     expect(newSavedRouteSchema.safeParse(fixture).success).toBe(true);
+  });
+
+  it("accepts a plan exactly as the planner answers it", () => {
+    const route = emptyRouteWith([
+      [2.25, 48.92],
+      [2.251, 48.92],
+    ]);
+    const plan = { streets: runPlanRouteToGeoJson(route, 1), maneuvers: [] };
+    expect(savedRoutePlanSchema.safeParse(plan).success).toBe(true);
   });
 
   it("keeps what the planner adds to a street beyond its kind", () => {

@@ -14,7 +14,8 @@ const line = z.array(position).min(2);
 
 const streetFeature = z.object({
   type: z.literal("Feature"),
-  properties: z.object({ kind: z.enum(["conquest", "bridge", "connector", "jump"]) }).loose(),
+  // "route" is what the planner answers today: the whole walk as one line (`runPlanRouteToGeoJson`).
+  properties: z.object({ kind: z.enum(["route", "conquest", "bridge", "connector", "jump"]) }).loose(),
   geometry: z.discriminatedUnion("type", [
     z.object({ type: z.literal("LineString"), coordinates: line }),
     z.object({ type: z.literal("MultiLineString"), coordinates: z.array(line).min(1) }),
