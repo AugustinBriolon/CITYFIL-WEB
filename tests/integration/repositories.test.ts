@@ -396,6 +396,16 @@ describe("Postgres repositories", () => {
       ]);
     });
 
+    it("lists runs without their full trace, which stays in the database", async () => {
+      const user = await linkAthlete(42);
+      await activities.upsertMany([toActivityRecord(buildStravaActivity({ id: "1" }), user.id)]);
+      await activities.setFullTrace("1", "_p~iF~ps|U_ulLnnqC");
+
+      const [run] = await activities.listByUser(user.id);
+      expect(run).toMatchObject({ stravaActivityId: "1" });
+      expect(run).not.toHaveProperty("fullPolyline");
+    });
+
     it("stores 64-bit Strava ids without losing precision", async () => {
       const bigId = "9223372036854775783";
       const user = await accounts.createWithUser(

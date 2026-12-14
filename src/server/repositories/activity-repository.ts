@@ -8,8 +8,14 @@ import type { StravaId } from "@/server/strava/strava-types";
 /** A run recorded in the app, stored by Cityfil itself rather than imported from Strava. */
 export type RecordedActivity = Omit<NewActivity, "stravaActivityId" | "source" | "externalId"> & { externalId: string };
 
+/**
+ * A run as lists read it: without its full trace, which only street matching reads, inside the database. It is
+ * half of a run's bytes, and loading it at every hop of a looping chain sent 32 GB out on 2026-12-11.
+ */
+export type ListedActivity = Omit<Activity, "fullPolyline">;
+
 export type ActivityRepository = {
-  listByUser: (userId: string) => Promise<Activity[]>;
+  listByUser: (userId: string) => Promise<ListedActivity[]>;
   countForUser: (userId: string) => Promise<number>;
   /**
    * Imports Strava activities. The Strava copy of a run recorded in the app is skipped: Cityfil already stores that
@@ -48,6 +54,7 @@ export function createActivityRepository(database: Database): ActivityRepository
   return {
     async listByUser(userId) {
       return database.query.activities.findMany({
+        columns: { fullPolyline: false },
         where: eq(activities.userId, userId),
         orderBy: asc(activities.startDate),
       });
