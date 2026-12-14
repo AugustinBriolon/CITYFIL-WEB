@@ -145,6 +145,10 @@ function buildServices(database: Database) {
     stravaWebhook,
     fullTraces: createFullTraceService({ accounts, activities, strava, tokens }),
     runUpload: createRunUploadService({
+      activities,
+      coverage,
+      runNotify,
+      conquest,
       accounts,
       strava,
       tokens,

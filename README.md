@@ -129,11 +129,12 @@ scripts/seed-review-account.ts --confirm`: runs planned on real streets in two c
   violation (`{"csp": …}` in the platform logs). Inline scripts stay allowed, because a nonce would force every page
   to be rendered on demand: the policy limits what an injected script can load or send, it does not stop it from
   running.
-- Sends runs **recorded in the app** to Strava: `POST /api/mobile/runs/upload` turns the GPS segments into a GPX
-  file and uploads it (idempotent per `clientRunId`), `GET /api/mobile/runs/upload/:uploadId` polls processing and
-  imports the activity as soon as Strava created it, so coverage updates without waiting for the webhook. The mobile
-  OAuth asks for `activity:write`; athletes who signed in before reconnect via `GET /api/mobile/auth/strava?reauth=1`
-  (403 `strava_write_permission_required` tells the app to offer it).
+- Stores runs **recorded in the app** ([ADR 0066](docs/adr/0066-store-runs-recorded-in-the-app.md)):
+  `POST /api/mobile/runs/upload` saves the GPS segments as an activity of its own (`source = 'cityfil'`, a negative
+  id, idempotent per `clientRunId`), matches it against streets at once, then uploads a GPX copy to Strava when a
+  linked account has `activity:write`; that copy is skipped when Strava sends it back. Runners without Strava, or
+  without write access, save runs all the same. `GET /api/mobile/runs/upload/:uploadId` still serves older apps that
+  poll a Strava upload.
 
 **What it does not do (yet):**
 

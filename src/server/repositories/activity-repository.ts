@@ -1,13 +1,26 @@
-import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 
 import type { Database } from "@/server/db/client";
 import { activities, stravaAccounts, type Activity, type NewActivity } from "@/server/db/schema";
+import { recordedRunExternalIdIn } from "@/server/runs/recorded-run-id";
 import type { StravaId } from "@/server/strava/strava-types";
+
+/** A run recorded in the app, stored by Cityfil itself rather than imported from Strava. */
+export type RecordedActivity = Omit<NewActivity, "stravaActivityId" | "source" | "externalId"> & { externalId: string };
 
 export type ActivityRepository = {
   listByUser: (userId: string) => Promise<Activity[]>;
   countForUser: (userId: string) => Promise<number>;
+  /**
+   * Imports Strava activities. The Strava copy of a run recorded in the app is skipped: Cityfil already stores that
+   * run, and keeping both would count it twice.
+   */
   upsertMany: (records: NewActivity[]) => Promise<void>;
+  /**
+   * Stores a run recorded in the app under an id from a negative range Strava never uses, once per external id:
+   * a retried upload answers the id already given.
+   */
+  insertRecorded: (record: RecordedActivity) => Promise<StravaId>;
   deleteForUser: (userId: string, stravaActivityId: StravaId) => Promise<void>;
   /**
    * Runs whose details were never read, oldest first: their full trace is still to fetch (ADR 0052). Only runners
@@ -19,6 +32,19 @@ export type ActivityRepository = {
 };
 
 export function createActivityRepository(database: Database): ActivityRepository {
+  async function withoutRecordedCopies(records: NewActivity[]): Promise<NewActivity[]> {
+    const recordedIds = records.flatMap((record) => recordedRunExternalIdIn(record.externalId) ?? []);
+    if (recordedIds.length === 0) return records;
+    const stored = await database
+      .select({ userId: activities.userId, externalId: activities.externalId })
+      .from(activities)
+      .where(and(eq(activities.source, "cityfil"), inArray(activities.externalId, recordedIds)));
+    const storedKeys = new Set(stored.map(({ userId, externalId }) => `${userId} ${externalId}`));
+    return records.filter(
+      (record) => !storedKeys.has(`${record.userId} ${recordedRunExternalIdIn(record.externalId)}`),
+    );
+  }
+
   return {
     async listByUser(userId) {
       return database.query.activities.findMany({
@@ -29,7 +55,8 @@ export function createActivityRepository(database: Database): ActivityRepository
     async countForUser(userId) {
       return database.$count(activities, eq(activities.userId, userId));
     },
-    async upsertMany(records) {
+    async upsertMany(incoming) {
+      const records = await withoutRecordedCopies(incoming);
       if (records.length === 0) return;
       await database
         .insert(activities)
@@ -59,6 +86,28 @@ export function createActivityRepository(database: Database): ActivityRepository
           // Never let a payload move an activity to another user.
           setWhere: sql`${activities.userId} = excluded.user_id`,
         });
+    },
+    async insertRecorded(record) {
+      const [inserted] = await database
+        .insert(activities)
+        .values({ ...record, source: "cityfil", stravaActivityId: sql`nextval('recorded_run_ids')` })
+        .onConflictDoNothing({
+          target: [activities.userId, activities.externalId],
+          where: sql`${activities.source} = 'cityfil'`,
+        })
+        .returning({ id: activities.stravaActivityId });
+      if (inserted) return inserted.id;
+      const [existing] = await database
+        .select({ id: activities.stravaActivityId })
+        .from(activities)
+        .where(
+          and(
+            eq(activities.userId, record.userId),
+            eq(activities.source, "cityfil"),
+            eq(activities.externalId, record.externalId),
+          ),
+        );
+      return existing!.id;
     },
     async deleteForUser(userId, stravaActivityId) {
       await database

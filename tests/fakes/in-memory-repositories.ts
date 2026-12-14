@@ -1,5 +1,6 @@
 import type { Activity, NewActivity, StravaAccount, User } from "@/server/db/schema";
 import type { ActivityRepository } from "@/server/repositories/activity-repository";
+import { recordedRunExternalIdIn } from "@/server/runs/recorded-run-id";
 import type { StravaAccountRepository } from "@/server/repositories/strava-account-repository";
 import type { UserRepository } from "@/server/repositories/user-repository";
 
@@ -154,6 +155,11 @@ export function createInMemoryRepositories() {
     async upsertMany(records: NewActivity[]) {
       const now = new Date();
       for (const record of records) {
+        const recordedId = recordedRunExternalIdIn(record.externalId);
+        const isRecordedCopy = [...activityRows.values()].some(
+          (row) => row.source === "cityfil" && row.userId === record.userId && row.externalId === recordedId,
+        );
+        if (recordedId && isRecordedCopy) continue;
         const existing = activityRows.get(record.stravaActivityId);
         if (existing && existing.userId !== record.userId) continue;
         const traceUnchanged =
@@ -176,6 +182,26 @@ export function createInMemoryRepositories() {
           coverageMatchedAt: traceUnchanged ? existing.coverageMatchedAt : null,
         } as Activity);
       }
+    },
+    async insertRecorded(record) {
+      const stored = [...activityRows.values()].find(
+        (row) => row.source === "cityfil" && row.userId === record.userId && row.externalId === record.externalId,
+      );
+      if (stored) return stored.stravaActivityId;
+      const id = String(-(1 + [...activityRows.keys()].filter((key) => Number(key) < 0).length));
+      const now = new Date();
+      activityRows.set(id, {
+        flagged: null,
+        uploadId: null,
+        coverageMatchedAt: null,
+        streetOffsetMeters: null,
+        createdAt: now,
+        updatedAt: now,
+        ...record,
+        stravaActivityId: id,
+        source: "cityfil",
+      } as Activity);
+      return id;
     },
     async deleteForUser(userId, stravaActivityId) {
       if (activityRows.get(stravaActivityId)?.userId === userId) activityRows.delete(stravaActivityId);

@@ -218,6 +218,13 @@
       "when": 1797900000000,
       "tag": "0030_query_stats",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1798000000000,
+      "tag": "0031_recorded_runs",
+      "breakpoints": true
     }
   ]
 }

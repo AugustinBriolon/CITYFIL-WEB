@@ -1,8 +1,12 @@
+import type { ActivityRepository } from "@/server/repositories/activity-repository";
 import type { StravaAccountRepository } from "@/server/repositories/strava-account-repository";
+import { recordedRunExternalId } from "@/server/runs/recorded-run-id";
+import { summarizeRecordedRun } from "@/server/runs/recorded-run-summary";
 import { buildRunGpx, type RecordedRun } from "@/server/strava/gpx";
 import { StravaApiError, type StravaClient } from "@/server/strava/strava-client";
 import type { StravaId, StravaUpload } from "@/server/strava/strava-types";
 
+import { storeAndAnnounceRun, type NewRunEffectsDependencies } from "./new-run-effects";
 import type { StravaTokenService } from "./strava-token-service";
 
 export type RunUploadState =
@@ -49,15 +53,23 @@ export type RunUploadService = {
   getUploadState: (userId: string, uploadId: number) => Promise<RunUploadState>;
 };
 
-type Dependencies = {
+type Dependencies = NewRunEffectsDependencies & {
+  activities: Pick<ActivityRepository, "insertRecorded">;
   accounts: Pick<StravaAccountRepository, "findByUserId">;
   strava: Pick<StravaClient, "uploadActivity" | "getUpload">;
   tokens: Pick<StravaTokenService, "getValidAccessToken">;
-  /** Imports the activity right away instead of waiting for Strava's webhook. */
+  /** Imports a Strava upload's activity right away instead of waiting for the webhook (polling by older apps). */
   importActivity: (athleteId: StravaId, activityId: StravaId) => Promise<void>;
 };
 
-export function createRunUploadService({ accounts, strava, tokens, importActivity }: Dependencies): RunUploadService {
+export function createRunUploadService({
+  activities,
+  accounts,
+  strava,
+  tokens,
+  importActivity,
+  ...effects
+}: Dependencies): RunUploadService {
   async function withAccount<T>(userId: string, action: (athleteId: StravaId, accessToken: string) => Promise<T>) {
     const account = await accounts.findByUserId(userId);
     if (!account) throw new StravaAccountMissingError();
@@ -76,16 +88,45 @@ export function createRunUploadService({ accounts, strava, tokens, importActivit
     return state;
   }
 
+  /**
+   * Best effort: the runner keeps a copy in Strava when one is linked with write access. Its import comes back as a
+   * duplicate the activity repository skips. Answers the Strava upload id, or 0 when no copy was sent.
+   */
+  async function copyToStrava(userId: string, run: RecordedRun, externalId: string): Promise<number> {
+    if (!(await accounts.findByUserId(userId))) return 0;
+    return withAccount(userId, async (_athleteId, accessToken) => {
+      const upload = await strava.uploadActivity(accessToken, { gpx: buildRunGpx(run), name: run.name, externalId });
+      return upload.id;
+    }).catch((error: unknown) => {
+      if (!(error instanceof StravaWritePermissionError)) console.error("Strava copy of a recorded run failed", error);
+      return 0;
+    });
+  }
+
   return {
-    uploadRun(userId, { clientRunId, name, segments }) {
-      return withAccount(userId, async (athleteId, accessToken) => {
-        const upload = await strava.uploadActivity(accessToken, {
-          gpx: buildRunGpx({ name, segments }),
+    async uploadRun(userId, { clientRunId, name, segments }) {
+      const externalId = recordedRunExternalId(clientRunId);
+      const summary = summarizeRecordedRun(segments);
+      let activityId: StravaId = "";
+      await storeAndAnnounceRun(effects, userId, async () => {
+        activityId = await activities.insertRecorded({
+          userId,
           name,
-          externalId: `planet-run-${clientRunId}`,
+          sportType: "Run",
+          startDate: summary.startDate,
+          distanceMeters: summary.distanceMeters,
+          movingTimeSeconds: summary.movingTimeSeconds,
+          elevationGainMeters: summary.elevationGainMeters,
+          summaryPolyline: summary.polyline,
+          // The whole trace is already here: nothing to fetch from Strava later (ADR 0052).
+          fullPolyline: summary.polyline,
+          manual: false,
+          externalId,
+          deviceName: "Cityfil",
         });
-        return settle(athleteId, upload);
       });
+      const uploadId = await copyToStrava(userId, { name, segments }, externalId);
+      return { status: "ready", uploadId, activityId };
     },
 
     getUploadState(userId, uploadId) {

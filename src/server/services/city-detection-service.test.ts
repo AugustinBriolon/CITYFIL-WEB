@@ -33,6 +33,7 @@ function buildActivity(id: number, lat: number, lon: number): Activity {
   const now = new Date("2026-09-16T12:00:00Z");
   return {
     stravaActivityId: String(id),
+    source: "strava",
     userId: "user-1",
     name: `Run ${id}`,
     sportType: "Run",
@@ -96,6 +97,7 @@ describe("createCityDetectionService", () => {
       listByUser: vi.fn(async () => activityRows),
       countForUser: vi.fn(async () => activityRows.length),
       upsertMany: vi.fn(),
+      insertRecorded: vi.fn(),
       deleteForUser: vi.fn(),
       listWithoutFullTrace: vi.fn(),
       setFullTrace: vi.fn(),

@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   bigint,
   bigserial,
@@ -8,12 +9,14 @@ import {
   index,
   integer,
   jsonb,
+  pgSequence,
   pgTable,
   primaryKey,
   smallint,
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 
@@ -124,10 +127,23 @@ export const activities = pgTable(
      * points lie near a known street to say.
      */
     streetOffsetMeters: doublePrecision(),
+    /**
+     * Where the run comes from (ADR 0066): imported from Strava, or recorded in the app and stored by Cityfil under
+     * a negative id from `recorded_run_ids`, a range Strava never uses.
+     */
+    source: text().$type<"strava" | "cityfil">().notNull().default("strava"),
     ...timestamps,
   },
-  (table) => [index().on(table.userId, table.startDate)],
+  (table) => [
+    index().on(table.userId, table.startDate),
+    uniqueIndex("activities_recorded_run_idx")
+      .on(table.userId, table.externalId)
+      .where(sql`${table.source} = 'cityfil'`),
+  ],
 );
+
+/** Ids of runs recorded in the app: negative, so they never meet a Strava activity id. */
+export const recordedRunIds = pgSequence("recorded_run_ids", { increment: -1, maxValue: -1, startWith: -1 });
 
 /** Administrative area with street segments imported (costly; shared across athletes). */
 export const areas = pgTable(

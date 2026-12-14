@@ -7,8 +7,8 @@ import { runUploadBodySchema } from "@/server/runs/upload-body";
 import { getServices } from "@/server/services";
 
 /**
- * Sends a run recorded in the app to Strava (needs the `activity:write` scope).
- * POST /api/mobile/runs/upload → 202 `{ upload }` while Strava processes the file.
+ * Stores a run recorded in the app (ADR 0066), then sends a copy to the runner's Strava account when one with
+ * `activity:write` is linked. POST /api/mobile/runs/upload → 200 `{ upload }`, ready with the stored run's id.
  */
 export async function POST(request: Request) {
   const userOrError = await requireMobileUser(request);

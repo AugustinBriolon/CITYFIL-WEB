@@ -8,6 +8,7 @@ describe("toRunSummary", () => {
   it("exposes only client-safe fields", () => {
     const activity: Activity = {
       stravaActivityId: "7",
+      source: "strava",
       userId: "user-1",
       name: "Tempo",
       sportType: "Run",
