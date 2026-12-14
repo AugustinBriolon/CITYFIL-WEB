@@ -4,7 +4,7 @@ import { COVERAGE_RULES, type CoverageRules } from "@/server/coverage/coverage-r
 import type { Database } from "@/server/db/client";
 import type { Position } from "geojson";
 
-import { planOuting } from "@/lib/coverage/run-plan-route";
+import { planOuting, type PlanSegment } from "@/lib/coverage/run-plan-route";
 import {
   CREDITED_SEGMENTS_SQL,
   loadPlanSegments,
@@ -41,6 +41,12 @@ export type NewcomerLoop = {
   /** Streets in the order the loop takes them, each once. */
   streetNames: string[];
 };
+
+/**
+ * How long a city's streets stay in memory for its next loop (ADR 0065): the 5, 10 and 15 km loops of a city are
+ * planned one after the other, and Paris takes about 20 s each.
+ */
+export const NEWCOMER_STREETS_TTL_MS = 5 * 60_000;
 
 /** Read-only queries behind the public city pages (ADR 0037). Nothing here takes a user id. */
 export type PublicCityRepository = {
@@ -101,7 +107,24 @@ const citySelect = (where: ReturnType<typeof sql>) => sql`
 export function createPublicCityRepository(
   database: Database,
   rules: Pick<CoverageRules, "minCoveredShare"> = COVERAGE_RULES,
+  now: () => number = Date.now,
 ): PublicCityRepository {
+  // shortcut: one city only, so two cities planned in turns reload each time; keep several if pages ever do that.
+  let lastStreets: { key: string; loadedAt: number; segments: Promise<PlanSegment[]> } | undefined;
+  /** A newcomer's streets of the city, loaded once for the loops planned from the same start within minutes. */
+  const newcomerStreets = (areaId: number, start: RouteStart) => {
+    const key = `${areaId}:${start.lng}:${start.lat}`;
+    if (lastStreets?.key !== key || now() - lastStreets.loadedAt > NEWCOMER_STREETS_TTL_MS) {
+      const segments = loadPlanSegments(database, areaId, NO_COVERED_SEGMENTS, null, start);
+      lastStreets = { key, loadedAt: now(), segments };
+      // A failed load is not kept: the next loop asks the database again.
+      segments.catch(() => {
+        if (lastStreets?.segments === segments) lastStreets = undefined;
+      });
+    }
+    return lastStreets.segments;
+  };
+
   /** Segments of the city run by one of its runners, with the share that puts them on the map. */
   const coveredSegments = (areaIds: readonly number[]) => sql`
     SELECT DISTINCT segment.area_id, covered.segment_id
@@ -192,7 +215,7 @@ export function createPublicCityRepository(
     },
 
     async planNewcomerLoop(areaId, budgetMeters, start) {
-      const segments = await loadPlanSegments(database, areaId, NO_COVERED_SEGMENTS, null, start);
+      const segments = await newcomerStreets(areaId, start);
       const { route } = planOuting(segments, { budgetMeters, start: [start.lng, start.lat], loop: true });
       if (route.coordinates.length < 2) return null;
       const names = [start.streetName, ...route.maneuvers.map((maneuver) => maneuver.name)];

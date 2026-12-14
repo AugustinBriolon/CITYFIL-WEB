@@ -1,3 +1,4 @@
+import polyline from "@mapbox/polyline";
 import { sql, type SQL } from "drizzle-orm";
 
 import { APPROACH_STREETS_DEGREES, BORDER_STREETS_DEGREES, type LngLat } from "@/lib/coverage/plan-start";
@@ -154,6 +155,12 @@ function notReportedBy(plannerUserId: string | null): SQL {
 }
 
 /**
+ * Decimals kept of a street's coordinates on their way to the planner (about 0.1 m), as an encoded polyline: a
+ * fifth of the bytes of the same points as GeoJSON, which was most of the database's network transfer (ADR 0065).
+ */
+const PLAN_PATH_PRECISION = 6;
+
+/**
  * Plan input for a city: the whole city's streets, unfinished ones flagged (clipping to a pocket left plans short), plus the neighbouring cities' along its boundary and around a start that stands outside
  * it. Those count for nothing: they are how a street cut by the boundary carries on instead of ending there,
  * and how the plan reaches the city along streets rather than as the crow flies.
@@ -182,7 +189,7 @@ export async function loadPlanSegments(
   const neighbourStreets = sql`
     UNION ALL
     (SELECT DISTINCT ON (segment.id)
-            segment.id::int, ST_AsGeoJSON(segment.path, 6), segment.length_meters::float8, true, false, segment.name
+            segment.id::int, ST_AsEncodedPolyline(segment.path, ${PLAN_PATH_PRECISION}::int), segment.length_meters::float8, true, false, segment.name
      FROM (
        SELECT street.*
        FROM (SELECT ST_Subdivide(boundary, 32) AS geom FROM areas WHERE osm_relation_id = ${areaId}) AS piece
@@ -193,7 +200,7 @@ export async function loadPlanSegments(
      ORDER BY segment.id)`;
   const rows = await database.execute<{
     id: number;
-    geometry: string;
+    path: string;
     length_meters: number;
     covered: boolean;
     counts_for_coverage: boolean;
@@ -208,7 +215,7 @@ export async function loadPlanSegments(
     )
     SELECT
       segment.id::int AS id,
-      ST_AsGeoJSON(segment.path, 6) AS geometry,
+      ST_AsEncodedPolyline(segment.path, ${PLAN_PATH_PRECISION}::int) AS path,
       segment.length_meters::float8 AS length_meters,
       (NOT EXISTS (SELECT 1 FROM uncovered WHERE uncovered.id = segment.id)) AS covered,
       segment.counts_for_coverage AS counts_for_coverage,
@@ -218,12 +225,13 @@ export async function loadPlanSegments(
     ${neighbourStreets}
   `);
   return rows.flatMap((row) => {
-    const geometry = JSON.parse(row.geometry) as { type: string; coordinates: PlanSegment["coordinates"] };
-    if (geometry.type !== "LineString" || geometry.coordinates.length < 2) return [];
+    // Encoded polylines are [lat, lng]; the planner expects [lng, lat].
+    const coordinates = polyline.decode(row.path, PLAN_PATH_PRECISION).map(([lat, lng]) => [lng, lat]);
+    if (coordinates.length < 2) return [];
     return [
       {
         id: row.id,
-        coordinates: geometry.coordinates,
+        coordinates,
         lengthMeters: row.length_meters,
         covered: Boolean(row.covered),
         countsForCoverage: Boolean(row.counts_for_coverage),

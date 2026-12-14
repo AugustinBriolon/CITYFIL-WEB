@@ -5,7 +5,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createActivityRepository } from "@/server/repositories/activity-repository";
 import { createAreaRepository, type AreaImport } from "@/server/repositories/area-repository";
 import { createCoverageRepository } from "@/server/repositories/coverage-repository";
-import { createPublicCityRepository } from "@/server/repositories/public-city-repository";
+import { createPublicCityRepository, NEWCOMER_STREETS_TTL_MS } from "@/server/repositories/public-city-repository";
 import { createStravaAccountRepository } from "@/server/repositories/strava-account-repository";
 import { toActivityRecord } from "@/server/strava/run-activity";
 
@@ -144,5 +144,20 @@ describe("public city pages", () => {
     expect(loop?.pathMeters).toBeGreaterThan(300);
     expect(loop?.coordinates.length).toBeGreaterThan(1);
     expect(loop?.streetNames[0]).toBe("Rue Longue");
+  });
+
+  it("loads a city's streets once for the loops planned within minutes (ADR 0065)", async () => {
+    let clock = 0;
+    const repository = createPublicCityRepository(testDatabase.database, undefined, () => clock);
+    await areas.replaceArea(squareCity(2001, "Squareville", 2.0));
+    const start = await repository.routeStart(2001);
+    expect(await repository.planNewcomerLoop(2001, 1_000, start!)).not.toBeNull();
+
+    // The streets are gone from the database: only the ones already loaded can plan the next loop.
+    await testDatabase.reset();
+    expect(await repository.planNewcomerLoop(2001, 2_000, start!)).not.toBeNull();
+
+    clock = NEWCOMER_STREETS_TTL_MS + 1;
+    expect(await repository.planNewcomerLoop(2001, 1_000, start!)).toBeNull();
   });
 });
