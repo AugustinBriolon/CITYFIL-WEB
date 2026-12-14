@@ -102,6 +102,10 @@ scripts/seed-review-account.ts --confirm`: runs planned on real streets in two c
   The same cron copies the database's heaviest queries into `query_stats`, which the database would forget when it
   sleeps; a city's streets reach the planner as encoded polylines, loaded once for the loops planned together
   ([ADR 0065](docs/adr/0065-send-plan-streets-as-encoded-polylines-and-keep-query-statistics.md)).
+  A city's streets are the same for every runner, so plans read them from a file kept outside the database
+  (`CityStreetFiles`) and ask the database only for the runner's own ids; `pnpm coverage:reference <file>` writes,
+  then checks, a fingerprint of every run's covered streets
+  ([ADR 0068](docs/adr/0068-keep-city-streets-in-files-outside-the-database.md)).
   See [ADR 0011](docs/adr/0011-first-login-sync-returns-a-page-then-notifies.md). Only plausible runs (≤ 7 m/s,
   ≤ 200 km) open new cities, and a runner has at most three cities queued for street import at once
   ([ADR 0030](docs/adr/0030-city-import-budget-and-plausible-runs.md)). The same limits decide street credit,
