@@ -240,8 +240,8 @@ describe("street coverage in PostGIS", () => {
       const geometry = plan.streets.features[0]?.geometry;
       expect(geometry?.type).toBe("LineString");
       const coordinates = geometry?.type === "LineString" ? geometry.coordinates : [];
-      // Anchored plans keep GPS as start, then one approach jump onto the network.
-      expect(coordinates[0]).toEqual([athlete.lng, athlete.lat]);
+      // The way from the athlete onto the network is counted, but the line drawn stays on the street.
+      expect(coordinates).not.toContainEqual([athlete.lng, athlete.lat]);
       expect(plan.startsFromPosition).toBe(true);
       expect(plan.jumpCount).toBe(1);
       expect(plan.jumpMeters).toBeGreaterThan(0);

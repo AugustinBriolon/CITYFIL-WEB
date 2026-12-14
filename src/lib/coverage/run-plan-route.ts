@@ -957,20 +957,15 @@ function maneuversAlong(
   return maneuvers;
 }
 
-/** Ends a loop on the athlete's exact position instead of the nearest junction; returns the metres added. */
-function closeOnAnchor(
-  coordinates: Position[],
-  legs: RunPlanLeg[],
-  maneuvers: RunPlanManeuver[],
-  anchor: Position,
-): number {
+/**
+ * Counts the way from the end of a loop back to the athlete's exact position; returns the metres added. The line
+ * drawn stops on the street: a straight one to a position inside a block would put the finish in a building.
+ */
+function closeOnAnchor(coordinates: Position[], legs: RunPlanLeg[], anchor: Position): number {
   const networkExit = coordinates[coordinates.length - 1]!;
   const meters = distanceMeters(networkExit, anchor);
   if (meters < ANCHOR_JUMP_MIN_METERS) return 0;
-  coordinates.push(anchor);
   legs.push({ coordinates: [networkExit, anchor], kind: "jump" });
-  const arrival = maneuvers[maneuvers.length - 1];
-  if (arrival?.type === "arrive") arrival.index = coordinates.length - 1;
   return meters;
 }
 
@@ -1937,11 +1932,9 @@ function routeFromLoop(
     const networkEntry = coordinates[0]!;
     const approachMeters = distanceMeters(anchor, networkEntry);
     if (approachMeters >= ANCHOR_JUMP_MIN_METERS && approachMeters <= MAX_STRAIGHT_LINK_METERS) {
-      coordinates.unshift(anchor);
-      for (const maneuver of maneuvers) maneuver.index += 1;
       legs.unshift({ coordinates: [anchor, networkEntry], kind: "jump" });
       jumpCount = 1;
-      jumpMeters = approachMeters + closeOnAnchor(coordinates, legs, maneuvers, anchor);
+      jumpMeters = approachMeters + closeOnAnchor(coordinates, legs, anchor);
     }
   }
   const pathMeters = meters + jumpMeters;
@@ -1949,7 +1942,7 @@ function routeFromLoop(
     coordinates,
     uncoveredMeters: newMeters,
     pathMeters,
-    start: coordinates[0]!,
+    start: jumpCount > 0 ? anchor! : coordinates[0]!,
     jumpCount,
     jumpMeters,
     legs,
@@ -2335,8 +2328,8 @@ function walkPlan(
 
   const maneuvers = maneuversAlong(graph, walked, coordinates, keptIndex);
 
-  // Anchored plans keep the athlete's GPS as the true start. Network walking still begins at
-  // the nearest street node; the GPS→snap segment is a single approach jump (not mid-route hops).
+  // Anchored plans keep the athlete's GPS as the true start and count the way to the nearest street node as one
+  // approach jump. The line drawn begins and ends on that street: the app leads the runner to it.
   let jumpCount = 0;
   let jumpMeters = 0;
   let start = coordinates[0]!;
@@ -2344,13 +2337,11 @@ function walkPlan(
     const networkEntry = coordinates[0]!;
     const approachMeters = distanceMeters(anchor, networkEntry);
     if (approachMeters >= ANCHOR_JUMP_MIN_METERS && approachMeters <= MAX_STRAIGHT_LINK_METERS) {
-      coordinates.unshift(anchor);
-      for (const maneuver of maneuvers) maneuver.index += 1;
       legs.unshift({ coordinates: [anchor, networkEntry], kind: "jump" });
       jumpCount = 1;
       jumpMeters = approachMeters;
       start = anchor;
-      if (loop) jumpMeters += closeOnAnchor(coordinates, legs, maneuvers, anchor);
+      if (loop) jumpMeters += closeOnAnchor(coordinates, legs, anchor);
     }
   }
 

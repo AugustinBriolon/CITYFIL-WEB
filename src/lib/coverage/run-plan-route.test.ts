@@ -278,7 +278,7 @@ describe("buildRunPlanRoute", () => {
     expect(pathFollowsSegments(route.coordinates as [number, number][], segments)).toBe(true);
   });
 
-  it("keeps the athlete GPS as start when standing off the network inside snap range", () => {
+  it("counts the way from the athlete to the street, and draws the route on the street only", () => {
     const pieces = chain(1, 20, false);
     // ~45 m north of the chain: a pavement's distance from the junction, not on a node.
     const athlete: [number, number] = [2.0, 48.0 + 0.0004];
@@ -288,12 +288,12 @@ describe("buildRunPlanRoute", () => {
     const route = buildRunPlanRoute(pieces, { budgetMeters: 1_000, start: athlete });
 
     expect(route.start).toEqual(athlete);
-    expect(route.coordinates[0]).toEqual(athlete);
     expect(route.jumpCount).toBe(1);
     expect(route.jumpMeters).toBeGreaterThan(40);
     expect(route.legs[0]?.kind).toBe("jump");
-    // On-network walk starts after the GPS approach jump.
-    expect(pathFollowsSegments(route.coordinates.slice(1) as [number, number][], pieces)).toBe(true);
+    // A straight line to a position inside a block would put the start in a building.
+    expect(route.coordinates[0]).toEqual([2.0, 48.0]);
+    expect(pathFollowsSegments(route.coordinates as [number, number][], pieces)).toBe(true);
   });
 
   it("draws no straight line to an athlete with no known street to the network", () => {
@@ -638,16 +638,18 @@ describe("round trips", () => {
   const athlete: [number, number] = [2 + 3 * 0.00135 + 0.0002, 48 + 3 * 0.0009 + 0.0001];
   const plan = (salt = 0) => buildRunPlanRoute(grid(), { budgetMeters: 1_600, start: athlete, loop: true, salt });
 
-  it("starts and ends on the athlete's exact position", () => {
+  it("starts and ends on the street next to the athlete, not on their exact position", () => {
     const route = plan();
-    expect(route.coordinates[0]).toEqual(athlete);
-    expect(route.coordinates.at(-1)).toEqual(athlete);
+    expect(route.start).toEqual(athlete);
+    expect(route.coordinates).not.toContainEqual(athlete);
+    expect(route.coordinates.at(-1)).toEqual(route.coordinates[0]);
+    expect(distanceMeters(route.coordinates[0]!, athlete)).toBeLessThan(MAX_STRAIGHT_LINK_METERS);
     expect(route.maneuvers.at(-1)).toEqual({ type: "arrive", name: null, index: route.coordinates.length - 1 });
   });
 
   it("never runs a street twice nor turns back", () => {
     const route = plan();
-    const streets = route.coordinates.slice(1, -1);
+    const streets = route.coordinates;
     const run = new Set<string>();
     for (let i = 1; i < streets.length; i++) {
       const street = [streets[i - 1]!.join(","), streets[i]!.join(",")].sort().join("|");
@@ -679,7 +681,7 @@ describe("round trips", () => {
     const moved = ([lng, lat]: number[]): [number, number] => [lng! - 45.2, lat! - 70.9];
     const streets = grid().map((street) => ({ ...street, coordinates: street.coordinates.map(moved) }));
     const route = buildRunPlanRoute(streets, { budgetMeters: 1_600, start: moved(athlete), loop: true, salt: 0 });
-    expect(route.coordinates.at(-1)).toEqual(moved(athlete));
+    expect(route.coordinates.at(-1)).toEqual(route.coordinates[0]);
     expect(route.uncoveredMeters).toBeGreaterThanOrEqual(1_200);
     expect(route.jumpCount).toBeLessThanOrEqual(1);
   });
