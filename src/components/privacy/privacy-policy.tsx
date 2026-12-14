@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-export const PRIVACY_LAST_UPDATED = "December 11, 2026";
+export const PRIVACY_LAST_UPDATED = "December 15, 2026";
 export const PRIVACY_CONTACT_EMAIL = "contact@cityfil.run";
 
 const INLINE_LINK_CLASS =
@@ -66,8 +66,10 @@ export function PrivacyPolicy({ compact = false }: { compact?: boolean }) {
         </p>
         <p>
           While you record a run, the app keeps tracking your location with the screen locked, so the run is complete
-          and turn-by-turn guidance keeps working. When you finish, the recorded run is sent through our server to your
-          Strava account; Cityfil then imports it from Strava like any other run and does not keep the raw track.
+          and turn-by-turn guidance keeps working. When you finish, Cityfil stores the run with your account: its
+          points, time, distance and climb. If your Strava account allows uploads, a copy is also sent to it; Cityfil
+          does not import that copy back, so the run counts once. A run recorded in Cityfil stays in Cityfil when you
+          delete it on Strava, and is deleted with your account.
         </p>
       </PolicySection>
 
