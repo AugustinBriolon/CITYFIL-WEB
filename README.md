@@ -56,7 +56,9 @@ runs; this package is the web globe plus the mobile API.
   with `pnpm exec tsx --env-file=.env.local scripts/rebuild-street-twins.ts`. A loop is planned within seconds
   whatever the city: a GPS start loads only the streets in reach, and the search has a counted effort budget, so
   the same request always draws the same route
-  ([ADR 0025](docs/adr/0025-loop-planning-within-seconds.md)). A run that does not finish the city, loop or one way, leaves out short dead ends,
+  ([ADR 0025](docs/adr/0025-loop-planning-within-seconds.md)). Each search heads first for its target, a collection
+  loop that cannot fit gives up at once, and a city's streets are prepared once per plan
+  ([ADR 0064](docs/adr/0064-aim-loop-searches-and-prepare-streets-once.md)). A run that does not finish the city, loop or one way, leaves out short dead ends,
   which only the finishing run takes ([ADR 0026](docs/adr/0026-collection-loops-leave-short-dead-ends.md)). `GET /api/mobile/cities/:areaId/finish` gives the length of one run
   that finishes the city, for the same route shape (`loop=0` for one way).
 - App Review: `POST /api/mobile/auth/review` exchanges `REVIEW_ACCESS_CODE` for a session on the demo account
