@@ -4,8 +4,7 @@ Date: 2026-12-13
 
 ## Status
 
-Accepted. Amends [ADR 0025](0025-loop-planning-within-seconds.md) on the round-trip effort budget and on how a
-collection loop is fitted to the budget.
+Superseded by [ADR 0064](0064-aim-loop-searches-and-prepare-streets-once.md)
 
 ## Context
 
