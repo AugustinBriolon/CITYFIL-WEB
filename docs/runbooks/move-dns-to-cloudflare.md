@@ -31,10 +31,11 @@ Any line that is not in the file goes into Cloudflare by hand in step 2.
 ## 3. Turn DNSSEC off, at Infomaniak, and wait
 
 1. Manager → Domains → cityfil.run → dashboard → DNSSEC → off.
-2. Wait until this prints nothing, then **48 hours more**:
+2. Wait until this prints nothing at all, then **48 hours more**. "Timed out" is not nothing: the network blocked the
+   question, ask again from another one.
 
    ```bash
-   dig +short DS cityfil.run @1.1.1.1
+   dig +short DS cityfil.run
    ```
 
 ## 4. Change the name servers, at Infomaniak
@@ -47,9 +48,9 @@ It takes from an hour to two days. Cloudflare writes when the domain is active.
 ## 5. Check
 
 ```bash
-dig +short NS cityfil.run @1.1.1.1     # Cloudflare's two
-dig +short A cityfil.run @1.1.1.1      # 216.150.1.1
-dig +short MX cityfil.run @1.1.1.1     # 5 mta-gw.infomaniak.ch.
+dig +short NS cityfil.run     # Cloudflare's two
+dig +short A cityfil.run      # 216.150.1.1
+dig +short MX cityfil.run     # 5 mta-gw.infomaniak.ch.
 ```
 
 Then: <https://cityfil.run>, <https://app.cityfil.run/login>, one mail received, and one sent to a Gmail address whose
