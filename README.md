@@ -105,7 +105,9 @@ scripts/seed-review-account.ts --confirm`: runs planned on real streets in two c
   A city's streets are the same for every runner, so plans read them from a file kept outside the database
   (`CityStreetFiles`) and ask the database only for the runner's own ids; `pnpm coverage:reference <file>` writes,
   then checks, a fingerprint of every run's covered streets
-  ([ADR 0068](docs/adr/0068-keep-city-streets-in-files-outside-the-database.md)).
+  ([ADR 0068](docs/adr/0068-keep-city-streets-in-files-outside-the-database.md)). The planner keeps those streets in
+  columns, so a large city fits in little memory
+  ([ADR 0071](docs/adr/0071-plan-from-streets-kept-in-columns.md)).
   See [ADR 0011](docs/adr/0011-first-login-sync-returns-a-page-then-notifies.md). Only plausible runs (≤ 7 m/s,
   ≤ 200 km) open new cities, and a runner has at most three cities queued for street import at once
   ([ADR 0030](docs/adr/0030-city-import-budget-and-plausible-runs.md)). The same limits decide street credit,
