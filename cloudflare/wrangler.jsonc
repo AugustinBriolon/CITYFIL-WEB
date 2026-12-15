@@ -1,24 +1,34 @@
 {
-  // The container that runs the application, and the Worker in front of it (ADR 0070).
-  // Deploy with Docker running: `wrangler deploy --config cloudflare/wrangler.jsonc`.
+  // The application on Cloudflare (ADR 0072): this Worker receives every request. Build first: `pnpm cf:build`.
+  // Both Workers need the same secrets: `wrangler secret bulk`, once per file.
   "name": "cityfil",
-  "main": "worker.mjs",
-  "compatibility_date": "2026-12-15",
+  "main": "site.mjs",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
   "workers_dev": true,
-  "containers": [
-    {
-      "class_name": "Application",
-      "scheduling_policy": "durable_object",
-      "images": { "base": { "dockerfile": "../Dockerfile", "build_context": ".." } },
-    },
+  "preview_urls": false,
+  // Served before the Worker runs, free and without limit.
+  "assets": { "directory": "../.open-next/assets", "binding": "ASSETS" },
+  // Files the application reads from disk: a Worker finds its modules under /bundle, its working directory.
+  "base_dir": "../.open-next/files",
+  "find_additional_modules": true,
+  "rules": [{ "type": "Data", "globs": ["**/*.md", "**/*.ttf"], "fallthrough": true }],
+  "durable_objects": {
+    "bindings": [
+      { "name": "SITE", "class_name": "Site" },
+      { "name": "PLANS", "class_name": "Plans", "script_name": "cityfil-plans" },
+    ],
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Site"] }],
+  "r2_buckets": [
+    { "binding": "CITY_STREETS", "bucket_name": "cityfil" },
+    { "binding": "NEXT_INC_CACHE_R2_BUCKET", "bucket_name": "cityfil-page-cache" },
   ],
-  "durable_objects": { "bindings": [{ "name": "APPLICATION", "class_name": "Application" }] },
-  "exports": { "Application": { "type": "durable-object", "storage": "sqlite" } },
-  // Every text variable and secret of the Worker is handed to the container. Secrets: `wrangler secret bulk`.
-  // Auth.js refuses a host it was not told to trust; only this Worker reaches the container, and it sets the host.
+  // How the page cache asks for a stale page to be rendered again.
+  "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "cityfil" }],
   "vars": { "AUTH_TRUST_HOST": "true", "JURISDICTION": "eu" },
   "observability": { "enabled": true },
   // Empty until the cut-over: Vercel still runs these jobs, and two hosts must not run them at once. Then:
-  // ["*/30 * * * *", "0 3 * * *", "5 0 1 * *"], with "APP_ENV": "production" in `vars`.
+  // ["*/30 * * * *", "0 3 * * *", "5 0 1 * *"], with "APP_ENV": "production" in `vars` here and in wrangler.plans.jsonc.
   "triggers": { "crons": [] },
 }

@@ -21,6 +21,8 @@ const eslintConfig = defineConfig([
     ".cursor/**",
     // Bundles written by `wrangler dev`.
     "**/.wrangler/**",
+    // Written by `pnpm cf:build`.
+    ".open-next/**",
   ]),
 ]);
 

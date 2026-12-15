@@ -52,6 +52,7 @@ next-env.d.ts
 # graft's local graph cache — regenerable, not committed (run `graft build`).
 /graft/
 
-# Cloudflare (wrangler): local state, and secrets for `wrangler dev`
+# Cloudflare: the built Worker, local state, and secrets for `wrangler dev`
+/.open-next/
 .wrangler/
 .dev.vars*

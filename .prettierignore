@@ -3,6 +3,7 @@ drizzle/meta
 src/components/ui
 public/maplibre
 .next
+.open-next
 test-results
 playwright-report
 # Agent wiring / skills — not product code; don't gate CI on their markdown.

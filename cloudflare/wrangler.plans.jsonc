@@ -1,0 +1,23 @@
+{
+  // The same application for the requests that plan a route (ADR 0072). Reached only through the `cityfil` Worker.
+  // Keep the shared settings as in wrangler.jsonc.
+  "name": "cityfil-plans",
+  "main": "plans.mjs",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": { "directory": "../.open-next/assets", "binding": "ASSETS" },
+  "base_dir": "../.open-next/files",
+  "find_additional_modules": true,
+  "rules": [{ "type": "Data", "globs": ["**/*.md", "**/*.ttf"], "fallthrough": true }],
+  "durable_objects": { "bindings": [{ "name": "PLANS", "class_name": "Plans" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Plans"] }],
+  "r2_buckets": [
+    { "binding": "CITY_STREETS", "bucket_name": "cityfil" },
+    { "binding": "NEXT_INC_CACHE_R2_BUCKET", "bucket_name": "cityfil-page-cache" },
+  ],
+  "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "cityfil" }],
+  "vars": { "AUTH_TRUST_HOST": "true" },
+  "observability": { "enabled": true },
+}
