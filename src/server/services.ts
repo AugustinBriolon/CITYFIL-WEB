@@ -31,6 +31,8 @@ import { createStravaAccountRepository } from "./repositories/strava-account-rep
 import { createStreetReportRepository } from "./repositories/street-report-repository";
 import { createUserCityRepository } from "./repositories/user-city-repository";
 import { createUserRepository } from "./repositories/user-repository";
+import { createBoundCityStreetFiles, findStreetBucket } from "./streets/bound-city-street-files";
+import type { CityStreetFiles } from "./streets/city-street-files";
 import { createR2CityStreetFiles } from "./streets/r2-city-street-files";
 import { queueApproachStreets } from "./services/approach-streets";
 import { findCityAt, linkCityHere } from "./services/city-here";
@@ -50,6 +52,19 @@ import { createFullTraceService } from "./services/full-trace-service";
 import { createStreetReportService } from "./services/street-report-service";
 import { createStravaClient } from "./strava/strava-client";
 
+/** The Worker's own bucket on Cloudflare, the same one over HTTP elsewhere, none when nothing is set. */
+function createCityStreetFiles(env: ReturnType<typeof getServerEnv>): CityStreetFiles | undefined {
+  const bucket = findStreetBucket();
+  if (bucket) return createBoundCityStreetFiles(bucket);
+  if (!env.R2_ACCOUNT_ID || !env.R2_ACCESS_KEY_ID || !env.R2_SECRET_ACCESS_KEY || !env.R2_BUCKET) return undefined;
+  return createR2CityStreetFiles({
+    accountId: env.R2_ACCOUNT_ID,
+    accessKeyId: env.R2_ACCESS_KEY_ID,
+    secretAccessKey: env.R2_SECRET_ACCESS_KEY,
+    bucket: env.R2_BUCKET,
+  });
+}
+
 function buildServices(database: Database) {
   const env = getServerEnv();
   const now = () => new Date();
@@ -59,15 +74,7 @@ function buildServices(database: Database) {
   const activities = createActivityRepository(database);
   const areas = createAreaRepository(database);
   const catalog = createCityCatalogRepository(database);
-  const streetFiles =
-    env.R2_ACCOUNT_ID && env.R2_ACCESS_KEY_ID && env.R2_SECRET_ACCESS_KEY && env.R2_BUCKET
-      ? createR2CityStreetFiles({
-          accountId: env.R2_ACCOUNT_ID,
-          accessKeyId: env.R2_ACCESS_KEY_ID,
-          secretAccessKey: env.R2_SECRET_ACCESS_KEY,
-          bucket: env.R2_BUCKET,
-        })
-      : undefined;
+  const streetFiles = createCityStreetFiles(env);
   const coverage = createCoverageRepository(database, undefined, streetFiles);
   const conquests = createConquestRepository(database);
   const runnerStats = createRunnerStatsRepository(database);

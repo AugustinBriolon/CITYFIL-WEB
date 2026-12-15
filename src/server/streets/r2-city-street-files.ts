@@ -1,6 +1,6 @@
 import { createHash, createHmac } from "node:crypto";
 
-import { decodeCityStreets, encodeCityStreets, type CityStreetFiles } from "./city-street-files";
+import { cityStreetFileKey, decodeCityStreets, encodeCityStreets, type CityStreetFiles } from "./city-street-files";
 
 const sha256Hex = (data: string | Uint8Array) => createHash("sha256").update(data).digest("hex");
 const hmac = (key: string | Uint8Array, data: string) => createHmac("sha256", key).update(data).digest();
@@ -75,7 +75,7 @@ export function createR2CityStreetFiles({
   now = () => new Date(),
 }: R2Config): CityStreetFiles {
   async function send(method: "GET" | "PUT", areaId: number, body?: Uint8Array<ArrayBuffer>): Promise<Response> {
-    const url = new URL(`https://${accountId}.r2.cloudflarestorage.com/${bucket}/city-streets/${areaId}.json.gz`);
+    const url = new URL(`https://${accountId}.r2.cloudflarestorage.com/${bucket}/${cityStreetFileKey(areaId)}`);
     const headers = signS3Request({ method, url, body, accessKeyId, secretAccessKey, region: "auto", now: now() });
     return fetchImpl(url, { method, headers, body, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
   }

@@ -35,6 +35,9 @@ export type CityStreetFiles = {
   write: (areaId: number, streets: CityStreets) => Promise<void>;
 };
 
+/** A city's object in the bucket (ADR 0069), by OSM relation id. */
+export const cityStreetFileKey = (areaId: number) => `city-streets/${areaId}.json.gz`;
+
 export function encodeCityStreets(streets: CityStreets): Buffer {
   return gzipSync(JSON.stringify(streets));
 }
