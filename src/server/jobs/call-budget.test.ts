@@ -8,7 +8,8 @@ describe("call budget", () => {
     for (let call = 0; call < times; call++) await countedFetch("https://example.org");
   };
 
-  it("runs low after 35 calls, each job counting its own", async () => {
+  it("runs low after 35 calls on Cloudflare, each job counting its own", async () => {
+    vi.stubGlobal("navigator", { userAgent: "Cloudflare-Workers" });
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => new Response()),
@@ -31,13 +32,17 @@ describe("call budget", () => {
     expect(quiet).toBe(false);
   });
 
-  it("never runs low outside a job", async () => {
+  it("never runs low on another host", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => new Response()),
     );
-    await callTimes(60);
 
-    expect(isLowOnCalls()).toBe(false);
+    const low = await withCallBudget(async () => {
+      await callTimes(60);
+      return isLowOnCalls();
+    });
+
+    expect(low).toBe(false);
   });
 });

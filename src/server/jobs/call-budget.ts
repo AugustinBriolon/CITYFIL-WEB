@@ -1,5 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 
+import { isCloudflareWorker } from "@/server/hosts/cloudflare";
+
 /** Outgoing calls one invocation may make on Cloudflare's free plan; every other host has no such limit. */
 const CALLS_PER_INVOCATION = 50;
 /**
@@ -10,8 +12,9 @@ const CALLS_KEPT = 15;
 
 const calls = new AsyncLocalStorage<{ made: number }>();
 
-/** Runs a job with its own count of outgoing calls. */
-export const withCallBudget = <T>(job: () => Promise<T>) => calls.run({ made: 0 }, job);
+/** Runs a job with its own count of outgoing calls on Cloudflare, and as it is on a host without the limit. */
+export const withCallBudget = <T>(job: () => Promise<T>) =>
+  isCloudflareWorker() ? calls.run({ made: 0 }, job) : job();
 
 /** `fetch`, counted against the job it runs in. */
 export const countedFetch: typeof fetch = (input, init) => {
