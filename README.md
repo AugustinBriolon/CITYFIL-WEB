@@ -332,6 +332,9 @@ Conventions:
 
 ## Deployment
 
+The move to Cloudflare is planned as a container, not a Worker: `NEXT_OUTPUT=standalone pnpm build` emits the
+self-contained server the `Dockerfile` packages ([ADR 0070](docs/adr/0070-run-the-application-as-a-container-on-cloudflare.md)).
+
 Production runs on Vercel: <https://cityfil.run>, with a Neon Postgres database. Pushes to `main` deploy to
 production; other branches get preview deployments.
 
