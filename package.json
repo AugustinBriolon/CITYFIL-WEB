@@ -8,6 +8,8 @@
     "start": "next start",
     "cf:build": "opennextjs-cloudflare build --config cloudflare/wrangler.jsonc --openNextConfigPath cloudflare/open-next.config.ts && node cloudflare/finish-build.mjs",
     "cf:dev": "wrangler dev --config cloudflare/wrangler.jsonc --config cloudflare/wrangler.plans.jsonc --config cloudflare/wrangler.jobs.jsonc",
+    "cf:deploy": "for worker in plans. jobs. ''; do wrangler deploy --config cloudflare/wrangler.${worker}jsonc || exit 1; done",
+    "cf:secrets": "node cloudflare/push-secrets.mjs",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
     "format": "prettier --write .",
