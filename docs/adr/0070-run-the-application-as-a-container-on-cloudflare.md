@@ -4,8 +4,7 @@ Date: 2026-12-15
 
 ## Status
 
-Proposed. Would supersede the hosting part of
-[ADR 0007](0007-host-on-vercel-with-a-managed-postgres-database.md) once the move is done; the database stays on Neon.
+Superseded by [ADR 0072](0072-run-the-application-in-two-durable-objects.md)
 
 ## Context
 

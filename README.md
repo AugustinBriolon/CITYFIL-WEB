@@ -216,23 +216,23 @@ pnpm dev                     # http://localhost:3000
 
 Defined in [`.env.example`](.env.example), loaded from `.env.local`.
 
-| Variable                                                                 | Description                                                                                                | Example / how to get it                                                      |
-| ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `DATABASE_URL`                                                           | Postgres connection string                                                                                 | `postgres://cityfil:cityfil@localhost:5433/cityfil`                          |
-| `AUTH_SECRET`                                                            | Signs and encrypts the Auth.js session cookie                                                              | `openssl rand -base64 33`                                                    |
-| `AUTH_URL`                                                               | Public origin of the app, production only                                                                  | `https://cityfil.run`                                                        |
-| `STRAVA_CLIENT_ID`                                                       | Strava API application client ID                                                                           | From the Strava API settings page                                            |
-| `STRAVA_CLIENT_SECRET`                                                   | Strava API application client secret                                                                       | From the Strava API settings page                                            |
-| `TOKEN_ENCRYPTION_KEY`                                                   | 32-byte base64 key encrypting Strava tokens at rest                                                        | `openssl rand -base64 32`                                                    |
-| `STRAVA_WEBHOOK_VERIFY_TOKEN`                                            | Shared secret echoed by Strava when validating the subscription                                            | `openssl rand -hex 24`                                                       |
-| `STRAVA_WEBHOOK_SUBSCRIPTION_ID`                                         | Optional; drops webhook events of any other subscription                                                   | `pnpm strava:webhook:subscribe --show`                                       |
-| `ADMIN_PASSWORD_HASH`                                                    | Optional; enables `/admin` (username `admin`). Hash only                                                   | `printf %s 'password' \| pnpm admin:hash-password`                           |
-| `CRON_SECRET`                                                            | Optional; lets Vercel's 30-minute cron restart stalled imports                                             | `openssl rand -hex 24`                                                       |
-| `APNS_KEY_ID`                                                            | Optional, with the two below; enables native push (APNs)                                                   | Apple Developer → Keys → APNs key, 10 characters                             |
-| `APNS_TEAM_ID`                                                           | Apple developer team id                                                                                    | Apple Developer → Membership, 10 characters                                  |
-| `APNS_PRIVATE_KEY`                                                       | The APNs key's `.p8` file, whole (PEM text)                                                                | Downloaded once when the key is created                                      |
-| `APP_ENV`                                                                | Optional; `production` on the container serving cityfil.run only: announces changed city pages to IndexNow | `production`                                                                 |
-| `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` | Optional, all four; keeps city street files in Cloudflare R2 (ADR 0069)                                    | Cloudflare → R2 → bucket, and an R2 API token with Object Read & Write on it |
+| Variable                                                                 | Description                                                                                           | Example / how to get it                                                      |
+| ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `DATABASE_URL`                                                           | Postgres connection string                                                                            | `postgres://cityfil:cityfil@localhost:5433/cityfil`                          |
+| `AUTH_SECRET`                                                            | Signs and encrypts the Auth.js session cookie                                                         | `openssl rand -base64 33`                                                    |
+| `AUTH_URL`                                                               | Public origin of the app, production only                                                             | `https://cityfil.run`                                                        |
+| `STRAVA_CLIENT_ID`                                                       | Strava API application client ID                                                                      | From the Strava API settings page                                            |
+| `STRAVA_CLIENT_SECRET`                                                   | Strava API application client secret                                                                  | From the Strava API settings page                                            |
+| `TOKEN_ENCRYPTION_KEY`                                                   | 32-byte base64 key encrypting Strava tokens at rest                                                   | `openssl rand -base64 32`                                                    |
+| `STRAVA_WEBHOOK_VERIFY_TOKEN`                                            | Shared secret echoed by Strava when validating the subscription                                       | `openssl rand -hex 24`                                                       |
+| `STRAVA_WEBHOOK_SUBSCRIPTION_ID`                                         | Optional; drops webhook events of any other subscription                                              | `pnpm strava:webhook:subscribe --show`                                       |
+| `ADMIN_PASSWORD_HASH`                                                    | Optional; enables `/admin` (username `admin`). Hash only                                              | `printf %s 'password' \| pnpm admin:hash-password`                           |
+| `CRON_SECRET`                                                            | Optional; lets Vercel's 30-minute cron restart stalled imports                                        | `openssl rand -hex 24`                                                       |
+| `APNS_KEY_ID`                                                            | Optional, with the two below; enables native push (APNs)                                              | Apple Developer → Keys → APNs key, 10 characters                             |
+| `APNS_TEAM_ID`                                                           | Apple developer team id                                                                               | Apple Developer → Membership, 10 characters                                  |
+| `APNS_PRIVATE_KEY`                                                       | The APNs key's `.p8` file, whole (PEM text)                                                           | Downloaded once when the key is created                                      |
+| `APP_ENV`                                                                | Optional; `production` on the host serving cityfil.run only: announces changed city pages to IndexNow | `production`                                                                 |
+| `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` | Optional, all four; keeps city street files in Cloudflare R2 (ADR 0069)                               | Cloudflare → R2 → bucket, and an R2 API token with Object Read & Write on it |
 
 ### Strava webhooks (optional locally)
 
@@ -335,11 +335,15 @@ Conventions:
 
 ## Deployment
 
-The move to Cloudflare is under way as a container, not a Worker
-([ADR 0070](docs/adr/0070-run-the-application-as-a-container-on-cloudflare.md)): the `Dockerfile` packages the
-application, `cloudflare/` holds the Worker in front of it. With Docker running and a wrangler login that includes
-`containers:write`, `wrangler deploy --config cloudflare/wrangler.jsonc` builds and deploys both. Its schedules stay
-empty while Vercel runs them.
+The move to Cloudflare is under way, without a paid plan
+([ADR 0072](docs/adr/0072-run-the-application-in-two-durable-objects.md)): `cloudflare/` runs the whole application in a
+Durable Object, and the requests that plan a route in a second one. Nothing is deployed there yet. To try it locally,
+put the variables in `cloudflare/.dev.vars`, with `JURISDICTION=` left empty, then:
+
+```bash
+pnpm cf:build
+pnpm cf:dev
+```
 
 Production runs on Vercel: <https://cityfil.run>, with a Neon Postgres database. Pushes to `main` deploy to
 production; other branches get preview deployments.
