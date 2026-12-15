@@ -38,6 +38,9 @@ const nextConfig: NextConfig = {
   // LAN/phone testing: Next blocks /_next HMR + RSC debug on non-localhost hosts
   // unless listed here — without it MapLibre never finishes hydrating (stuck loader dots).
   allowedDevOrigins: ["192.168.*.*"],
+  // Left out of the bundle so that a Cloudflare build picks the driver's own Workers version: the Node one cannot open
+  // an encrypted connection there (ADR 0072).
+  serverExternalPackages: ["postgres"],
   // City guides are read from disk at render time: ship them with the city page (ADR 0039).
   outputFileTracingIncludes: { "/fr/courir/[ville]": ["./content/city-guides/*.md"] },
   async headers() {
