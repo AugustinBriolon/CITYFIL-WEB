@@ -340,7 +340,8 @@ The move to Cloudflare is under way, without a paid plan
 Durable Object, the requests that plan a route in a second one, and background work in a third
 ([ADR 0073](docs/adr/0073-run-background-work-from-a-job-queue-on-cloudflare.md)). A test copy answers at
 <https://cityfil.stremiotv-home.workers.dev>, with its schedules off; Strava sign-in does not work there, since Strava
-only accepts the product's own domain.
+only accepts the product's own domain. The domain's DNS has to move first:
+[docs/runbooks/move-dns-to-cloudflare.md](docs/runbooks/move-dns-to-cloudflare.md).
 
 ```bash
 pnpm cf:build                # build the application for Workers
