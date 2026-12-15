@@ -85,7 +85,7 @@ export function createR2CityStreetFiles({
       const response = await send("GET", areaId);
       if (response.status === 404) return null;
       if (!response.ok) throw new Error(`R2 read failed: ${response.status}`);
-      return decodeCityStreets(new Uint8Array(await response.arrayBuffer()));
+      return await decodeCityStreets(new Uint8Array(await response.arrayBuffer()));
     },
     async write(areaId, streets) {
       const response = await send("PUT", areaId, new Uint8Array(encodeCityStreets(streets)));
