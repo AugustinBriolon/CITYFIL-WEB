@@ -1,5 +1,5 @@
-; DNS of cityfil.run, read from ns11.infomaniak.ch on 2026-12-15, to import into Cloudflare.
-; Follow move-dns-to-cloudflare.md. MISSING ON PURPOSE: the DKIM key of the mail service, to copy by hand.
+; DNS of cityfil.run on 2026-12-15, checked against the zone shown by Infomaniak, to import into Cloudflare.
+; Follow move-dns-to-cloudflare.md. Left out: the NS records, which Cloudflare writes itself.
 ; Everything is "DNS only": Vercel and the mail service must be reached directly.
 $ORIGIN cityfil.run.
 $TTL 3600
@@ -12,9 +12,13 @@ app.cityfil.run.                300   IN  CNAME  9d8240bc42d6ebe9.vercel-dns-017
 cityfil.run.                    3600  IN  MX     5 mta-gw.infomaniak.ch.
 cityfil.run.                    3600  IN  TXT    "v=spf1 include:spf.infomaniak.ch -all"
 _dmarc.cityfil.run.             3600  IN  TXT    "v=DMARC1; p=reject;"
+; The mail signing key (DKIM): public, in two strings because one holds 255 characters at most
+20261006._domainkey.cityfil.run. 3600 IN  TXT    "v=DKIM1; t=s; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA1KJqojEcF1PN3kj9C7PXRFbX9pUfPVzwW564kf+zDEZrFUsdldHxFb1dkc2AxDTLox422YlV9Tc5oR9UExciEVsZ3iIMiHVqSgJ97daeH1LHOrgxExD7u1BlogzOQicx5MbRMnGRIwi/JmpVoRAg2DrkE9Dal4QJPpS9iCe11yyvKNRZrw2h1viKp4JOS3vrzvN" "ViZf5Oi1L6gYpUVTo8hsqb1uysQGVSkJSGYosyOBOBZBNFwDjn2l26a3uPH61HY4juxuQIB8KY4+3ZCKdzqru4V15W6kKFpi9efOzTL4PtvWlC8r/yBPX7mHkWyy2BO+VHQmYBjXN8bNMC8MsuQIDAQAB"
 autoconfig.cityfil.run.         3600  IN  CNAME  infomaniak.com. ; cf_tags=cf-proxied:false
 autodiscover.cityfil.run.       3600  IN  CNAME  infomaniak.com. ; cf_tags=cf-proxied:false
+_imap._tcp.cityfil.run.         3600  IN  SRV    1 1 143 mail.infomaniak.com.
 _imaps._tcp.cityfil.run.        3600  IN  SRV    1 1 993 mail.infomaniak.com.
+_pop3._tcp.cityfil.run.         3600  IN  SRV    1 1 110 mail.infomaniak.com.
 _pop3s._tcp.cityfil.run.        3600  IN  SRV    1 1 995 mail.infomaniak.com.
 _submission._tcp.cityfil.run.   3600  IN  SRV    1 1 587 mail.infomaniak.com.
 _submissions._tcp.cityfil.run.  3600  IN  SRV    1 1 465 mail.infomaniak.com.

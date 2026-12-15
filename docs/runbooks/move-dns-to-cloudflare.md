@@ -8,25 +8,19 @@ Allow three days, nearly all of it waiting. Nothing is cut off if the order is k
 **DNSSEC is on. Changing the name servers while it is makes the whole domain, site and mail, unreachable for up to two
 days.** Step 3 comes before step 4, with the wait in between.
 
-## 1. Complete the zone, at Infomaniak
+## 1. Check the zone, at Infomaniak
 
-`cityfil.run.zone` was read from outside, by asking for likely names: a record with an unusual name is not in it.
-
-1. Manager → Domains → cityfil.run → DNS zone. Compare every line with the file.
-2. Find the mail signing key: a TXT record named `<something>._domainkey`, whose value has `v=DKIM1` or `p=`. Keep its
-   name and its whole value. Mail is refused by default (`p=reject`) when neither SPF nor this key vouches for it, so
-   forwarded mail depends on it.
-
-Any line that is not in the file goes into Cloudflare by hand in step 2.
+`cityfil.run.zone` holds every record Infomaniak showed on 2026-12-15, mail signing key included. If the zone changed
+since (Manager → Domains → cityfil.run → DNS zone), change the file too. Mail is refused by default (`p=reject`) when
+nothing vouches for it, so the `_domainkey` record matters as much as the others.
 
 ## 2. Prepare the zone, at Cloudflare
 
 1. Domains → Onboard a domain → `cityfil.run` → Free. **Do not change the name servers yet**, whatever the page says.
 2. Delete the records Cloudflare found by itself, then DNS → Records → Import and Export → import `cityfil.run.zone`
    with **Proxy imported DNS records unticked**.
-3. Add the signing key: type TXT, the name as at Infomaniak, the whole value.
-4. Check that every line says **DNS only** (grey cloud) and count them: 12 from the file, plus the key, plus your own.
-5. Note the two name servers Cloudflare gives.
+3. Check that there are 15 records, and that every A and CNAME says **DNS only** (grey cloud).
+4. Note the two name servers Cloudflare gives.
 
 ## 3. Turn DNSSEC off, at Infomaniak, and wait
 
