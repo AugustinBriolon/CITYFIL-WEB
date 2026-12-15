@@ -1,0 +1,11 @@
+.git
+.next
+node_modules
+.env*
+coverage
+graft
+docs
+tests
+test-results
+playwright-report
+public/maplibre

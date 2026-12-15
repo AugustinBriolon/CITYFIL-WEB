@@ -38,6 +38,8 @@ const nextConfig: NextConfig = {
   // LAN/phone testing: Next blocks /_next HMR + RSC debug on non-localhost hosts
   // unless listed here — without it MapLibre never finishes hydrating (stuck loader dots).
   allowedDevOrigins: ["192.168.*.*"],
+  // A self-contained server for a container image (ADR 0070); every other build is unchanged.
+  output: process.env.NEXT_OUTPUT === "standalone" ? "standalone" : undefined,
   // City guides are read from disk at render time: ship them with the city page (ADR 0039).
   outputFileTracingIncludes: { "/fr/courir/[ville]": ["./content/city-guides/*.md"] },
   async headers() {
