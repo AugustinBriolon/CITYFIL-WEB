@@ -1,3 +1,5 @@
+import { visitorUrl } from "@/lib/hosts/visitor-url";
+
 /**
  * Origin for Strava `redirect_uri`.
  * Use AUTH_URL when set; otherwise the host the client actually hit.
@@ -6,5 +8,5 @@
 export function publicApiOrigin(request: Request, env: Record<string, string | undefined> = process.env): string {
   const authUrl = env.AUTH_URL?.replace(/\/$/, "");
   if (authUrl) return authUrl;
-  return new URL(request.url).origin;
+  return visitorUrl(request).origin;
 }

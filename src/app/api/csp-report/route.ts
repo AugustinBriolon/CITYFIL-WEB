@@ -1,3 +1,4 @@
+import { visitorUrl } from "@/lib/hosts/visitor-url";
 import { MAX_CSP_REPORT_BYTES, readCspViolation } from "@/server/csp-report";
 
 /**
@@ -13,7 +14,7 @@ export async function POST(request: Request) {
     } catch {
       // Not JSON: not a report.
     }
-    const violation = readCspViolation(body, [new URL(request.url).host]);
+    const violation = readCspViolation(body, [visitorUrl(request).host]);
     if (violation) console.warn(JSON.stringify({ csp: violation }));
   }
   return new Response(null, { status: 204 });
