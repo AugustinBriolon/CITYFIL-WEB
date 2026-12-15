@@ -39,9 +39,15 @@ We will run the application on Cloudflare as one Node.js server in a container, 
 - Pipeline hops run in-process in the container, as they already do off Vercel: a long-lived server has no 300 s
   limit to work around. Whether to put Cloudflare Queues in front for retries is left to the cut-over.
 
-Still to do before any traffic moves: build and deploy the image, replace the two `VERCEL` / `VERCEL_ENV` checks
-with a host-neutral setting, copy the production variables, check sign-in, the mobile API and the pipeline on a test
-address, then move the schedules and the domain, keeping Vercel ready to take the domain back for a week.
+- One container, 1 vCPU and 2 GiB, kept up between two watchdog ticks: its page cache is on a disk that is lost when
+  it stops, and pipeline hops go on after the response that started them.
+- In a container `request.url` names the server's own address, so every address the application derives from a request
+  goes through `visitorUrl()` (`Host` and `X-Forwarded-Proto`). The Worker sets the forwarded headers itself: a
+  visitor's own values never reach the rate limits or the sign-in.
+
+Still to do before any traffic moves: deploy, set the production variables, check sign-in, the mobile API and the
+pipeline on the test address; then move the schedules and the domain, whose DNS is not on Cloudflare yet, keeping
+Vercel ready to take the domain back for a week.
 
 ## Options considered
 
@@ -68,13 +74,18 @@ Plan on a clipped part of the city, or store the graph more tightly. Clipping wa
 
 ### Positive
 
-- No code path depends on the host beyond two environment checks.
+- Only the queue and one environment check still depend on the host.
 - The same image runs anywhere a container runs, Cloudflare or not.
 
 ### Negative
 
-- The image has not been built yet: Docker was unavailable when this was written. Only the standalone server it
-  wraps was run, locally, serving static pages and refusing an unsigned cron call.
+- Checked on a developer's machine only, with `wrangler dev` and the local database: pages, the split between the two
+  hosts, web sign-in up to Strava refusing a made-up code, a signed watchdog call, and recovery from a killed container
+  in 1.4 s. Not checked: anything on Cloudflare itself, including the replacement of a running container on deploy.
+- About 18 USD a month at the published rates (5 for the Workers plan, 13 for 2 GiB and 4 GB of disk all month), CPU
+  beyond 375 minutes on top.
+- One container is a single point of failure, and a deploy makes requests wait for its restart.
+- The page cache is lost on every deploy: pages are planned again until the nightly warm-up.
 - Cold starts of a container are slower than Vercel's functions; the nightly warm-up matters more.
 
 ### Neutral
@@ -86,4 +97,5 @@ Plan on a clipped part of the city, or store the graph more tightly. Clipping wa
 - [ADR 0007](0007-host-on-vercel-with-a-managed-postgres-database.md),
   [ADR 0068](0068-keep-city-streets-in-files-outside-the-database.md),
   [ADR 0069](0069-store-city-street-files-in-cloudflare-r2.md)
-- `Dockerfile`, `next.config.ts`
+- `Dockerfile`, `next.config.ts`, `cloudflare/`, `src/lib/hosts/visitor-url.ts`
+- https://developers.cloudflare.com/containers/pricing/
