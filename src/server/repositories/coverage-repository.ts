@@ -1,4 +1,3 @@
-import polyline from "@mapbox/polyline";
 import { sql, type SQL } from "drizzle-orm";
 
 import { APPROACH_STREETS_DEGREES, BORDER_STREETS_DEGREES, type LngLat } from "@/lib/coverage/plan-start";
@@ -15,6 +14,7 @@ import { COVERAGE_RULES, PLAUSIBLE_RUN, STREET_OFFSET, type CoverageRules } from
 import type { Database } from "@/server/db/client";
 import type { TileBox } from "@/server/repositories/area-repository";
 import type { CityStreet, CityStreetFiles } from "@/server/streets/city-street-files";
+import { PLAN_PATH_PRECISION, toPlanStreets } from "@/server/streets/plan-streets";
 
 /**
  * Max runs rematched in one DB transaction — keeps serverless hops under the time budget. A run takes about 150 ms
@@ -156,12 +156,6 @@ function notReportedBy(plannerUserId: string | null): SQL {
 }
 
 /**
- * Decimals kept of a street's coordinates on their way to the planner (about 0.1 m), as an encoded polyline: a
- * fifth of the bytes of the same points as GeoJSON, which was most of the database's network transfer (ADR 0065).
- */
-const PLAN_PATH_PRECISION = 6;
-
-/**
  * Plan input for a city: the whole city's streets, unfinished ones flagged (clipping to a pocket left plans short), plus the neighbouring cities' along its boundary and around a start that stands outside
  * it. Those count for nothing: they are how a street cut by the boundary carries on instead of ending there,
  * and how the plan reaches the city along streets rather than as the crow flies.
@@ -181,7 +175,11 @@ export async function loadPlanSegments(
     readCityStreets(database, areaId, streetFiles),
     start ? loadApproachStreets(database, areaId, start) : [],
   ]);
-  const streets = [...new Map([...cityStreets, ...approachStreets].map((street) => [street.id, street])).values()];
+  let streets = cityStreets;
+  if (approachStreets.length > 0) {
+    const known = new Set(cityStreets.map((street) => street.id));
+    streets = [...cityStreets, ...approachStreets.filter((street) => !known.has(street.id))];
+  }
   const areaIds = [...new Set(streets.map((street) => street.areaId))];
   const pendingForPlanner = plannerUserId
     ? sql`OR (report.status = 'pending' AND report.user_id = ${plannerUserId})`
@@ -205,26 +203,12 @@ export async function loadPlanSegments(
   ]);
   const reportedWays = new Set(reported.map((row) => `${row.area_id}:${row.osm_way_id}`));
   const runIds = new Set(run.map((row) => row.id));
-  return streets.flatMap((street) => {
-    // Streets reported unreachable are left out altogether: approved for everyone, pending for their reporter.
-    if (reportedWays.has(`${street.areaId}:${street.osmWayId}`)) return [];
-    // Encoded polylines are [lat, lng]; the planner expects [lng, lat].
-    const coordinates = polyline.decode(street.path, PLAN_PATH_PRECISION).map(([lat, lng]) => [lng, lat]);
-    if (coordinates.length < 2) return [];
-    const inCity = street.areaId === areaId;
-    const countsForCoverage = inCity && street.countsForCoverage;
-    return [
-      {
-        id: street.id,
-        coordinates,
-        lengthMeters: street.lengthMeters,
-        // A neighbour's street and a connector count for nothing: only a street to run can be left to do.
-        covered: !countsForCoverage || runIds.has(street.id),
-        countsForCoverage,
-        name: street.name,
-      },
-    ];
-  });
+  return toPlanStreets(
+    streets,
+    areaId,
+    (street) => runIds.has(street.id),
+    (street) => reportedWays.has(`${street.areaId}:${street.osmWayId}`),
+  );
 }
 
 type CityStreetRow = {

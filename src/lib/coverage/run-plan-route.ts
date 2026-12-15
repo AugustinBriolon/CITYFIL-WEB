@@ -1,22 +1,10 @@
 import type { Feature, FeatureCollection, LineString, Position } from "geojson";
 
+import { NumberTable } from "./number-table";
+import { packStreets, type PlanSegment, type PlanStreet } from "./plan-street";
 import { TWIN_RULES } from "./twin-rules";
 
-/** Street piece used to assemble a continuous run plan. */
-export type PlanSegment = {
-  id: number;
-  coordinates: Position[];
-  lengthMeters: number;
-  /** Already run by the athlete (runnable streets) — also true for navigation connectors. */
-  covered: boolean;
-  /**
-   * False for pedestrian connectors (`footway` / `path` / `steps`) that bridge pockets
-   * without counting toward city coverage %. Defaults to true when omitted.
-   */
-  countsForCoverage?: boolean;
-  /** OSM street name, spoken in turn instructions. */
-  name?: string | null;
-};
+export type { PlanSegment } from "./plan-street";
 
 export type PlanManeuverType = "left" | "right" | "slight-left" | "slight-right" | "u-turn" | "arrive";
 
@@ -156,8 +144,8 @@ export function planPocketExpandDegrees(budgetMeters: number): number {
   return radiusMeters / 111_320;
 }
 
-function midpoint(coordinates: Position[]): Position {
-  return coordinates[Math.floor(coordinates.length / 2)]!;
+function midpoint(street: PlanStreet): Position {
+  return street.pointAt(Math.floor(street.pointCount / 2));
 }
 
 function centroidOf(positions: Position[]): Position {
@@ -166,11 +154,8 @@ function centroidOf(positions: Position[]): Position {
   return [lng, lat];
 }
 
-function endsOf(segment: PlanSegment): { start: Position; end: Position } {
-  return {
-    start: segment.coordinates[0]!,
-    end: segment.coordinates[segment.coordinates.length - 1]!,
-  };
+function endsOf(street: PlanStreet): { start: Position; end: Position } {
+  return { start: street.pointAt(0), end: street.pointAt(street.pointCount - 1) };
 }
 
 function dedupe(path: Position[]): Position[] {
@@ -183,8 +168,8 @@ function dedupe(path: Position[]): Position[] {
   return coordinates;
 }
 
-function isCoverageSegment(segment: PlanSegment): boolean {
-  return segment.countsForCoverage !== false;
+function isCoverageSegment(street: PlanStreet): boolean {
+  return street.countsForCoverage;
 }
 
 /**
@@ -200,11 +185,12 @@ function gridKey(x: number, y: number): number {
  * One number per point, to the sixth decimal: two streets drawn through the same spot get the same one. Counted
  * from the first street's first point so that it fits a number, which holds for streets within 33° of each other.
  */
-function pointKeys(segments: readonly PlanSegment[]): (point: Position) => number {
-  const origin = segments.find((segment) => segment.coordinates.length > 0)?.coordinates[0] ?? [0, 0];
-  const originX = Math.round(origin[0]! * 1e6);
-  const originY = Math.round(origin[1]! * 1e6);
-  return (point) => gridKey(Math.round(point[0]! * 1e6) - originX, Math.round(point[1]! * 1e6) - originY);
+function pointKeys(streets: readonly PlanStreet[]): (street: PlanStreet, index: number) => number {
+  const origin = streets.find((street) => street.pointCount > 0);
+  const originX = origin ? Math.round(origin.lngAt(0) * 1e6) : 0;
+  const originY = origin ? Math.round(origin.latAt(0) * 1e6) : 0;
+  return (street, index) =>
+    gridKey(Math.round(street.lngAt(index) * 1e6) - originX, Math.round(street.latAt(index) * 1e6) - originY);
 }
 
 function legKindForEdge(edge: { covered: boolean; countsForCoverage: boolean }): PlanLegKind {
@@ -215,7 +201,7 @@ function legKindForEdge(edge: { covered: boolean; countsForCoverage: boolean }):
 type NodeId = number;
 
 type DirectedEdge = {
-  /** Place of this edge in {@link StreetGraph.edges}: what a search keeps its books by. */
+  /** Place of this edge in its graph: what a search keeps its books by. */
   index: number;
   segmentId: number;
   from: NodeId;
@@ -230,35 +216,146 @@ type DirectedEdge = {
 };
 type Twin = { segmentId: number; lengthMeters: number; unfinished: boolean };
 
-type StreetGraph = {
-  nodes: Position[];
-  edges: DirectedEdge[];
-  outgoing: Map<NodeId, DirectedEdge[]>;
-  /** segment id → { startNode, endNode } for the forward coordinate order. */
-  segmentNodes: Map<number, { start: NodeId; end: NodeId }>;
-};
+/**
+ * The streets joined at their junctions, in columns: an object per street and direction, and a list per junction,
+ * were most of what a plan held (ADR 0071). An edge is only made an object when someone looks at it, so two looks
+ * at one edge are two objects: edges are compared by `index`.
+ */
+class StreetGraph {
+  /** What {@link drawnMeters} worked out, by edge. */
+  readonly drawnMeters = new Map<number, number>();
+  readonly edgeCount: number;
+
+  constructor(
+    /** By junction: where it is. */
+    readonly nodeLng: Float64Array,
+    readonly nodeLat: Float64Array,
+    /** Streets that join two junctions; street `n` is the edges `2n`, as it is drawn, and `2n + 1`, backwards. */
+    private readonly streets: readonly PlanStreet[],
+    /** By edge: the junction it leads to. The one it comes from is where its other direction leads. */
+    readonly toOf: Int32Array,
+    /** Edges out of junction `node`: `wayEdge[firstWay[node]]` to `wayEdge[firstWay[node + 1] - 1]`. */
+    readonly firstWay: Int32Array,
+    readonly wayEdge: Int32Array,
+    /** Street id to its place in `startOf` and `endOf`, streets that come back to the same junction included. */
+    private readonly places: NumberTable,
+    private readonly startOf: Int32Array,
+    private readonly endOf: Int32Array,
+    private readonly twins: ReadonlyMap<number, readonly PlanStreet[]>,
+  ) {
+    this.edgeCount = toOf.length;
+  }
+
+  get nodeCount(): number {
+    return this.nodeLng.length;
+  }
+
+  positionOf(node: NodeId): Position {
+    return [this.nodeLng[node]!, this.nodeLat[node]!];
+  }
+
+  streetOf(edge: number): PlanStreet {
+    return this.streets[edge >> 1]!;
+  }
+
+  edge(index: number): DirectedEdge {
+    return new GraphEdge(this, index);
+  }
+
+  waysFrom(node: NodeId): DirectedEdge[] {
+    const ways: DirectedEdge[] = [];
+    for (let way = this.firstWay[node]!, end = this.firstWay[node + 1]!; way < end; way++)
+      ways.push(this.edge(this.wayEdge[way]!));
+    return ways;
+  }
+
+  /** Every junction a street leaves from, in the order the streets name them. */
+  *junctions(): Generator<NodeId> {
+    for (let edge = 0; edge < this.edgeCount; edge++) {
+      const from = this.toOf[edge ^ 1]!;
+      if (this.wayEdge[this.firstWay[from]!] === edge) yield from;
+    }
+  }
+
+  /** The junctions at both ends of a street, in the order it is drawn. */
+  endsOf(segmentId: number): { start: NodeId; end: NodeId } | undefined {
+    const place = this.places.get(segmentId);
+    return place == null ? undefined : { start: this.startOf[place]!, end: this.endOf[place]! };
+  }
+
+  twinsOf(segmentId: number): Twin[] {
+    return (this.twins.get(segmentId) ?? []).map((twin) => ({
+      segmentId: twin.id,
+      lengthMeters: twin.lengthMeters,
+      unfinished: !twin.covered && isCoverageSegment(twin),
+    }));
+  }
+}
+
+/** One street in one direction, read from its graph. */
+class GraphEdge implements DirectedEdge {
+  constructor(
+    private readonly graph: StreetGraph,
+    readonly index: number,
+  ) {}
+
+  get segmentId() {
+    return this.graph.streetOf(this.index).id;
+  }
+  get from() {
+    return this.graph.toOf[this.index ^ 1]!;
+  }
+  get to() {
+    return this.graph.toOf[this.index]!;
+  }
+  get lengthMeters() {
+    return this.graph.streetOf(this.index).lengthMeters;
+  }
+  get covered() {
+    return this.graph.streetOf(this.index).covered;
+  }
+  get countsForCoverage() {
+    return this.graph.streetOf(this.index).countsForCoverage;
+  }
+  get coordinates() {
+    const { coordinates } = this.graph.streetOf(this.index);
+    return this.index % 2 === 0 ? coordinates : coordinates.reverse();
+  }
+  get name() {
+    return this.graph.streetOf(this.index).name;
+  }
+  get twins() {
+    return this.graph.twinsOf(this.segmentId);
+  }
+}
 
 /**
  * Cluster endpoints within join tolerance into shared nodes, then build a bidirectional graph.
  */
-function buildStreetGraph(segments: readonly PlanSegment[], joinToleranceMeters: number): StreetGraph {
+function buildStreetGraph(streets: readonly PlanStreet[], joinToleranceMeters: number): StreetGraph {
   // Never changed once built, and every walk of one request is over the same streets.
-  let graphs = streetGraphs.get(segments);
-  if (!graphs) streetGraphs.set(segments, (graphs = new Map()));
+  let graphs = streetGraphs.get(streets);
+  if (!graphs) streetGraphs.set(streets, (graphs = new Map()));
   let graph = graphs.get(joinToleranceMeters);
-  if (!graph) graphs.set(joinToleranceMeters, (graph = joinStreets(segments, joinToleranceMeters)));
+  if (!graph) graphs.set(joinToleranceMeters, (graph = joinStreets(streets, joinToleranceMeters)));
   return graph;
 }
-const streetGraphs = new WeakMap<readonly PlanSegment[], Map<number, StreetGraph>>();
+const streetGraphs = new WeakMap<readonly PlanStreet[], Map<number, StreetGraph>>();
 
-function joinStreets(segments: readonly PlanSegment[], joinToleranceMeters: number): StreetGraph {
-  const endpoints: Position[] = [];
-  for (const segment of segments) {
-    if (segment.coordinates.length < 2) continue;
-    endpoints.push(segment.coordinates[0]!, segment.coordinates[segment.coordinates.length - 1]!);
-  }
+/** The junction at each end of each street (`2n` and `2n + 1` for street `n`), and where the junctions are. */
+function joinEnds(streets: readonly PlanStreet[], joinToleranceMeters: number) {
+  const count = streets.length * 2;
+  const lng = new Float64Array(count);
+  const lat = new Float64Array(count);
+  streets.forEach((street, place) => {
+    const last = street.pointCount - 1;
+    lng[2 * place] = street.lngAt(0);
+    lat[2 * place] = street.latAt(0);
+    lng[2 * place + 1] = street.lngAt(last);
+    lat[2 * place + 1] = street.latAt(last);
+  });
 
-  const parent = endpoints.map((_, index) => index);
+  const parent = Int32Array.from({ length: count }, (_, index) => index);
   function find(index: number): number {
     let current = index;
     while (parent[current] !== current) current = parent[current]!;
@@ -277,172 +374,161 @@ function joinStreets(segments: readonly PlanSegment[], joinToleranceMeters: numb
   }
 
   const cellDeg = joinToleranceMeters / 111_320;
+  // Ends of one cell are chained: the cell knows the last one, each end the one before it.
   // Two cells given the same key only means more endpoints compared: the distance decides.
-  const cells = new Map<number, number[]>();
-  for (let i = 0; i < endpoints.length; i++) {
-    const point = endpoints[i]!;
-    const key = gridKey(Math.floor(point[0]! / cellDeg), Math.floor(point[1]! / cellDeg));
-    const bucket = cells.get(key);
-    if (bucket) bucket.push(i);
-    else cells.set(key, [i]);
+  const lastInCell = new NumberTable(count / 2);
+  const before = new Int32Array(count);
+  for (let i = 0; i < count; i++) {
+    const key = gridKey(Math.floor(lng[i]! / cellDeg), Math.floor(lat[i]! / cellDeg));
+    before[i] = lastInCell.get(key) ?? -1;
+    lastInCell.set(key, i);
   }
-  for (let i = 0; i < endpoints.length; i++) {
-    const point = endpoints[i]!;
-    const cx = Math.floor(point[0]! / cellDeg);
-    const cy = Math.floor(point[1]! / cellDeg);
+  for (let i = 0; i < count; i++) {
+    const cx = Math.floor(lng[i]! / cellDeg);
+    const cy = Math.floor(lat[i]! / cellDeg);
     for (let dx = -1; dx <= 1; dx++) {
       for (let dy = -1; dy <= 1; dy++) {
-        const bucket = cells.get(gridKey(cx + dx, cy + dy));
-        if (!bucket) continue;
-        for (const j of bucket) {
-          if (j <= i) continue;
-          const other = endpoints[j]!;
+        // Later ends come first in the chain, and an earlier one has already been compared with this one.
+        for (let j = lastInCell.get(gridKey(cx + dx, cy + dy)) ?? -1; j > i; j = before[j]!) {
           // Streets that meet are nearly always drawn to the very same point: no distance to work out.
-          const same = point[0] === other[0] && point[1] === other[1];
-          if (same || distanceMeters(point, other) <= joinToleranceMeters) union(i, j);
+          const same = lng[i] === lng[j] && lat[i] === lat[j];
+          if (same || distanceMeters([lng[i]!, lat[i]!], [lng[j]!, lat[j]!]) <= joinToleranceMeters) union(i, j);
         }
       }
     }
   }
 
-  const rootToNode = new Map<number, NodeId>();
-  const nodes: Position[] = [];
-  const sums = new Map<number, { lng: number; lat: number; count: number }>();
-  for (let i = 0; i < endpoints.length; i++) {
+  // A junction stands at the average of the ends it joins.
+  const nodeOf = new Int32Array(count);
+  const nodeOfRoot = new Int32Array(count).fill(-1);
+  const ends = new Int32Array(count);
+  let nodes = 0;
+  const nodeLng = new Float64Array(count);
+  const nodeLat = new Float64Array(count);
+  for (let i = 0; i < count; i++) {
     const root = find(i);
-    const point = endpoints[i]!;
-    const acc = sums.get(root) ?? { lng: 0, lat: 0, count: 0 };
-    acc.lng += point[0]!;
-    acc.lat += point[1]!;
-    acc.count += 1;
-    sums.set(root, acc);
+    if (nodeOfRoot[root] === -1) nodeOfRoot[root] = nodes++;
+    const node = nodeOfRoot[root]!;
+    nodeOf[i] = node;
+    nodeLng[node]! += lng[i]!;
+    nodeLat[node]! += lat[i]!;
+    ends[node]! += 1;
   }
-  for (const [root, acc] of sums) {
-    rootToNode.set(root, nodes.length);
-    nodes.push([acc.lng / acc.count, acc.lat / acc.count]);
+  return {
+    nodeOf,
+    nodeLng: nodeLng.slice(0, nodes).map((sum, node) => sum / ends[node]!),
+    nodeLat: nodeLat.slice(0, nodes).map((sum, node) => sum / ends[node]!),
+  };
+}
+
+function joinStreets(segments: readonly PlanStreet[], joinToleranceMeters: number): StreetGraph {
+  const drawn = segments.filter((segment) => segment.pointCount >= 2);
+  const { nodeOf, nodeLng, nodeLat } = joinEnds(drawn, joinToleranceMeters);
+  const startOf = nodeOf.filter((_, end) => end % 2 === 0);
+  const endOf = nodeOf.filter((_, end) => end % 2 === 1);
+  const places = new NumberTable(drawn.length);
+  drawn.forEach((street, place) => places.set(street.id, place));
+
+  const isEdge = (_: unknown, place: number) => startOf[place] !== endOf[place];
+  const streets = drawn.filter(isEdge);
+  const toOf = new Int32Array(streets.length * 2);
+  let edge = 0;
+  for (let place = 0; place < drawn.length; place++) {
+    if (!isEdge(null, place)) continue;
+    toOf[edge++] = endOf[place]!;
+    toOf[edge++] = startOf[place]!;
   }
 
-  const outgoing = new Map<NodeId, DirectedEdge[]>();
-  const segmentNodes = new Map<number, { start: NodeId; end: NodeId }>();
-  const edges: DirectedEdge[] = [];
-  function addEdge(street: Omit<DirectedEdge, "index">) {
-    const edge = { ...street, index: edges.length };
-    edges.push(edge);
-    const list = outgoing.get(edge.from) ?? [];
-    list.push(edge);
-    outgoing.set(edge.from, list);
-  }
+  // Counted, then laid out: each junction's edges side by side, in the order of the edges.
+  const firstWay = new Int32Array(nodeLng.length + 1);
+  for (const to of toOf) firstWay[to + 1]! += 1;
+  for (let node = 0; node < nodeLng.length; node++) firstWay[node + 1]! += firstWay[node]!;
+  const nextWay = firstWay.slice();
+  const wayEdge = new Int32Array(toOf.length);
+  for (let index = 0; index < toOf.length; index++) wayEdge[nextWay[toOf[index ^ 1]!]!++] = index;
 
   const twins = twinSegments(segments);
-  let endpointCursor = 0;
-  for (const segment of segments) {
-    if (segment.coordinates.length < 2) continue;
-    const { covered } = segment;
-    const twinsLeft = (twins.get(segment.id) ?? []).map((twin) => ({
-      segmentId: twin.id,
-      lengthMeters: twin.lengthMeters,
-      unfinished: !twin.covered && isCoverageSegment(twin),
-    }));
-    const start = rootToNode.get(find(endpointCursor++))!;
-    const end = rootToNode.get(find(endpointCursor++))!;
-    segmentNodes.set(segment.id, { start, end });
-    if (start === end) continue;
-    const countsForCoverage = isCoverageSegment(segment);
-    addEdge({
-      segmentId: segment.id,
-      from: start,
-      to: end,
-      lengthMeters: segment.lengthMeters,
-      covered,
-      countsForCoverage,
-      coordinates: segment.coordinates,
-      name: segment.name ?? null,
-      twins: twinsLeft,
-    });
-    addEdge({
-      segmentId: segment.id,
-      from: end,
-      to: start,
-      lengthMeters: segment.lengthMeters,
-      covered,
-      countsForCoverage,
-      coordinates: [...segment.coordinates].reverse(),
-      name: segment.name ?? null,
-      twins: twinsLeft,
-    });
-  }
-
-  return { nodes, edges, outgoing, segmentNodes };
+  return new StreetGraph(nodeLng, nodeLat, streets, toOf, firstWay, wayEdge, places, startOf, endOf, twins);
 }
 
 /**
  * For each segment, the segments of the same street running alongside it. OSM draws each carriageway of a
  * boulevard as its own line; to a runner they are one street, and running one of them has run it.
  */
-function twinSegments(segments: readonly PlanSegment[]): Map<number, PlanSegment[]> {
+function twinSegments(segments: readonly PlanStreet[]): ReadonlyMap<number, readonly PlanStreet[]> {
   const known = knownTwins.get(segments);
   if (known) return known;
   const cellDeg = 60 / 111_320;
   const keyOf = pointKeys(segments);
-  const lines = segments
-    // Only streets of the city itself: a neighbour's copy of a boundary street credits nothing here.
-    .filter((segment) => isCoverageSegment(segment) && segment.name != null && segment.coordinates.length >= 2)
-    .map((segment) => {
-      const { start, end } = endsOf(segment);
-      const middle = midpoint([start, end]);
-      return {
-        segment,
-        tips: [keyOf(start), keyOf(end)] as const,
-        middle,
-        cell: [Math.floor(middle[0]! / cellDeg), Math.floor(middle[1]! / cellDeg)] as const,
-        bearing: bearingDegrees(start, end),
-        half: distanceMeters(start, end) / 2,
-      };
-    });
-  // Twins bear the same name: each street's pieces are kept apart, and only ever compared with one another.
-  const cellsByName = new Map<string, Map<number, typeof lines>>();
-  for (const line of lines) {
-    const name = line.segment.name!;
-    let cells = cellsByName.get(name);
-    if (!cells) cellsByName.set(name, (cells = new Map()));
-    const key = gridKey(line.cell[0], line.cell[1]);
-    const bucket = cells.get(key);
-    if (bucket) bucket.push(line);
-    else cells.set(key, [line]);
+  // Only streets of the city itself: a neighbour's copy of a boundary street credits nothing here.
+  const lines = segments.filter(
+    (segment) => isCoverageSegment(segment) && segment.name != null && segment.pointCount >= 2,
+  );
+  const middleOf = (line: PlanStreet) => {
+    const last = line.pointCount - 1;
+    // The second of the two ends: where `midpoint` of a line reduced to its ends falls.
+    return line.pointAt(last);
+  };
+  const bearing = new Float64Array(lines.length);
+  const half = new Float64Array(lines.length);
+  const nameOf = new Int32Array(lines.length);
+  const names = new Map<string, number>();
+  // Twins bear the same name: only pieces of one street are ever compared. Pieces of a cell are chained.
+  const cellKey = (name: number, x: number, y: number) => gridKey(x, y) + name * 0x9e3779b1;
+  const firstInCell = new NumberTable(lines.length);
+  const after = new Int32Array(lines.length).fill(-1);
+  const cellOf = (line: PlanStreet) => {
+    const [lng, lat] = middleOf(line);
+    return [Math.floor(lng! / cellDeg), Math.floor(lat! / cellDeg)] as const;
+  };
+  // Backwards, so that each chain reads in the order of the streets.
+  for (let index = lines.length - 1; index >= 0; index--) {
+    const line = lines[index]!;
+    const { start, end } = endsOf(line);
+    bearing[index] = bearingDegrees(start, end);
+    half[index] = distanceMeters(start, end) / 2;
+    let name = names.get(line.name!);
+    if (name == null) names.set(line.name!, (name = names.size));
+    nameOf[index] = name;
+    const [x, y] = cellOf(line);
+    const key = cellKey(name, x, y);
+    after[index] = firstInCell.get(key) ?? -1;
+    firstInCell.set(key, index);
   }
-  const twins = new Map<number, PlanSegment[]>();
-  for (const line of lines) {
-    const cells = cellsByName.get(line.segment.name!)!;
-    const [cx, cy] = line.cell;
-    const [tip, otherTip] = line.tips;
+  const twins = new Map<number, PlanStreet[]>();
+  lines.forEach((line, index) => {
+    const last = line.pointCount - 1;
+    const tip = keyOf(line, 0);
+    const otherTip = keyOf(line, last);
+    const middle = middleOf(line);
+    const [cx, cy] = cellOf(line);
     for (let dx = -1; dx <= 1; dx++) {
       for (let dy = -1; dy <= 1; dy++) {
-        const bucket = cells.get(gridKey(cx + dx, cy + dy));
-        if (!bucket) continue;
-        for (const other of bucket) {
-          if (other.segment.id === line.segment.id) continue;
+        for (
+          let place = firstInCell.get(cellKey(nameOf[index]!, cx + dx, cy + dy)) ?? -1;
+          place >= 0;
+          place = after[place]!
+        ) {
+          const other = lines[place]!;
+          if (other.id === line.id || nameOf[place] !== nameOf[index]) continue;
           // Carriageways run apart: two pieces meeting end to end are one street going round a bend.
-          if (
-            other.tips[0] === tip ||
-            other.tips[0] === otherTip ||
-            other.tips[1] === tip ||
-            other.tips[1] === otherTip
-          )
-            continue;
-          const angle = Math.abs(((other.bearing - line.bearing + 270) % 180) - 90);
+          const from = keyOf(other, 0);
+          const to = keyOf(other, other.pointCount - 1);
+          if (from === tip || from === otherTip || to === tip || to === otherTip) continue;
+          const angle = Math.abs(((bearing[place]! - bearing[index]! + 270) % 180) - 90);
           if (angle > TWIN_RULES.maxAngleDegrees) continue;
-          const apart = distanceMeters(line.middle, other.middle);
-          const offset = toRadians(bearingDegrees(line.middle, other.middle) - line.bearing);
+          const otherMiddle = middleOf(other);
+          const apart = distanceMeters(middle, otherMiddle);
+          const offset = toRadians(bearingDegrees(middle, otherMiddle) - bearing[index]!);
           if (Math.abs(apart * Math.sin(offset)) > TWIN_RULES.maxApartMeters) continue;
           // Alongside, not ahead: the next piece of the same street is no twin.
-          if (Math.abs(apart * Math.cos(offset)) > Math.max(line.half, other.half)) continue;
-          const found = twins.get(line.segment.id);
-          if (found) found.push(other.segment);
-          else twins.set(line.segment.id, [other.segment]);
+          if (Math.abs(apart * Math.cos(offset)) > Math.max(half[index]!, half[place]!)) continue;
+          // A new list each time: one grown by `push` keeps room for sixteen more.
+          twins.set(line.id, [...(twins.get(line.id) ?? []), other]);
         }
       }
     }
-  }
+  });
   return twins;
 }
 
@@ -451,36 +537,36 @@ function twinSegments(segments: readonly PlanSegment[]): Map<number, PlanSegment
  * crossings: a street met halfway along a piece has no endpoint there, and without this cut no junction.
  * The pieces of a street get ids of their own, past the highest one.
  */
-function cutAtJunctions(segments: readonly PlanSegment[]): PlanSegment[] {
+function cutAtJunctions(segments: readonly PlanStreet[]): PlanStreet[] {
   const keyOf = pointKeys(segments);
-  const pointsOf = segments.map((segment) => segment.coordinates.map(keyOf));
-  const streetsAt = new Map<number, number>();
-  for (const points of pointsOf) {
-    for (let index = 0; index < points.length; index++) {
-      const key = points[index]!;
+  const streetsAt = new NumberTable(segments.length);
+  for (const street of segments) {
+    for (let index = 0; index < street.pointCount; index++) {
+      const key = keyOf(street, index);
       // A street counts once at a point it passes twice.
-      if (points.indexOf(key) === index) streetsAt.set(key, (streetsAt.get(key) ?? 0) + 1);
+      let before = 0;
+      while (before < index && keyOf(street, before) !== key) before++;
+      if (before === index) streetsAt.set(key, (streetsAt.get(key) ?? 0) + 1);
     }
   }
   let nextId = segments.reduce((highest, segment) => Math.max(highest, segment.id), 0) + 1;
-  return segments.flatMap((segment, position) => {
-    const points = pointsOf[position]!;
+  return segments.flatMap((street) => {
     const cuts: number[] = [];
-    for (let index = 1; index < points.length - 1; index++) {
-      if (streetsAt.get(points[index]!)! > 1) cuts.push(index);
+    for (let index = 1; index < street.pointCount - 1; index++) {
+      if (streetsAt.get(keyOf(street, index))! > 1) cuts.push(index);
     }
-    if (cuts.length === 0) return [segment];
-    const drawn = (points: Position[]) =>
-      points.slice(1).reduce((meters, point, index) => meters + distanceMeters(points[index]!, point), 0);
-    const whole = drawn(segment.coordinates) || 1;
+    if (cuts.length === 0) return [street];
+    const drawn = (from: number, to: number) => {
+      let meters = 0;
+      for (let index = from; index < to; index++)
+        meters += distanceMeters(street.pointAt(index), street.pointAt(index + 1));
+      return meters;
+    };
+    const last = street.pointCount - 1;
+    const whole = drawn(0, last) || 1;
     return [0, ...cuts].map((from, piece) => {
-      const coordinates = segment.coordinates.slice(from, (cuts[piece] ?? segment.coordinates.length - 1) + 1);
-      return {
-        ...segment,
-        id: nextId++,
-        coordinates,
-        lengthMeters: (segment.lengthMeters * drawn(coordinates)) / whole,
-      };
+      const to = cuts[piece] ?? last;
+      return street.piece(nextId++, from, to, (street.lengthMeters * drawn(from, to)) / whole);
     });
   });
 }
@@ -492,8 +578,9 @@ function cutAtJunctions(segments: readonly PlanSegment[]): PlanSegment[] {
  * One request asks for the same streets several times over, and a city is thousands of them: prepared once,
  * and prepared streets are handed back as they are.
  */
-const preparedStreets = new WeakMap<readonly PlanSegment[], PlanSegment[]>();
-function streetsAsRun(streets: readonly PlanSegment[]): PlanSegment[] {
+const preparedStreets = new WeakMap<readonly PlanStreet[], readonly PlanStreet[]>();
+function streetsAsRun(segments: readonly PlanSegment[]): readonly PlanStreet[] {
+  const streets = packStreets(segments);
   let prepared = preparedStreets.get(streets);
   if (!prepared) {
     prepared = withTwinsCredited(withoutCopies(cutAtJunctions(withTwinsCredited(withoutCopies(streets)))));
@@ -507,39 +594,60 @@ function streetsAsRun(streets: readonly PlanSegment[]): PlanSegment[] {
  * A street on the boundary is stored once per city, drawn on the same points. Left in, the copy is another
  * street to the search, and turning back onto it is not turning back. The city's own piece is the one kept.
  */
-function withoutCopies(segments: readonly PlanSegment[]): PlanSegment[] {
-  const keyOf = pointKeys(segments);
-  const drawnOn = (segment: PlanSegment) => {
-    const points = segment.coordinates.map(keyOf);
-    return (points[0]! < points[points.length - 1]! ? points : points.reverse()).join(" ");
+function withoutCopies(streets: readonly PlanStreet[]): PlanStreet[] {
+  const keyOf = pointKeys(streets);
+  /** The key of a street's nth point, read from whichever end has the lower key: a copy may be drawn backwards. */
+  const drawnKey = (street: PlanStreet, index: number) => {
+    const last = street.pointCount - 1;
+    return keyOf(street, keyOf(street, 0) < keyOf(street, last) ? index : last - index);
   };
-  const kept = new Map<string, PlanSegment>();
-  for (const segment of segments) {
-    const key = drawnOn(segment);
-    if (!kept.has(key) || (isCoverageSegment(segment) && !isCoverageSegment(kept.get(key)!))) kept.set(key, segment);
+  const isCopy = (one: PlanStreet, other: PlanStreet) => {
+    if (one.pointCount !== other.pointCount) return false;
+    for (let index = 0; index < one.pointCount; index++)
+      if (drawnKey(one, index) !== drawnKey(other, index)) return false;
+    return true;
+  };
+  const kept: PlanStreet[] = [];
+  // Streets that may be copies share a fingerprint, and are chained from the last one kept.
+  const lastWith = new NumberTable(streets.length);
+  const before: number[] = [];
+  for (const street of streets) {
+    let fingerprint = street.pointCount;
+    for (let index = 0; index < street.pointCount; index++)
+      fingerprint = (fingerprint * 31 + drawnKey(street, index)) % 0x1fffffffffff;
+    let place = lastWith.get(fingerprint) ?? -1;
+    while (place >= 0 && !isCopy(kept[place]!, street)) place = before[place]!;
+    if (place >= 0) {
+      if (isCoverageSegment(street) && !isCoverageSegment(kept[place]!)) kept[place] = street;
+      continue;
+    }
+    before.push(lastWith.get(fingerprint) ?? -1);
+    lastWith.set(fingerprint, kept.length);
+    kept.push(street);
   }
-  return [...kept.values()];
+  return kept;
 }
 
 /** The streets as the runner sees them: a carriageway whose twin is run needs no run of its own. */
-function withTwinsCredited(segments: readonly PlanSegment[]): PlanSegment[] {
+function withTwinsCredited(segments: readonly PlanStreet[]): PlanStreet[] {
   const twins = twinSegments(segments);
   const credited = segments.map((segment) =>
-    !segment.covered && twins.get(segment.id)?.some((twin) => twin.covered) ? { ...segment, covered: true } : segment,
+    !segment.covered && twins.get(segment.id)?.some((twin) => twin.covered) ? segment.asCovered() : segment,
   );
   // Crediting moves no street: the twins found are those of the streets handed back, as they now are.
-  const byId = new Map(credited.map((segment) => [segment.id, segment]));
-  const creditedTwins = new Map<number, PlanSegment[]>();
+  const placeOf = new NumberTable(credited.length);
+  credited.forEach((segment, place) => placeOf.set(segment.id, place));
+  const creditedTwins = new Map<number, PlanStreet[]>();
   for (const [id, alongside] of twins)
     creditedTwins.set(
       id,
-      alongside.map((twin) => byId.get(twin.id)!),
+      alongside.map((twin) => credited[placeOf.get(twin.id)!]!),
     );
   knownTwins.set(credited, creditedTwins);
   return credited;
 }
 /** Twins already worked out for these very streets: finding them is the dearest part of preparing a city. */
-const knownTwins = new WeakMap<readonly PlanSegment[], Map<number, PlanSegment[]>>();
+const knownTwins = new WeakMap<readonly PlanStreet[], ReadonlyMap<number, readonly PlanStreet[]>>();
 
 function isConquestEdge(edge: DirectedEdge): boolean {
   return !edge.covered && edge.countsForCoverage;
@@ -566,7 +674,7 @@ function findBridgeToUncovered(
     const current = queue.shift()!;
     if (current.cost > (best.get(current.node) ?? Infinity)) continue;
 
-    for (const edge of graph.outgoing.get(current.node) ?? []) {
+    for (const edge of graph.waysFrom(current.node)) {
       const nextMeters = current.meters + edge.lengthMeters;
       if (nextMeters > maxBridgeMeters) continue;
 
@@ -587,7 +695,7 @@ function findBridgeToUncovered(
 function unusedUncoveredLengthAt(graph: StreetGraph, node: NodeId, usedSegments: ReadonlySet<number>): number {
   let meters = 0;
   const seen = new Set<number>();
-  for (const edge of graph.outgoing.get(node) ?? []) {
+  for (const edge of graph.waysFrom(node)) {
     if (!isConquestEdge(edge) || usedSegments.has(edge.segmentId) || seen.has(edge.segmentId)) continue;
     seen.add(edge.segmentId);
     meters += edge.lengthMeters;
@@ -621,14 +729,14 @@ function pickUncoveredEdge(
   return best;
 }
 
+/** By junction: the cheapest walk there from `from`, Infinity where none leads, and the edge it arrives by, or -1. */
+type WalkCosts = { cost: Float64Array; via: Int32Array };
+
 /** Cheapest walk from `from` to every node (binary heap: a whole city is one pass). */
-function walkCosts(
-  graph: StreetGraph,
-  from: NodeId,
-  costOf: (edge: DirectedEdge) => number,
-): { cost: Map<NodeId, number>; via: Map<NodeId, DirectedEdge> } {
-  const cost = new Map<NodeId, number>([[from, 0]]);
-  const via = new Map<NodeId, DirectedEdge>();
+function walkCosts(graph: StreetGraph, from: NodeId, costOf: (edge: DirectedEdge) => number): WalkCosts {
+  const cost = new Float64Array(graph.nodeCount).fill(Infinity);
+  const via = new Int32Array(graph.nodeCount).fill(-1);
+  cost[from] = 0;
   const heap: [number, NodeId][] = [[0, from]];
   while (heap.length > 0) {
     const [current, node] = heap[0]!;
@@ -646,12 +754,12 @@ function walkCosts(
         i = small;
       }
     }
-    if (current > (cost.get(node) ?? Infinity)) continue;
-    for (const edge of graph.outgoing.get(node) ?? []) {
+    if (current > cost[node]!) continue;
+    for (const edge of graph.waysFrom(node)) {
       const next = current + costOf(edge);
-      if (next >= (cost.get(edge.to) ?? Infinity)) continue;
-      cost.set(edge.to, next);
-      via.set(edge.to, edge);
+      if (next >= cost[edge.to]!) continue;
+      cost[edge.to] = next;
+      via[edge.to] = edge.index;
       heap.push([next, edge.to]);
       for (let i = heap.length - 1; i > 0;) {
         const parent = (i - 1) >> 1;
@@ -747,11 +855,11 @@ function densityCellDegrees(): number {
   return DENSITY_CELL_METERS / 111_320;
 }
 
-function indexUncoveredDensity(uncovered: readonly PlanSegment[]): Map<string, number> {
+function indexUncoveredDensity(uncovered: readonly PlanStreet[]): Map<string, number> {
   const cellDeg = densityCellDegrees();
   const metersByCell = new Map<string, number>();
   for (const segment of uncovered) {
-    const mid = midpoint(segment.coordinates);
+    const mid = midpoint(segment);
     const key = `${Math.floor(mid[0]! / cellDeg)},${Math.floor(mid[1]! / cellDeg)}`;
     metersByCell.set(key, (metersByCell.get(key) ?? 0) + segment.lengthMeters);
   }
@@ -775,7 +883,7 @@ function neighborhoodUncoveredMeters(point: Position, metersByCell: Map<string, 
  * Map each unfinished segment id → total uncovered metres in its on-network pocket.
  * One flood-fill pass so seed ranking stays cheap on large cities.
  */
-function indexUncoveredComponentMeters(graph: StreetGraph, uncovered: readonly PlanSegment[]): Map<number, number> {
+function indexUncoveredComponentMeters(graph: StreetGraph, uncovered: readonly PlanStreet[]): Map<number, number> {
   const metersBySegment = new Map<number, number>();
   // Nodes are shared across floods: a node already flooded belongs to a pocket whose segments are
   // all ranked, so re-flooding it (from a segment missing from the graph) only repeated work —
@@ -783,7 +891,7 @@ function indexUncoveredComponentMeters(graph: StreetGraph, uncovered: readonly P
   const seenNode = new Set<NodeId>();
   for (const { id: startId } of uncovered) {
     if (metersBySegment.has(startId)) continue;
-    const nodes = graph.segmentNodes.get(startId);
+    const nodes = graph.endsOf(startId);
     if (!nodes) {
       metersBySegment.set(startId, 0);
       continue;
@@ -794,7 +902,7 @@ function indexUncoveredComponentMeters(graph: StreetGraph, uncovered: readonly P
     let meters = 0;
     while (queue.length > 0) {
       const node = queue.pop()!;
-      for (const edge of graph.outgoing.get(node) ?? []) {
+      for (const edge of graph.waysFrom(node)) {
         if (!isConquestEdge(edge) || seenSeg.has(edge.segmentId)) continue;
         seenSeg.add(edge.segmentId);
         meters += edge.lengthMeters;
@@ -811,18 +919,18 @@ function indexUncoveredComponentMeters(graph: StreetGraph, uncovered: readonly P
 }
 
 function pickSeed(
-  uncovered: PlanSegment[],
+  uncovered: PlanStreet[],
   metersByCell: Map<string, number>,
   salt: number,
   graph: StreetGraph,
-): PlanSegment {
+): PlanStreet {
   const componentMeters = indexUncoveredComponentMeters(graph, uncovered);
   // Rank keys computed once per segment — the comparator used to recompute density per comparison.
   const ranked = uncovered
     .map((segment) => ({
       segment,
       component: componentMeters.get(segment.id) ?? 0,
-      density: neighborhoodUncoveredMeters(midpoint(segment.coordinates), metersByCell),
+      density: neighborhoodUncoveredMeters(midpoint(segment), metersByCell),
     }))
     .sort((a, b) => {
       // Prefer the largest unfinished pocket so 12 km plans do not start in a 1 km cul-de-sac.
@@ -838,12 +946,12 @@ function pickSeed(
  * Score an unfinished street for an anchored start: enter at the end nearer the athlete,
  * and prefer the piece whose far end unlocks the most remaining uncovered length.
  */
-function anchoredSeedScore(segment: PlanSegment, start: Position, graph: StreetGraph): number {
+function anchoredSeedScore(segment: PlanStreet, start: Position, graph: StreetGraph): number {
   const ends = endsOf(segment);
   const distStart = distanceMeters(start, ends.start);
   const distEnd = distanceMeters(start, ends.end);
   const nearDist = Math.min(distStart, distEnd);
-  const nodes = graph.segmentNodes.get(segment.id);
+  const nodes = graph.endsOf(segment.id);
   if (!nodes) return -nearDist;
   const enterAtStart = distStart <= distEnd;
   const farNode = enterAtStart ? nodes.end : nodes.start;
@@ -852,19 +960,19 @@ function anchoredSeedScore(segment: PlanSegment, start: Position, graph: StreetG
 }
 
 function pickAnchoredSeed(
-  uncovered: PlanSegment[],
+  uncovered: PlanStreet[],
   start: Position,
   salt: number,
   graph: StreetGraph,
   snapNode: NodeId,
-): PlanSegment | null {
+): PlanStreet | null {
   // One pass from the athlete instead of two searches per street. A walk to either end never needs
   // the street itself: crossing it would reach its other end first.
   const fromAthlete = walkCosts(graph, snapNode, (edge) => edge.lengthMeters).cost;
   const reachable = uncovered.filter((segment) => {
-    const nodes = graph.segmentNodes.get(segment.id);
+    const nodes = graph.endsOf(segment.id);
     if (!nodes) return false;
-    const nearest = Math.min(fromAthlete.get(nodes.start) ?? Infinity, fromAthlete.get(nodes.end) ?? Infinity);
+    const nearest = Math.min(fromAthlete[nodes.start]!, fromAthlete[nodes.end]!);
     return nearest <= MAX_START_CONNECTOR_METERS;
   });
   if (reachable.length === 0) return null;
@@ -886,8 +994,8 @@ function nearestNode(
 ): { node: NodeId; distanceMeters: number } | null {
   let best: NodeId | null = null;
   let bestDist = Infinity;
-  for (let i = 0; i < graph.nodes.length; i++) {
-    const dist = distanceMeters(point, graph.nodes[i]!);
+  for (let i = 0; i < graph.nodeCount; i++) {
+    const dist = distanceMeters(point, graph.positionOf(i));
     if (dist < bestDist) {
       bestDist = dist;
       best = i;
@@ -916,7 +1024,7 @@ function shortestPath(
     if (current.node === to) return current.path;
     if (current.meters > (best.get(current.node) ?? Infinity)) continue;
 
-    for (const edge of graph.outgoing.get(current.node) ?? []) {
+    for (const edge of graph.waysFrom(current.node)) {
       if (usedSegments.has(edge.segmentId)) continue;
       const nextMeters = current.meters + edge.lengthMeters;
       if (nextMeters > maxMeters) continue;
@@ -944,7 +1052,7 @@ function maneuversAlong(
     const index = keptIndex[rawIndex]!;
     rawIndex += next.coordinates.length - 1;
     const turnsBack = next.segmentId === current.segmentId;
-    const branches = new Set((graph.outgoing.get(current.to) ?? []).map((edge) => edge.segmentId)).size;
+    const branches = new Set(graph.waysFrom(current.to).map((edge) => edge.segmentId)).size;
     // Two streets meeting is a bend, not a choice: nothing to say.
     if (!turnsBack && branches < 3) continue;
     const heading =
@@ -970,23 +1078,24 @@ function closeOnAnchor(coordinates: Position[], legs: RunPlanLeg[], anchor: Posi
 }
 
 /** Nodes left once dead-end branches are peeled off: every one of them has a way on that is not the way in. */
-function throughNodes(graph: StreetGraph): Set<NodeId> {
-  const open = new Map<NodeId, Map<number, NodeId>>();
-  for (const [node, edges] of graph.outgoing) open.set(node, new Map(edges.map((edge) => [edge.segmentId, edge.to])));
-  const leaves = [...open].filter(([, edges]) => edges.size <= 1).map(([node]) => node);
+function throughNodes(graph: StreetGraph): NodeId[] {
+  const { toOf, firstWay, wayEdge } = graph;
+  const waysLeft = Int32Array.from({ length: graph.nodeCount }, (_, node) => firstWay[node + 1]! - firstWay[node]!);
+  const peeled = new Uint8Array(graph.nodeCount);
+  const leaves: NodeId[] = [];
+  for (let node = 0; node < graph.nodeCount; node++) if (waysLeft[node]! <= 1) leaves.push(node);
   while (leaves.length > 0) {
     const leaf = leaves.pop()!;
-    const edges = open.get(leaf);
-    if (!edges) continue;
-    open.delete(leaf);
-    for (const [segmentId, far] of edges) {
-      const farEdges = open.get(far);
-      if (!farEdges) continue;
-      farEdges.delete(segmentId);
-      if (farEdges.size <= 1) leaves.push(far);
+    if (peeled[leaf]) continue;
+    peeled[leaf] = 1;
+    for (let way = firstWay[leaf]!, end = firstWay[leaf + 1]!; way < end; way++) {
+      const far = toOf[wayEdge[way]!]!;
+      if (peeled[far]) continue;
+      waysLeft[far]! -= 1;
+      if (waysLeft[far]! <= 1) leaves.push(far);
     }
   }
-  return new Set(open.keys());
+  return [...graph.junctions()].filter((node) => !peeled[node]);
 }
 
 /**
@@ -1021,12 +1130,12 @@ function streetSearch(
   { from, arrivedBy, taken, maxMeters, turnAtDeadEnds = false, effort, toward }: Walking,
   answers: "once" | "again",
 ): (reached: (edge: DirectedEdge) => boolean, costBelow?: number) => DirectedEdge[] | null | undefined {
-  const { edges } = graph;
   // A search asked once is over before the next begins: they all write in the graph's one book.
   const book = answers === "once" ? sharedBook(graph) : newBook(graph);
   const search = (book.search += 1);
   const { cost, meters, via, seenIn } = book;
-  const { firstWay, wayEdge, toOf, segmentOf, lengthOf, untakenCost, deadEnds, nodeX, nodeY } = streetColumns(graph);
+  const { firstWay, wayEdge, toOf } = graph;
+  const { segmentOf, lengthOf, isNew, deadEnds, nodeX, nodeY } = streetColumns(graph);
   // Heading for one junction, the streets that lead towards it are looked at first, and those from which it
   // can no longer be reached within `maxMeters` not at all: the walk found costs the same, for far fewer visits.
   const guided = toward != null;
@@ -1085,19 +1194,19 @@ function streetSearch(
   const extend = (soFar: number, node: NodeId, by: number) => {
     const deadEnd = turnAtDeadEnds && deadEnds[node] === 1;
     // No street has NaN for an id: arriving by none rules none out.
-    const arrivedOn = by < 0 ? (arrivedBy?.segmentId ?? NaN) : segmentOf[by]!;
+    const arrivedOn = by < 0 ? (arrivedBy?.segmentId ?? NaN) : segmentOf[by >> 1]!;
     const metersSoFar = by < 0 ? 0 : meters[by]!;
     const noneTaken = taken.size === 0;
     for (let way = firstWay[node]!, end = firstWay[node + 1]!; way < end; way++) {
       const index = wayEdge[way]!;
-      const segmentId = segmentOf[index]!;
+      const segmentId = segmentOf[index >> 1]!;
       if (!deadEnd && segmentId === arrivedOn) continue;
-      const length = lengthOf[index]!;
+      const length = lengthOf[index >> 1]!;
       const walked = metersSoFar + length;
       if (walked > maxMeters) continue;
       const ahead = guided ? straightTo(toOf[index]!) : 0;
       if (walked + ahead > maxMeters) continue;
-      const weight = !noneTaken && taken.has(segmentId) ? REPEAT_COST : untakenCost[index]!;
+      const weight = !noneTaken && taken.has(segmentId) ? REPEAT_COST : isNew[index >> 1] ? NEW_STREET_COST : 1;
       const next = soFar + length * weight;
       if (seenIn[index] === search && next >= cost[index]!) continue;
       seenIn[index] = search;
@@ -1110,7 +1219,7 @@ function streetSearch(
   };
   const pathTo = (last: number) => {
     const path: DirectedEdge[] = [];
-    for (let edge = last; edge >= 0; edge = via[edge]!) path.unshift(edges[edge]!);
+    for (let edge = last; edge >= 0; edge = via[edge]!) path.unshift(graph.edge(edge));
     return path;
   };
   /** Streets whose cheapest walk is known, nearest first: the order a fresh search would meet them in. */
@@ -1119,7 +1228,7 @@ function streetSearch(
   return (reached, costBelow = Infinity) => {
     for (const edge of settled) {
       if (cost[edge]! >= costBelow) return undefined;
-      if (reached(edges[edge]!)) return pathTo(edge);
+      if (reached(graph.edge(edge))) return pathTo(edge);
     }
     while (heapCost.length > 0) {
       const edgeCost = heapCost[0]!;
@@ -1132,7 +1241,7 @@ function streetSearch(
       // Only a search asked again goes back over what it has settled.
       if (answers === "again") settled.push(edge);
       extend(guided ? cost[edge]! : edgeCost, toOf[edge]!, edge);
-      if (reached(edges[edge]!)) return pathTo(edge);
+      if (reached(graph.edge(edge))) return pathTo(edge);
     }
     return null;
   };
@@ -1170,18 +1279,14 @@ function aimAtNodes(graph: StreetGraph, nodes: ReadonlySet<NodeId>): Aim {
 }
 
 /**
- * What a search reads of the streets, as columns by {@link DirectedEdge.index}: it visits millions of them, and
- * reading a number from a column is several times faster than reading it from the street. The streets out of
- * junction `node` are `wayEdge[firstWay[node]]` to `wayEdge[firstWay[node + 1] - 1]`, in the order of `outgoing`.
+ * What a search reads of the streets, as columns: it visits millions of them, and reading a number from a column is
+ * several times faster than reading it from the street. By street, so by {@link DirectedEdge.index} halved.
  */
 type StreetColumns = {
-  firstWay: Int32Array;
-  wayEdge: Int32Array;
-  toOf: Int32Array;
   segmentOf: Float64Array;
   lengthOf: Float64Array;
-  /** What a metre of the street costs a loop that has not taken it yet. */
-  untakenCost: Float64Array;
+  /** 1 for a street still to run: a metre of it costs a loop less. */
+  isNew: Uint8Array;
   /** By junction: 1 where {@link isDeadEnd}. */
   deadEnds: Uint8Array;
   /** By junction: where it is, in flat-earth metres. Exact enough across a city to tell what lies ahead. */
@@ -1192,25 +1297,23 @@ const streetColumnsOf = new WeakMap<StreetGraph, StreetColumns>();
 function streetColumns(graph: StreetGraph): StreetColumns {
   let columns = streetColumnsOf.get(graph);
   if (columns) return columns;
-  const { nodes, edges, outgoing } = graph;
-  const metersPerLng = 111_320 * Math.cos(toRadians(nodes[0]?.[1] ?? 0));
+  const metersPerLng = 111_320 * Math.cos(toRadians(graph.nodeLat[0] ?? 0));
+  const streetCount = graph.edgeCount / 2;
   columns = {
-    firstWay: new Int32Array(nodes.length + 1),
-    wayEdge: new Int32Array(edges.length),
-    toOf: Int32Array.from(edges, (edge) => edge.to),
-    segmentOf: Float64Array.from(edges, (edge) => edge.segmentId),
-    lengthOf: Float64Array.from(edges, (edge) => edge.lengthMeters),
-    untakenCost: Float64Array.from(edges, (edge) => (isConquestEdge(edge) ? NEW_STREET_COST : 1)),
-    deadEnds: Uint8Array.from(nodes, (_, node) => (isDeadEnd(graph, node) ? 1 : 0)),
-    nodeX: Float64Array.from(nodes, (position) => position[0]! * metersPerLng),
-    nodeY: Float64Array.from(nodes, (position) => position[1]! * 111_320),
+    segmentOf: new Float64Array(streetCount),
+    lengthOf: new Float64Array(streetCount),
+    isNew: new Uint8Array(streetCount),
+    deadEnds: new Uint8Array(graph.nodeCount),
+    nodeX: graph.nodeLng.map((lng) => lng * metersPerLng),
+    nodeY: graph.nodeLat.map((lat) => lat * 111_320),
   };
-  let way = 0;
-  for (let node = 0; node < nodes.length; node++) {
-    columns.firstWay[node] = way;
-    for (const edge of outgoing.get(node) ?? []) columns.wayEdge[way++] = edge.index;
+  for (let place = 0; place < streetCount; place++) {
+    const edge = graph.edge(2 * place);
+    columns.segmentOf[place] = edge.segmentId;
+    columns.lengthOf[place] = edge.lengthMeters;
+    columns.isNew[place] = isConquestEdge(edge) ? 1 : 0;
   }
-  columns.firstWay[nodes.length] = way;
+  for (let node = 0; node < graph.nodeCount; node++) columns.deadEnds[node] = isDeadEnd(graph, node) ? 1 : 0;
   streetColumnsOf.set(graph, columns);
   return columns;
 }
@@ -1218,12 +1321,12 @@ function streetColumns(graph: StreetGraph): StreetColumns {
 /** What a search knows of each street, by {@link DirectedEdge.index}; `seenIn` tells whose entry it is. */
 type SearchBook = { cost: Float64Array; meters: Float64Array; via: Int32Array; seenIn: Uint32Array; search: number };
 const sharedBooks = new WeakMap<StreetGraph, SearchBook>();
-function newBook({ edges }: StreetGraph): SearchBook {
+function newBook({ edgeCount }: StreetGraph): SearchBook {
   return {
-    cost: new Float64Array(edges.length),
-    meters: new Float64Array(edges.length),
-    via: new Int32Array(edges.length),
-    seenIn: new Uint32Array(edges.length),
+    cost: new Float64Array(edgeCount),
+    meters: new Float64Array(edgeCount),
+    via: new Int32Array(edgeCount),
+    seenIn: new Uint32Array(edgeCount),
     search: 0,
   };
 }
@@ -1247,23 +1350,26 @@ function walkWithoutTurningBack(
  * (a courtyard, a path cut off by the join tolerance) may be nearer, and no loop leaves it.
  */
 function nearestConnectedNode(graph: StreetGraph, point: Position): NodeId | undefined {
-  const ranked = graph.nodes
-    .map((position, node) => ({ node, meters: distanceMeters(point, position) }))
-    .filter((entry) => entry.meters <= MAX_ANCHOR_SNAP_METERS)
-    .sort((a, b) => a.meters - b.meters);
-  const stranded = new Set<NodeId>();
-  for (const { node } of ranked) {
-    if (stranded.has(node)) continue;
-    const reachable = walkCosts(graph, node, (edge) => edge.lengthMeters).cost;
-    if (reachable.size * 2 >= graph.nodes.length) return node;
-    for (const other of reachable.keys()) stranded.add(other);
+  const near: { node: NodeId; meters: number }[] = [];
+  for (let node = 0; node < graph.nodeCount; node++) {
+    const meters = distanceMeters(point, graph.positionOf(node));
+    if (meters <= MAX_ANCHOR_SNAP_METERS) near.push({ node, meters });
+  }
+  near.sort((a, b) => a.meters - b.meters);
+  const stranded = new Uint8Array(graph.nodeCount);
+  for (const { node } of near) {
+    if (stranded[node]) continue;
+    const { cost } = walkCosts(graph, node, (edge) => edge.lengthMeters);
+    const reachable = cost.reduce((count, meters) => (meters < Infinity ? count + 1 : count), 0);
+    if (reachable * 2 >= graph.nodeCount) return node;
+    for (let other = 0; other < graph.nodeCount; other++) if (cost[other]! < Infinity) stranded[other] = 1;
   }
   return undefined;
 }
 
 /** A junction with one street out: the way in is the only way back. */
 function isDeadEnd(graph: StreetGraph, node: NodeId): boolean {
-  const ways = graph.outgoing.get(node) ?? [];
+  const ways = graph.waysFrom(node);
   return ways.every((edge) => edge.segmentId === ways[0]!.segmentId);
 }
 
@@ -1303,20 +1409,20 @@ function take(taken: Set<number>, edge: DirectedEdge): number {
 type WalkedLoop = { walked: DirectedEdge[]; meters: number; newMeters: number; repeatMeters: number };
 type RoundTrip = WalkedLoop & { score: number };
 
-const drawnMetersByEdge = new WeakMap<DirectedEdge, number>();
-function drawnMeters(edge: DirectedEdge): number {
-  let meters = drawnMetersByEdge.get(edge);
+/** Length of the line drawn for a street; kept, as the same streets are walked over and over. */
+function drawnMeters(graph: StreetGraph, edge: DirectedEdge): number {
+  let meters = graph.drawnMeters.get(edge.index);
   if (meters == null) {
     meters = 0;
-    for (let i = 1; i < edge.coordinates.length; i++)
-      meters += distanceMeters(edge.coordinates[i - 1]!, edge.coordinates[i]!);
-    drawnMetersByEdge.set(edge, meters);
+    const { coordinates } = edge;
+    for (let i = 1; i < coordinates.length; i++) meters += distanceMeters(coordinates[i - 1]!, coordinates[i]!);
+    graph.drawnMeters.set(edge.index, meters);
   }
   return meters;
 }
 
 /** A walk as the runner will see it: its length on the drawn line, what is new, what is run twice. */
-function measureWalk(walked: DirectedEdge[]): WalkedLoop & { hairpins: number } {
+function measureWalk(graph: StreetGraph, walked: DirectedEdge[]): WalkedLoop & { hairpins: number } {
   const seen = new Set<number>();
   // Measured on the line the runner will follow: street lengths miss the gaps where streets are joined.
   let meters = 0;
@@ -1330,7 +1436,7 @@ function measureWalk(walked: DirectedEdge[]): WalkedLoop & { hairpins: number } 
     const points = edge.coordinates;
     if (tip) meters += distanceMeters(tip, points[0]!);
     const startMeters = meters;
-    meters += drawnMeters(edge);
+    meters += drawnMeters(graph, edge);
     // A waypoint on a small triangle of streets is left by doubling back along its other side:
     // not a U-turn on one street, but it runs like one.
     // Read from where the runner stands, as the maneuvers are: joined streets rarely share an exact vertex.
@@ -1391,17 +1497,16 @@ export function waysRoundAndBack(legs: readonly Leg[]): number {
  * what keeps a loop from doubling back; the cost of a metre is what steers it onto unfinished streets.
  */
 function roundTrips(graph: StreetGraph, home: NodeId, budgetMeters: number): RoundTrip[] {
-  const through = [...throughNodes(graph)];
-  const origin = graph.nodes[home]!;
+  const through = throughNodes(graph);
+  const origin = graph.positionOf(home);
   const metersPerLng = 111_320 * Math.cos(toRadians(origin[1]!));
   const nearestThrough = (point: Position, reach: number): NodeId | null => {
     let best: NodeId | null = null;
     let bestMeters = reach;
     for (const node of through) {
-      const position = graph.nodes[node]!;
       // No two points are nearer than their latitudes are apart: most junctions are ruled out without the trigonometry.
-      if (Math.abs(position[1]! - point[1]!) * METERS_PER_LATITUDE_DEGREE >= bestMeters) continue;
-      const meters = distanceMeters(point, position);
+      if (Math.abs(graph.nodeLat[node]! - point[1]!) * METERS_PER_LATITUDE_DEGREE >= bestMeters) continue;
+      const meters = distanceMeters(point, graph.positionOf(node));
       if (meters < bestMeters) {
         best = node;
         bestMeters = meters;
@@ -1473,7 +1578,7 @@ function roundTrips(graph: StreetGraph, home: NodeId, budgetMeters: number): Rou
           for (const edge of leg ?? []) {
             walked.push(edge);
             take(taken, edge);
-            roomMeters -= drawnMeters(edge);
+            roomMeters -= drawnMeters(graph, edge);
           }
           if (leg == null || roomMeters < 0) {
             complete = false;
@@ -1482,7 +1587,7 @@ function roundTrips(graph: StreetGraph, home: NodeId, budgetMeters: number): Rou
         }
         if (!complete || walked.length === 0) continue;
 
-        const measured = measureWalk(walked);
+        const measured = measureWalk(graph, walked);
         const { meters, newMeters, repeatMeters } = measured;
         // A runner forgives a loop a little short or long far more easily than a street run twice.
         const score = loopWorth(measured) - 1.5 * Math.abs(meters - budgetMeters);
@@ -1501,15 +1606,17 @@ function roundTrips(graph: StreetGraph, home: NodeId, budgetMeters: number): Rou
 /** Unfinished streets that touch each other: one stop of a collection loop. */
 type Pocket = { segments: Set<number>; nodes: Set<NodeId>; center: Position; meters: number };
 
-function unfinishedPockets(graph: StreetGraph, reachable: ReadonlyMap<NodeId, number>): Pocket[] {
+function unfinishedPockets(graph: StreetGraph, isReachable: (node: NodeId) => boolean = () => true): Pocket[] {
   const pockets: Pocket[] = [];
   const pocketed = new Set<number>();
-  for (const [node, edges] of graph.outgoing) {
-    if (!reachable.has(node)) continue;
-    for (const first of edges) {
+  for (const node of graph.junctions()) {
+    if (!isReachable(node)) continue;
+    for (const first of graph.waysFrom(node)) {
       if (!isConquestEdge(first) || pocketed.has(first.segmentId)) continue;
       const pocket: Pocket = { segments: new Set(), nodes: new Set(), center: [0, 0], meters: 0 };
-      const ends: Position[] = [];
+      let lng = 0;
+      let lat = 0;
+      let ends = 0;
       const queue = [first];
       pocketed.add(first.segmentId);
       while (queue.length > 0) {
@@ -1517,16 +1624,18 @@ function unfinishedPockets(graph: StreetGraph, reachable: ReadonlyMap<NodeId, nu
         pocket.segments.add(edge.segmentId);
         pocket.meters += edge.lengthMeters;
         pocket.nodes.add(edge.from).add(edge.to);
-        ends.push(graph.nodes[edge.from]!, graph.nodes[edge.to]!);
         for (const node of [edge.from, edge.to]) {
-          for (const next of graph.outgoing.get(node) ?? []) {
+          lng += graph.nodeLng[node]!;
+          lat += graph.nodeLat[node]!;
+          ends += 1;
+          for (const next of graph.waysFrom(node)) {
             if (!isConquestEdge(next) || pocketed.has(next.segmentId)) continue;
             pocketed.add(next.segmentId);
             queue.push(next);
           }
         }
       }
-      pocket.center = centroidOf(ends);
+      pocket.center = [lng / ends, lat / ends];
       pockets.push(pocket);
     }
   }
@@ -1577,11 +1686,11 @@ function collectionLoop(
   reversed: boolean,
   leaveOut: (pocket: Pocket) => boolean = () => false,
 ): (WalkedLoop & { coversAll: boolean }) | null {
-  const reachable = walkCosts(graph, home, (edge) => edge.lengthMeters).cost;
-  const origin = graph.nodes[home]!;
+  const { cost: metersTo } = walkCosts(graph, home, (edge) => edge.lengthMeters);
+  const origin = graph.positionOf(home);
   const everyStop = tourOrder(
     origin,
-    unfinishedPockets(graph, reachable).filter((pocket) => !leaveOut(pocket)),
+    unfinishedPockets(graph, (node) => metersTo[node]! < Infinity).filter((pocket) => !leaveOut(pocket)),
   );
   const limitMeters = budgetMeters * 1.1;
   const effort: Effort = { left: COLLECTION_EFFORT };
@@ -1608,7 +1717,7 @@ function collectionLoop(
     walk.cost += edge.lengthMeters * weight;
     // The length the runner will see, summed as measureWalk does: it is what the budget is held against.
     const tip = walk.walked[walk.walked.length - 1]?.coordinates.at(-1);
-    walk.meters += (tip ? distanceMeters(tip, edge.coordinates[0]!) : 0) + drawnMeters(edge);
+    walk.meters += (tip ? distanceMeters(tip, edge.coordinates[0]!) : 0) + drawnMeters(graph, edge);
     walk.walked.push(edge);
     for (const id of [edge.segmentId, ...edge.twins.map((twin) => twin.segmentId)]) {
       if (walk.taken.has(id)) continue;
@@ -1656,7 +1765,7 @@ function collectionLoop(
     bound: number,
   ): { walk: Walk; cost: number } | null => {
     const left = [...pocket.nodes]
-      .flatMap((node) => graph.outgoing.get(node) ?? [])
+      .flatMap((node) => graph.waysFrom(node))
       .filter((edge) => pocket.segments.has(edge.segmentId) && !walk.taken.has(edge.segmentId));
     if (left.length === 0) {
       // The way out costs at least what the search says: past the bound, it is not worth walking.
@@ -1673,7 +1782,7 @@ function collectionLoop(
     const search = searchFrom(walk, "again");
     for (const target of left) {
       if (effort.left <= 0) break;
-      const leg = search((edge) => edge === target, clearlyOver(cheapest - walk.cost));
+      const leg = search((edge) => edge.index === target.index, clearlyOver(cheapest - walk.cost));
       if (!leg) continue;
       const trial = copyOf(walk);
       for (const edge of leg) step(trial, edge);
@@ -1729,7 +1838,7 @@ function collectionLoop(
     const { walked, taken } = walk;
     if (walked.length === 0) return null;
     if (walked[walked.length - 1]!.to !== home && !walkTo(walk, homeward)) return null;
-    return { ...measureWalk(walked), taken };
+    return { ...measureWalk(graph, walked), taken };
   };
   const fits = (tour: Tour): tour is WalkedLoop & { taken: Set<number> } =>
     tour != null && tour !== "too-long" && tour.meters <= limitMeters;
@@ -1830,11 +1939,10 @@ function leastWorthFirst(home: Position, stops: readonly Pocket[]): Pocket[] {
 }
 
 /** Unfinished streets in short dead ends: what a run that does not finish the city leaves out. */
-function shortDeadEndStreets(segments: readonly PlanSegment[], options: RunPlanRouteOptions): Set<number> {
+function shortDeadEndStreets(segments: readonly PlanStreet[], options: RunPlanRouteOptions): Set<number> {
   const graph = buildStreetGraph(segments, options.joinToleranceMeters ?? DEFAULT_JOIN_TOLERANCE_METERS);
-  const everywhere = new Map(graph.nodes.map((_, node) => [node, 0]));
   const streets = new Set<number>();
-  for (const pocket of unfinishedPockets(graph, everywhere))
+  for (const pocket of unfinishedPockets(graph))
     if (isShortDeadEnd(graph, pocket)) for (const id of pocket.segments) streets.add(id);
   return streets;
 }
@@ -1847,20 +1955,22 @@ function isShortDeadEnd(graph: StreetGraph, pocket: Pocket): boolean {
 }
 
 function unfinishedIn(graph: StreetGraph): number[] {
-  const ids = new Set<number>();
-  for (const edges of graph.outgoing.values())
-    for (const edge of edges) if (isConquestEdge(edge)) ids.add(edge.segmentId);
-  return [...ids];
+  const ids: number[] = [];
+  for (let index = 0; index < graph.edgeCount; index += 2) {
+    const edge = graph.edge(index);
+    if (isConquestEdge(edge)) ids.push(edge.segmentId);
+  }
+  return ids;
 }
 
 /**
  * A loop from the athlete's position (or from the densest unfinished pocket) sized to the budget, or null
  * when the streets around offer no loop of that size: a single street, a village of dead ends.
  */
-function planLoop(segments: readonly PlanSegment[], options: RunPlanRouteOptions): RunPlanRoute | null {
+function planLoop(segments: readonly PlanStreet[], options: RunPlanRouteOptions): RunPlanRoute | null {
   const budgetMeters = Math.max(0, options.budgetMeters);
   const unfinished = segments.filter(
-    (segment) => !segment.covered && isCoverageSegment(segment) && segment.coordinates.length >= 2,
+    (segment) => !segment.covered && isCoverageSegment(segment) && segment.pointCount >= 2,
   );
   if (unfinished.length === 0 || budgetMeters <= 0) return null;
   const graph = buildStreetGraph(segments, options.joinToleranceMeters ?? DEFAULT_JOIN_TOLERANCE_METERS);
@@ -1870,7 +1980,7 @@ function planLoop(segments: readonly PlanSegment[], options: RunPlanRouteOptions
     home = nearestConnectedNode(graph, anchor);
   } else {
     const seed = pickSeed(unfinished, indexUncoveredDensity(unfinished), options.salt ?? 0, graph);
-    home = graph.segmentNodes.get(seed.id)?.start;
+    home = graph.endsOf(seed.id)?.start;
   }
   if (home == null) return null;
 
@@ -2017,7 +2127,7 @@ function planWorth(plan: { route: RunPlanRoute; walked: DirectedEdge[] }): numbe
 }
 
 function walkPlan(
-  segments: readonly PlanSegment[],
+  segments: readonly PlanStreet[],
   options: RunPlanRouteOptions,
   skipped: ReadonlySet<number>,
 ): { route: RunPlanRoute; walked: DirectedEdge[] } {
@@ -2027,7 +2137,7 @@ function walkPlan(
   const salt = options.salt ?? 0;
 
   const unfinished = segments.filter(
-    (segment) => !segment.covered && isCoverageSegment(segment) && segment.coordinates.length >= 2,
+    (segment) => !segment.covered && isCoverageSegment(segment) && segment.pointCount >= 2,
   );
   if (unfinished.length === 0 || budgetMeters <= 0) {
     return { route: emptyRoute(), walked: [] };
@@ -2036,16 +2146,13 @@ function walkPlan(
   const graph = buildStreetGraph(segments, joinToleranceMeters);
   const uncovered = unfinished.filter((segment) => !skipped.has(segment.id));
   if (uncovered.length === 0) return { route: emptyRoute(), walked: [] };
-  const focus = centroidOf(uncovered.map((segment) => midpoint(segment.coordinates)));
+  const focus = centroidOf(uncovered.map((segment) => midpoint(segment)));
   const metersByCell = indexUncoveredDensity(uncovered);
   const anchor = options.start;
   /** Unfinished streets that exist as graph edges: the ones a route can actually walk. */
-  const walkableUnfinished = new Set<number>();
-  for (const edges of graph.outgoing.values()) {
-    for (const edge of edges) if (isConquestEdge(edge)) walkableUnfinished.add(edge.segmentId);
-  }
+  const walkableUnfinished = new Set(unfinishedIn(graph));
 
-  let seed: PlanSegment;
+  let seed: PlanStreet;
   let snapNode: NodeId | null = null;
   if (anchor) {
     const snap = nearestNode(graph, anchor, MAX_ANCHOR_SNAP_METERS);
@@ -2060,7 +2167,7 @@ function walkPlan(
 
   // Prefer the exit that unlocks more unfinished street (avoids walking into a cul-de-sac).
   // Anchored starts instead enter at the end nearer the athlete so the approach stays on-network.
-  const seedNodes = graph.segmentNodes.get(seed.id);
+  const seedNodes = graph.endsOf(seed.id);
   const seedUsed = new Set<number>([seed.id]);
   const forwardUnlock = seedNodes == null ? 0 : unusedUncoveredLengthAt(graph, seedNodes.end, seedUsed);
   const reverseUnlock = seedNodes == null ? 0 : unusedUncoveredLengthAt(graph, seedNodes.start, seedUsed);
@@ -2108,8 +2215,8 @@ function walkPlan(
   }
 
   /** Metres back to the start from `node`; 0 when the route may end anywhere. */
-  let homeMeters: Map<NodeId, number> | null = null;
-  const reserve = (node: NodeId) => (homeMeters == null ? 0 : (homeMeters.get(node) ?? Infinity));
+  let homeMeters: Float64Array | null = null;
+  const reserve = (node: NodeId) => (homeMeters == null ? 0 : homeMeters[node]!);
   /** Largest budget any step needed so far (walked + way home): a loop is affordable only above it. */
   let peakNeedMeters = 0;
 
@@ -2147,7 +2254,7 @@ function walkPlan(
     head = exitNode;
     tail = entryNode;
     walked.push(
-      (graph.outgoing.get(entryNode) ?? []).find((edge) => edge.segmentId === seed.id && edge.to === exitNode) ?? {
+      graph.waysFrom(entryNode).find((edge) => edge.segmentId === seed.id && edge.to === exitNode) ?? {
         // A seed the graph could not join: drawn, never searched.
         index: -1,
         segmentId: seed.id,
@@ -2223,7 +2330,7 @@ function walkPlan(
       legs.unshift(prepended);
       tail = edge.to;
       // The route runs this street the other way round.
-      walked.unshift({ ...edge, from: edge.to, to: edge.from, coordinates: [...edge.coordinates].reverse() });
+      walked.unshift(graph.edge(edge.index ^ 1));
     }
   }
 
@@ -2231,7 +2338,7 @@ function walkPlan(
     const remaining = budgetMeters - pathMeters;
     if (remaining <= 0) return false;
     const node = end === "head" ? head : tail;
-    const edges = graph.outgoing.get(node) ?? [];
+    const edges = graph.waysFrom(node);
     // A street is affordable when it and the way home from its far end still fit the budget.
     const fits = (from: number) => (edge: DirectedEdge) =>
       from + edge.lengthMeters + reserve(edge.to) <= remaining + 80;
@@ -2251,13 +2358,7 @@ function walkPlan(
       const bridgeMeters = bridge.reduce((sum, edge) => sum + edge.lengthMeters, 0);
       const landing = bridge[bridge.length - 1]!.to;
       // Only cross when an unfinished street at the far side is still affordable: a bridge to nowhere is pure repeat.
-      const nextUncovered = pickUncoveredEdge(
-        graph.outgoing.get(landing) ?? [],
-        used,
-        graph,
-        fits(bridgeMeters),
-        steer,
-      );
+      const nextUncovered = pickUncoveredEdge(graph.waysFrom(landing), used, graph, fits(bridgeMeters), steer);
       if (nextUncovered) {
         for (const hop of bridge) appendEdge(hop, end);
         appendEdge(nextUncovered, end);
@@ -2297,8 +2398,8 @@ function walkPlan(
       const back = walkCosts(graph, head, costOf).via;
       const hops: DirectedEdge[] = [];
       for (let node = home; node !== head;) {
-        const edge = back.get(node);
-        if (!edge) break;
+        if (back[node] === -1) break;
+        const edge = graph.edge(back[node]!);
         hops.unshift(edge);
         node = edge.from;
       }
@@ -2371,7 +2472,7 @@ type OutingOptions = {
 type Outing = { route: RunPlanRoute; startsFromPosition: boolean };
 
 /** Anchored at the athlete when the start snaps onto the network, city-centred otherwise. */
-function planFromStartOrCity(segments: readonly PlanSegment[], options: OutingOptions): Outing {
+function planFromStartOrCity(segments: readonly PlanStreet[], options: OutingOptions): Outing {
   const route = buildRunPlanRoute(segments, options);
   if (options.start == null) return { route, startsFromPosition: false };
   if (route.coordinates.length >= 2) {
@@ -2397,7 +2498,7 @@ const PLENTY_NEARBY_OUTINGS = 3;
  * starts, a one-way run than its whole length: planning a 10 km run through Paris does not need Paris.
  * The whole city when no start is given, or when there is too little left nearby to be sure of filling the run.
  */
-function streetsInReach(streets: readonly PlanSegment[], options: OutingOptions): readonly PlanSegment[] {
+function streetsInReach(streets: readonly PlanStreet[], options: OutingOptions): readonly PlanStreet[] {
   const { start, budgetMeters } = options;
   if (!start) return streets;
   const longest = budgetMeters * 1.1;
@@ -2406,22 +2507,27 @@ function streetsInReach(streets: readonly PlanSegment[], options: OutingOptions)
     MAX_ANCHOR_SNAP_METERS;
   // Flat-earth metres: exact enough at the scale of a run, and this looks at every point of the city.
   const metersPerLng = 111_320 * Math.cos(toRadians(start[1]!));
-  const isNear = (point: Position) =>
-    Math.hypot((point[0]! - start[0]!) * metersPerLng, (point[1]! - start[1]!) * 111_320) <= reach;
-  const near = streets.filter((street) => street.coordinates.some(isNear));
+  const isNear = (lng: number, lat: number) =>
+    Math.hypot((lng - start[0]!) * metersPerLng, (lat - start[1]!) * 111_320) <= reach;
+  const near = streets.filter((street) => {
+    for (let index = 0; index < street.pointCount; index++)
+      if (isNear(street.lngAt(index), street.latAt(index))) return true;
+    return false;
+  });
   if (near.length === streets.length) return streets;
   return unfinishedMeters(near) >= PLENTY_NEARBY_OUTINGS * budgetMeters ? near : streets;
 }
 
 /** Every unfinished metre has to be run at least once: no outing shorter than this can finish the city. */
-function unfinishedMeters(segments: readonly PlanSegment[]): number {
+function unfinishedMeters(segments: readonly PlanStreet[]): number {
   return segments.reduce(
     (sum, segment) => (!segment.covered && isCoverageSegment(segment) ? sum + segment.lengthMeters : sum),
     0,
   );
 }
 
-export function planOuting(streets: readonly PlanSegment[], options: OutingOptions): Outing {
+export function planOuting(city: readonly PlanSegment[], options: OutingOptions): Outing {
+  const streets = packStreets(city);
   const near = streetsInReach(streets, options);
   let segments = streetsAsRun(near);
   let outing = planFromStartOrCity(segments, options);
