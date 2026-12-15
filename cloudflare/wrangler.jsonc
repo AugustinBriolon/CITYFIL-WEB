@@ -1,0 +1,24 @@
+{
+  // The container that runs the application, and the Worker in front of it (ADR 0070).
+  // Deploy with Docker running: `wrangler deploy --config cloudflare/wrangler.jsonc`.
+  "name": "cityfil",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-15",
+  "workers_dev": true,
+  "containers": [
+    {
+      "class_name": "Application",
+      "scheduling_policy": "durable_object",
+      "images": { "base": { "dockerfile": "../Dockerfile", "build_context": ".." } },
+    },
+  ],
+  "durable_objects": { "bindings": [{ "name": "APPLICATION", "class_name": "Application" }] },
+  "exports": { "Application": { "type": "durable-object", "storage": "sqlite" } },
+  // Every text variable and secret of the Worker is handed to the container. Secrets: `wrangler secret bulk`.
+  // Auth.js refuses a host it was not told to trust; only this Worker reaches the container, and it sets the host.
+  "vars": { "AUTH_TRUST_HOST": "true", "JURISDICTION": "eu" },
+  "observability": { "enabled": true },
+  // Empty until the cut-over: Vercel still runs these jobs, and two hosts must not run them at once. Then:
+  // ["*/30 * * * *", "0 3 * * *", "5 0 1 * *"], with "APP_ENV": "production" in `vars`.
+  "triggers": { "crons": [] },
+}

@@ -5,7 +5,8 @@ node_modules
 coverage
 graft
 docs
-tests
 test-results
 playwright-report
 public/maplibre
+.wrangler
+cloudflare

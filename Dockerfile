@@ -13,10 +13,10 @@ RUN NEXT_OUTPUT=standalone pnpm build
 FROM node:24-slim
 WORKDIR /app
 ENV NODE_ENV=production PORT=8080 HOSTNAME=0.0.0.0
-COPY --from=build /app/.next/standalone ./
+COPY --from=build --chown=node:node /app/.next/standalone ./
 # The standalone server leaves these two to a CDN by default; here it serves them itself.
-COPY --from=build /app/.next/static ./.next/static
-COPY --from=build /app/public ./public
+COPY --from=build --chown=node:node /app/.next/static ./.next/static
+COPY --from=build --chown=node:node /app/public ./public
 USER node
 EXPOSE 8080
 CMD ["node", "server.js"]

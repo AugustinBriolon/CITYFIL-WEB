@@ -15,7 +15,7 @@ export default defineConfig({
         extends: true,
         test: {
           name: "unit",
-          include: ["src/**/*.test.{ts,tsx}"],
+          include: ["src/**/*.test.{ts,tsx}", "cloudflare/**/*.test.ts"],
           environment: "jsdom",
           setupFiles: ["./tests/setup-unit.ts"],
         },
