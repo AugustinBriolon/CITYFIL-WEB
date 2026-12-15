@@ -17,7 +17,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** Tells IndexNow which city pages and loops the last day changed; a failure never stops the warming. */
 async function announceChangedCities(cities: Awaited<ReturnType<typeof listCityPages>>) {
   // shortcut: production only, since the key file proves cityfil.run and nothing else.
-  if (process.env.VERCEL_ENV !== "production") return;
+  if (process.env.VERCEL_ENV !== "production" && process.env.APP_ENV !== "production") return;
   const changed = changedSince(
     cities.filter((city) => city.indexable),
     new Date(Date.now() - DAY_MS),
