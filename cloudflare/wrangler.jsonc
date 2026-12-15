@@ -1,6 +1,6 @@
 {
   // The application on Cloudflare (ADR 0072): this Worker receives every request. Build first: `pnpm cf:build`.
-  // Both Workers need the same secrets: `wrangler secret bulk`, once per file.
+  // All three Workers need the same secrets: `wrangler secret bulk`, once per file.
   "name": "cityfil",
   "main": "site.mjs",
   "compatibility_date": "2026-12-01",
@@ -24,11 +24,12 @@
     { "binding": "CITY_STREETS", "bucket_name": "cityfil" },
     { "binding": "NEXT_INC_CACHE_R2_BUCKET", "bucket_name": "cityfil-page-cache" },
   ],
-  // How the page cache asks for a stale page to be rendered again.
-  "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "cityfil" }],
+  "services": [
+    // How the page cache asks for a stale page to be rendered again.
+    { "binding": "WORKER_SELF_REFERENCE", "service": "cityfil" },
+    // Background work (ADR 0073).
+    { "binding": "JOBS", "service": "cityfil-jobs" },
+  ],
   "vars": { "AUTH_TRUST_HOST": "true", "JURISDICTION": "eu" },
   "observability": { "enabled": true },
-  // Empty until the cut-over: Vercel still runs these jobs, and two hosts must not run them at once. Then:
-  // ["*/30 * * * *", "0 3 * * *", "5 0 1 * *"], with "APP_ENV": "production" in `vars` here and in wrangler.plans.jsonc.
-  "triggers": { "crons": [] },
 }

@@ -4,8 +4,10 @@ import { send } from "@vercel/queue";
 import { after } from "next/server";
 
 import { getServerEnv } from "@/server/env";
+import { findJobQueue } from "@/server/jobs/job-queue";
 import {
   MAX_PIPELINE_HOPS,
+  PIPELINE_HOP_PATH,
   PIPELINE_TOPIC,
   type PipelineHop,
   planAfterCitiesHop,
@@ -32,18 +34,24 @@ export function scheduleCityPipeline(userId: string) {
 }
 
 /**
- * Queues the hop once the current response is out (ADR 0054); Vercel delivers it to a fresh invocation and
- * delivers it again if that invocation throws or times out. Off Vercel (local development, CI) it runs in-process.
+ * Queues the hop once the current response is out; the queue delivers it to a fresh invocation, and again if that one
+ * throws or is cut off: Vercel Queues (ADR 0054) or the job queue on Cloudflare (ADR 0073). Without a queue (local
+ * development, CI) it runs in-process.
  */
 function dispatchHop(hop: PipelineHop) {
   if (hop.hop > MAX_PIPELINE_HOPS) {
     logPipelineEvent({ event: "pipeline_cap_reached", kind: hop.kind, hop: hop.hop, userId: hop.userId });
     return;
   }
+  const jobs = findJobQueue();
   after(async () => {
-    if (!process.env.VERCEL) return runPipelineHop(hop);
+    if (!jobs && !process.env.VERCEL) return runPipelineHop(hop);
     try {
-      await send(PIPELINE_TOPIC, sealPipelineHop(getServerEnv().AUTH_SECRET, hop, Date.now()));
+      const message = sealPipelineHop(getServerEnv().AUTH_SECRET, hop, Date.now());
+      // One line per runner and kind of hop: an import must not hold back the matching of what is already there.
+      if (jobs)
+        await jobs.add(`${hop.kind}:${hop.userId}`, [{ path: PIPELINE_HOP_PATH, body: JSON.stringify(message) }]);
+      else await send(PIPELINE_TOPIC, message);
     } catch (error) {
       // Better a hop that may run short of time than a chain that silently stops.
       console.error("Pipeline hop could not be queued; running it in-process", error);
@@ -52,7 +60,16 @@ function dispatchHop(hop: PipelineHop) {
   });
 }
 
-/** Runs one hop and never throws: for the watchdog cron and in-process runs, which have no retry. */
+/**
+ * For the watchdog, which restarts several runners in one invocation: each in its own job where there is a job queue,
+ * since together their lookups go past the calls one job may make; in-process elsewhere.
+ */
+export async function restartPipelineHop(hop: PipelineHop) {
+  if (findJobQueue()) dispatchHop(hop);
+  else await runPipelineHop(hop);
+}
+
+/** Runs one hop and never throws: for in-process runs, which have no retry. */
 export async function runPipelineHop(hop: PipelineHop) {
   try {
     await executePipelineHop(hop);

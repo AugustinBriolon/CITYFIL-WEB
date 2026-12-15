@@ -22,6 +22,9 @@ export const MAX_PIPELINE_HOPS = 400;
 /** Vercel Queues topic carrying hops (ADR 0054); the consumer is `/api/internal/queues/pipeline-hops`. */
 export const PIPELINE_TOPIC = "pipeline-hops";
 
+/** Where the Cloudflare job queue delivers hops (ADR 0073). */
+export const PIPELINE_HOP_PATH = "/api/internal/pipeline/hop";
+
 /** A message lives 24 hours in the queue, retries included; an hour more covers the last delivery. */
 const SIGNATURE_TTL_MS = 25 * 60 * 60 * 1000;
 

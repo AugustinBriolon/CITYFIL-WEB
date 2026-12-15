@@ -5,13 +5,15 @@ import type { LngLat } from "@/lib/coverage/plan-start";
 import { createTokenCipher } from "./crypto/token-cipher";
 import { createDatabase, type Database } from "./db/client";
 import { getServerEnv } from "./env";
+import { findBinding, findDurableObject, isCloudflareWorker } from "./hosts/cloudflare";
+import { countedFetch, isLowOnCalls } from "./jobs/call-budget";
 import { createNominatimClient } from "./osm/nominatim-client";
 import { createOverpassClient } from "./osm/overpass-client";
 import { createAccountSummaryRepository } from "./repositories/account-summary-repository";
 import { createActivityRepository } from "./repositories/activity-repository";
 import { createAreaRepository } from "./repositories/area-repository";
 import { createCityCatalogRepository } from "./repositories/city-catalog-repository";
-import { createApnsSender } from "./push/apns";
+import { createApnsSender, fetchTransport } from "./push/apns";
 import { createCityImportQueueRepository } from "./repositories/city-import-queue-repository";
 import { createConquestRepository } from "./repositories/conquest-repository";
 import { createRunnerStatsRepository } from "./repositories/runner-stats-repository";
@@ -31,7 +33,7 @@ import { createStravaAccountRepository } from "./repositories/strava-account-rep
 import { createStreetReportRepository } from "./repositories/street-report-repository";
 import { createUserCityRepository } from "./repositories/user-city-repository";
 import { createUserRepository } from "./repositories/user-repository";
-import { createBoundCityStreetFiles, findStreetBucket } from "./streets/bound-city-street-files";
+import { createBoundCityStreetFiles, type StreetBucket } from "./streets/bound-city-street-files";
 import type { CityStreetFiles } from "./streets/city-street-files";
 import { createR2CityStreetFiles } from "./streets/r2-city-street-files";
 import { queueApproachStreets } from "./services/approach-streets";
@@ -54,7 +56,7 @@ import { createStravaClient } from "./strava/strava-client";
 
 /** The Worker's own bucket on Cloudflare, the same one over HTTP elsewhere, none when nothing is set. */
 function createCityStreetFiles(env: ReturnType<typeof getServerEnv>): CityStreetFiles | undefined {
-  const bucket = findStreetBucket();
+  const bucket = findBinding<StreetBucket>("CITY_STREETS");
   if (bucket) return createBoundCityStreetFiles(bucket);
   if (!env.R2_ACCOUNT_ID || !env.R2_ACCESS_KEY_ID || !env.R2_SECRET_ACCESS_KEY || !env.R2_BUCKET) return undefined;
   return createR2CityStreetFiles({
@@ -80,9 +82,13 @@ function buildServices(database: Database) {
   const runnerStats = createRunnerStatsRepository(database);
   const userCities = createUserCityRepository(database);
   const importQueue = createCityImportQueueRepository(database);
-  const nominatim = createNominatimClient();
-  const overpass = createOverpassClient();
-  const strava = createStravaClient({ clientId: env.STRAVA_CLIENT_ID, clientSecret: env.STRAVA_CLIENT_SECRET });
+  const nominatim = createNominatimClient({ fetch: countedFetch });
+  const overpass = createOverpassClient({ fetch: countedFetch });
+  const strava = createStravaClient({
+    clientId: env.STRAVA_CLIENT_ID,
+    clientSecret: env.STRAVA_CLIENT_SECRET,
+    fetch: countedFetch,
+  });
   const tokens = createStravaTokenService({
     accounts,
     strava,
@@ -92,7 +98,10 @@ function buildServices(database: Database) {
   const pushDevices = createPushDeviceRepository(database);
   const apns =
     env.APNS_KEY_ID && env.APNS_TEAM_ID && env.APNS_PRIVATE_KEY
-      ? createApnsSender({ keyId: env.APNS_KEY_ID, teamId: env.APNS_TEAM_ID, privateKey: env.APNS_PRIVATE_KEY })
+      ? createApnsSender(
+          { keyId: env.APNS_KEY_ID, teamId: env.APNS_TEAM_ID, privateKey: env.APNS_PRIVATE_KEY },
+          isCloudflareWorker() ? { transport: fetchTransport } : {},
+        )
       : null;
   const runNotify = createRunNotifyService({ devices: pushDevices, apns, coverage, conquests, users });
   const conquest = createConquestService({ users, userCities, coverage, conquests, runnerStats });
@@ -136,7 +145,7 @@ function buildServices(database: Database) {
       coverage,
       nominatim,
     }),
-    cityImportQueue: createCityImportQueueService({ areas, importQueue, overpass, coverage }),
+    cityImportQueue: createCityImportQueueService({ areas, importQueue, overpass, coverage, isLowOnCalls }),
     queueApproachStreets: (start: LngLat) => queueApproachStreets({ catalog, importQueue }, start),
     findCityAt: (position: LngLat) => findCityAt({ areas, catalog, nominatim }, position),
     linkCityHere: (userId: string, position: LngLat) =>
@@ -182,8 +191,17 @@ const globalForDatabase = globalThis as typeof globalThis & { planetRunDatabase?
 
 let services: Services | undefined;
 
+// A connection belongs to the Durable Object that opened it, and objects can share this module: each has its own.
+const servicesByObject = new WeakMap<object, Services>();
+
 /** Composition root: the only place wiring concrete implementations together. */
 export function getServices(): Services {
+  const object = findDurableObject();
+  if (object) {
+    const own = servicesByObject.get(object) ?? buildServices(createDatabase(getServerEnv().DATABASE_URL));
+    servicesByObject.set(object, own);
+    return own;
+  }
   globalForDatabase.planetRunDatabase ??= createDatabase(getServerEnv().DATABASE_URL);
   services ??= buildServices(globalForDatabase.planetRunDatabase);
   return services;

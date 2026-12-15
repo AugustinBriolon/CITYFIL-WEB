@@ -74,6 +74,7 @@ function harness({
     matchPendingActivities: vi.fn(async () => 0),
   };
   let clock = 0;
+  let lowOnCalls = false;
   const service = createCityImportQueueService({
     areas,
     importQueue,
@@ -81,8 +82,17 @@ function harness({
     coverage,
     budgetMs: 100,
     now: () => clock,
+    isLowOnCalls: () => lowOnCalls,
   });
-  return { service, importQueue, areas, overpass, coverage, tick: (ms: number) => (clock += ms) };
+  return {
+    service,
+    importQueue,
+    areas,
+    overpass,
+    coverage,
+    tick: (ms: number) => (clock += ms),
+    runLowOnCalls: () => (lowOnCalls = true),
+  };
 }
 
 describe("createCityImportQueueService", () => {
@@ -119,6 +129,19 @@ describe("createCityImportQueueService", () => {
     expect(areas.finishTiledImport).not.toHaveBeenCalled();
     expect(importQueue.release).toHaveBeenCalledWith(91738);
     expect(importQueue.complete).not.toHaveBeenCalled();
+  });
+
+  it("hands the city back, and drains no further, once few outgoing calls are left", async () => {
+    const { service, importQueue, areas, overpass, runLowOnCalls } = harness({ tiles: [tile(0), tile(1)] });
+    vi.mocked(overpass.fetchStreetsInBox).mockImplementation(async () => {
+      runLowOnCalls();
+      return [];
+    });
+
+    expect(await service.drain(() => false)).toMatchObject({ imported: false, hasMore: true, claimed: 1 });
+    expect(areas.importTile).toHaveBeenCalledTimes(1);
+    expect(importQueue.release).toHaveBeenCalledWith(91738);
+    expect(importQueue.fail).not.toHaveBeenCalled();
   });
 
   it("drains city after city until the queue is empty", async () => {

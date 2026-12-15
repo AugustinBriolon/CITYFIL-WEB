@@ -17,7 +17,10 @@
     { "binding": "CITY_STREETS", "bucket_name": "cityfil" },
     { "binding": "NEXT_INC_CACHE_R2_BUCKET", "bucket_name": "cityfil-page-cache" },
   ],
-  "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "cityfil" }],
+  "services": [
+    { "binding": "WORKER_SELF_REFERENCE", "service": "cityfil" },
+    { "binding": "JOBS", "service": "cityfil-jobs" },
+  ],
   "vars": { "AUTH_TRUST_HOST": "true" },
   "observability": { "enabled": true },
 }

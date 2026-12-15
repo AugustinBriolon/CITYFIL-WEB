@@ -113,6 +113,15 @@ describe("runPipelineWatchdog", () => {
     expect(dependencies.cityPlaces.replace.mock.calls).toEqual([[2, [{ kind: "park", name: "Park 2", lines: [] }]]]);
   });
 
+  it("starts no street import when time or outgoing calls are used up", async () => {
+    const { dependencies, cityImportQueue } = harness({ hasWork: true });
+
+    await runPipelineWatchdog(dependencies, () => true);
+
+    expect(cityImportQueue.reviveStalled).toHaveBeenCalled();
+    expect(cityImportQueue.drain).not.toHaveBeenCalled();
+  });
+
   it("leaves places for the next tick when time is up", async () => {
     const { dependencies } = harness({ placeCities: [{ areaId: 1, name: "A" }] });
 

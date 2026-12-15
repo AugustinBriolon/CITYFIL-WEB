@@ -1,0 +1,29 @@
+{
+  // The same application for background work and schedules (ADR 0073). Not reachable from the internet.
+  // Keep the shared settings as in wrangler.jsonc.
+  "name": "cityfil-jobs",
+  "main": "jobs.mjs",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": { "directory": "../.open-next/assets", "binding": "ASSETS" },
+  "base_dir": "../.open-next/files",
+  "find_additional_modules": true,
+  "rules": [{ "type": "Data", "globs": ["**/*.md", "**/*.ttf"], "fallthrough": true }],
+  "durable_objects": { "bindings": [{ "name": "BOXES", "class_name": "Jobs" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Jobs"] }],
+  "r2_buckets": [
+    { "binding": "CITY_STREETS", "bucket_name": "cityfil" },
+    { "binding": "NEXT_INC_CACHE_R2_BUCKET", "bucket_name": "cityfil-page-cache" },
+  ],
+  "services": [
+    { "binding": "WORKER_SELF_REFERENCE", "service": "cityfil" },
+    { "binding": "JOBS", "service": "cityfil-jobs" },
+  ],
+  "vars": { "AUTH_TRUST_HOST": "true", "JURISDICTION": "eu" },
+  "observability": { "enabled": true },
+  // Empty until the cut-over: Vercel still runs these jobs, and two hosts must not run them at once. Then:
+  // ["*/30 * * * *", "0 3 * * *", "5 0 1 * *"], with "APP_ENV": "production" in `vars`.
+  "triggers": { "crons": [] },
+}

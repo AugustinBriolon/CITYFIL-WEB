@@ -40,6 +40,8 @@ type Dependencies = {
   overpass: OverpassClient;
   coverage: Pick<CoverageRepository, "markActivitiesPendingInBox" | "matchPendingActivities">;
   budgetMs?: number;
+  /** Whether the invocation may make few more outgoing calls: the city goes back in the queue. */
+  isLowOnCalls?: () => boolean;
   now?: () => number;
 };
 
@@ -49,6 +51,7 @@ export function createCityImportQueueService({
   overpass,
   coverage,
   budgetMs = IMPORT_BUDGET_MS,
+  isLowOnCalls = () => false,
   now = Date.now,
 }: Dependencies): CityImportQueueService {
   const tileImport = createCityTileImportService({ areas, overpass, coverage, now });
@@ -58,7 +61,7 @@ export function createCityImportQueueService({
       for (let claimed = 0; ;) {
         const result = await service.processNext();
         if (result.cityName !== null) claimed += 1;
-        if (!result.hasMore || shouldStop()) return { ...result, claimed };
+        if (!result.hasMore || shouldStop() || isLowOnCalls()) return { ...result, claimed };
       }
     },
     async hasWork() {
@@ -77,7 +80,7 @@ export function createCityImportQueueService({
         }
 
         const deadline = now() + budgetMs;
-        const progress = await tileImport.advance(job.osmRelationId, () => now() >= deadline);
+        const progress = await tileImport.advance(job.osmRelationId, () => now() >= deadline || isLowOnCalls());
         if (!progress.done) {
           await importQueue.release(job.osmRelationId);
           return { imported: false, cityName: job.name, hasMore: true };

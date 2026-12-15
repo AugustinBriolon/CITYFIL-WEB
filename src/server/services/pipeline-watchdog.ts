@@ -62,7 +62,7 @@ export async function runPipelineWatchdog(
     })
     .catch((error: unknown) => console.error("Full traces failed", error));
   await cityImportQueue.reviveStalled();
-  if ((await cityImportQueue.hasWork()) && (await cityImportQueue.hasImportSlot())) {
+  if (!shouldStop() && (await cityImportQueue.hasWork()) && (await cityImportQueue.hasImportSlot())) {
     await cityImportQueue.drain(shouldStop);
   }
   // shortcut: retries the largest pending cities first, so three that always fail would block the rest; none has.

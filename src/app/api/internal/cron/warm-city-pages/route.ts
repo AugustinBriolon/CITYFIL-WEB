@@ -6,6 +6,7 @@ import { changedSince, submitToIndexNow } from "@/lib/indexnow";
 import { SITE_URL } from "@/lib/site-url";
 import { listCityPages, loadCityFigures, loadCityRoute } from "@/server/cities/public-city-pages";
 import { isCronCall } from "@/server/cron/is-cron-call";
+import { findJobQueue } from "@/server/jobs/job-queue";
 
 export const maxDuration = 300;
 
@@ -45,6 +46,19 @@ export async function GET(request: Request) {
   let failed = 0;
   const cities = await listCityPages();
   await announceChangedCities(cities);
+  const jobs = findJobQueue();
+  if (jobs) {
+    // One visit per job: planning sixty large cities' loops here would go past a job's computing time (ADR 0073).
+    const paths = citiesToWarm(cities).flatMap(({ slug }) => [
+      cityPath(slug),
+      ...ROUTE_KILOMETRES.map((km) => routePath(slug, km)),
+    ]);
+    await jobs.add(
+      "warm-city-pages",
+      paths.map((path) => ({ path, through: "site" as const })),
+    );
+    return Response.json({ queued: paths.length });
+  }
   for (const city of citiesToWarm(cities)) {
     for (const load of [
       () => loadCityFigures(city.slug),
