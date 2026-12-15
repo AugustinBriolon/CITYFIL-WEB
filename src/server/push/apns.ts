@@ -23,6 +23,7 @@ export type ApnsTransport = (
 const ORIGINS = { production: "https://api.push.apple.com", sandbox: "https://api.sandbox.push.apple.com" };
 /** Apple refuses a token older than an hour and throttles one renewed more than every 20 minutes. */
 const TOKEN_LIFETIME_MS = 50 * 60 * 1000;
+const REQUEST_TIMEOUT_MS = 10_000;
 /** Answers meaning the token will never work again: forget it. */
 const GONE_REASONS = new Set(["BadDeviceToken", "Unregistered", "DeviceTokenNotForTopic"]);
 
@@ -85,7 +86,27 @@ export function createApnsSender(
   };
 }
 
-/** APNs speaks HTTP/2 only, which `fetch` does not: one short-lived session per notification is plenty here. */
+const reasonIn = (text: string): string | null => {
+  try {
+    return text ? ((JSON.parse(text) as { reason?: string }).reason ?? null) : null;
+  } catch {
+    return null;
+  }
+};
+
+/** For Cloudflare, where `node:http2` is missing and the platform's `fetch` speaks HTTP/2 to a server that does. */
+export const fetchTransport: ApnsTransport = async (origin, headers, body) => {
+  const { ":method": method, ":path": path, ...rest } = headers;
+  const response = await fetch(`${origin}${path}`, {
+    method,
+    headers: rest,
+    body,
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  });
+  return { status: response.status, reason: reasonIn(await response.text()) };
+};
+
+/** APNs speaks HTTP/2 only, which Node's `fetch` does not: one short-lived session per notification is plenty here. */
 const http2Transport: ApnsTransport = (origin, headers, body) =>
   new Promise((resolve, reject) => {
     const session = connect(origin);
@@ -100,16 +121,12 @@ const http2Transport: ApnsTransport = (origin, headers, body) =>
     request.on("data", (chunk: string) => (text += chunk));
     request.on("end", () => {
       session.close();
-      let reason: string | null = null;
-      try {
-        reason = text ? ((JSON.parse(text) as { reason?: string }).reason ?? null) : null;
-      } catch {}
-      resolve({ status, reason });
+      resolve({ status, reason: reasonIn(text) });
     });
     request.on("error", (error) => {
       session.close();
       reject(error);
     });
-    request.setTimeout(10_000, () => request.close());
+    request.setTimeout(REQUEST_TIMEOUT_MS, () => request.close());
     request.end(body);
   });

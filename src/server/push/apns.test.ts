@@ -3,7 +3,7 @@ import { generateKeyPairSync } from "node:crypto";
 import { decodeJwt, decodeProtectedHeader } from "jose";
 import { describe, expect, it, vi } from "vitest";
 
-import { apnsOutcome, apnsPayload, createApnsSender, type ApnsTransport } from "./apns";
+import { apnsOutcome, apnsPayload, createApnsSender, fetchTransport, type ApnsTransport } from "./apns";
 
 const { privateKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
 const credentials = {
@@ -63,5 +63,22 @@ describe("createApnsSender", () => {
     const tokens = transport.mock.calls.map(([, headers]) => headers.authorization);
     expect(tokens[1]).toBe(tokens[0]);
     expect(tokens[2]).not.toBe(tokens[0]);
+  });
+});
+
+describe("fetchTransport", () => {
+  it("sends the same request through fetch and reads Apple's reason", async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () => Response.json({ reason: "BadDeviceToken" }, { status: 400 }));
+    vi.stubGlobal("fetch", fetchMock);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const result = await createApnsSender(credentials, { transport: fetchTransport }).send(device, alert);
+    vi.unstubAllGlobals();
+
+    expect(result).toBe("gone");
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe(`https://api.sandbox.push.apple.com/3/device/${device.token}`);
+    expect(init).toMatchObject({ method: "POST", body: apnsPayload(alert) });
+    expect(Object.keys(init!.headers!)).toEqual(["authorization", "apns-topic", "apns-push-type", "content-type"]);
   });
 });
