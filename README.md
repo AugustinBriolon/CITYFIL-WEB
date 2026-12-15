@@ -337,7 +337,8 @@ Conventions:
 
 The move to Cloudflare is under way, without a paid plan
 ([ADR 0072](docs/adr/0072-run-the-application-in-two-durable-objects.md)): `cloudflare/` runs the whole application in a
-Durable Object, and the requests that plan a route in a second one. Nothing is deployed there yet. To try it locally,
+Durable Object, the requests that plan a route in a second one, and background work in a third
+([ADR 0073](docs/adr/0073-run-background-work-from-a-job-queue-on-cloudflare.md)). Nothing is deployed there yet. To try it locally,
 put the variables in `cloudflare/.dev.vars`, with `JURISDICTION=` left empty, then:
 
 ```bash
