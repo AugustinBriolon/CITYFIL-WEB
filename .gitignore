@@ -33,9 +33,6 @@ yarn-error.log*
 # env files (can opt-in for committing if needed)
 .env*
 
-# vercel
-.vercel
-
 # maplibre-gl worker files, copied from node_modules at postinstall (pnpm maplibre:workers)
 /public/maplibre/
 

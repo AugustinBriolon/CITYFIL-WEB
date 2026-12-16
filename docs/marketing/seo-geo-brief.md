@@ -331,7 +331,7 @@ Exemples : « Varier ses parcours de running : 9 idées », « Toujours le même
 - Accueil : vérifier le coût de GSAP et du globe sur mobile milieu de gamme ; l'animation ne doit jamais bloquer
   le LCP.
 - `next/image` partout, dimensions fixées, polices `next/font` (déjà le cas).
-- Suivi : Vercel Speed Insights sur les gabarits accueil, ville, article.
+- Suivi : Core Web Vitals (Search Console) sur les gabarits accueil, ville, article.
 
 ### 8.4 Données structurées (JSON-LD)
 
@@ -363,7 +363,7 @@ Rappel baseline du 8 déc. : **présent 0/20, cité 0/20**. Ce que ça implique 
 
 1. **Laisser entrer les robots IA, explicitement.** Le `*` actuel suffit en théorie ; ajouter des règles nommées
    claires (GPTBot, OAI-SearchBot, ChatGPT-User, PerplexityBot, ClaudeBot, Claude-SearchBot, Google-Extended,
-   Applebot-Extended) et **vérifier que le firewall / bot protection Vercel ne les bloque pas** (logs).
+   Applebot-Extended) et **vérifier que le firewall / bot protection Cloudflare ne les bloque pas** (logs).
 2. **Contenu extractible.** Paragraphes « réponse d'abord », tableaux HTML de chiffres, définitions courtes,
    dates. Les IA reprennent des phrases autonomes : chaque chapô de page ville en est une.
 3. **Faits identiques partout** (cohérence d'entité) : site, `llms.txt`, App Store, AlternativeTo, profils sociaux

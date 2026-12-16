@@ -1,12 +1,12 @@
-; DNS of cityfil.run on 2026-12-15, checked against the zone shown by Infomaniak, to import into Cloudflare.
-; Follow move-dns-to-cloudflare.md. Left out: the NS records, which Cloudflare writes itself.
-; Everything is "DNS only": Vercel and the mail service must be reached directly.
+; DNS of cityfil.run, to import into Cloudflare if its zone is lost. Left out: the NS records, which Cloudflare writes.
+; The domain is registered at Infomaniak, which also receives the mail. Mail is refused (p=reject) without the
+; _domainkey record. DNSSEC is off since 2026-12-15: turned on at Cloudflare, its values then go to Infomaniak.
 $ORIGIN cityfil.run.
 $TTL 3600
 
-; The site and the app, still on Vercel
-cityfil.run.                    300   IN  A      216.150.1.1 ; cf_tags=cf-proxied:false
-app.cityfil.run.                300   IN  CNAME  9d8240bc42d6ebe9.vercel-dns-017.com. ; cf_tags=cf-proxied:false
+; The site and the app: the Workers' routes answer, only for proxied records. The address itself is a placeholder.
+cityfil.run.                    300   IN  A      192.0.2.1 ; cf_tags=cf-proxied:true
+app.cityfil.run.                300   IN  CNAME  cityfil.run. ; cf_tags=cf-proxied:true
 
 ; Mail at Infomaniak
 cityfil.run.                    3600  IN  MX     5 mta-gw.infomaniak.ch.
