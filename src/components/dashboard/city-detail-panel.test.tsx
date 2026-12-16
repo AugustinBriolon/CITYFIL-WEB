@@ -13,8 +13,9 @@ vi.mock("next/link", () => ({
 }));
 
 describe("CityDetailPanel", () => {
-  it("shows coverage and closes", async () => {
+  it("shows coverage, leads to the city's saved routes and closes", async () => {
     const onClose = vi.fn();
+    const onSavedRoutes = vi.fn();
     render(
       <CityDetailPanel
         city={{
@@ -29,6 +30,8 @@ describe("CityDetailPanel", () => {
             [2.3, 48.95],
           ],
         }}
+        savedRouteCount={2}
+        onSavedRoutes={onSavedRoutes}
         onClose={onClose}
       />,
     );
@@ -37,6 +40,8 @@ describe("CityDetailPanel", () => {
     expect(screen.getByText(/50\.0%/)).toBeInTheDocument();
     expect(screen.getByText(/5 km left/)).toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "Map layers" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Saved routes in Colombes (2)" }));
+    expect(onSavedRoutes).toHaveBeenCalledOnce();
     await userEvent.click(screen.getByRole("button", { name: "Close city" }));
     expect(onClose).toHaveBeenCalledOnce();
   });

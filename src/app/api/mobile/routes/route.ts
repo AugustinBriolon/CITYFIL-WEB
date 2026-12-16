@@ -4,7 +4,7 @@ import { newSavedRouteSchema } from "@/lib/routes/saved-route";
 import { isNextResponse, requireMobileUser } from "@/server/mobile/request-auth";
 import { getServices } from "@/server/services";
 
-/** The routes this runner kept, newest first, without their streets. */
+/** The routes this runner kept, newest first, each with its outline instead of its streets. */
 export async function GET(request: Request) {
   const userOrError = await requireMobileUser(request);
   if (isNextResponse(userOrError)) return userOrError;

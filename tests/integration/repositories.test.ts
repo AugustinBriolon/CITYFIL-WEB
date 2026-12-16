@@ -80,6 +80,41 @@ describe("Postgres repositories", () => {
       expect(await savedRoutes.find(ada.id, first!.id)).toMatchObject({ ...newRoute, schemaVersion: 1 });
     });
 
+    it("outlines a long route within a few metres, with a fraction of its points", async () => {
+      const ada = await linkAthlete(66);
+      // A street walk as the planner stores it: a point every few metres, straight stretches and turns.
+      const walk = Array.from({ length: 2_000 }, (_, step): [number, number] => {
+        const block = Math.floor(step / 100);
+        const along = (step % 100) * 0.00003;
+        const east = 2.44 + Math.ceil(block / 2) * 0.003;
+        const north = 48.86 + Math.floor(block / 2) * 0.003 + Math.sin(step) * 0.00001;
+        return block % 2 === 0 ? [east + along, north] : [east, north + along];
+      });
+      const street = { type: "LineString" as const, coordinates: walk };
+      const features = [{ type: "Feature" as const, properties: { kind: "route" as const }, geometry: street }];
+      const route = await savedRoutes.create(ada.id, {
+        ...newRoute,
+        plan: { streets: { type: "FeatureCollection", features } },
+      });
+
+      const [listed] = await savedRoutes.listForUser(ada.id);
+      expect(listed!.outline).toEqual(route!.outline);
+      expect(listed!.outline.coordinates.flat().length).toBeLessThan(200);
+      // PostGIS judges the shape, in metres (Lambert 93), against the streets as stored.
+      const inMetres = (geometry: unknown) =>
+        sql`ST_Transform(ST_SetSRID(ST_GeomFromGeoJSON(${JSON.stringify(geometry)}::text), 4326), 2154)`;
+      const [gap] = await testDatabase.database.execute<{ meters: number }>(
+        sql`SELECT ST_HausdorffDistance(${inMetres(listed!.outline)}, ${inMetres(street)}, 0.1) AS meters`,
+      );
+      expect(gap!.meters).toBeLessThan(5);
+    });
+
+    it("outlines every line of a route made of several streets", async () => {
+      const ada = await linkAthlete(67);
+
+      expect((await savedRoutes.create(ada.id, newRoute))!.outline).toEqual(savedRouteFixture.outline);
+    });
+
     it("never shows or deletes another runner's route", async () => {
       const ada = await linkAthlete(62, "Ada");
       const bob = await linkAthlete(63, "Bob");

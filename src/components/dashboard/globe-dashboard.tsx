@@ -1,6 +1,6 @@
 "use client";
 
-import { Route } from "lucide-react";
+import { Bookmark, Route } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -10,6 +10,7 @@ import { getUncoveredStreetsAction } from "@/app/(en)/globe/uncovered-streets-ac
 import { CoveredStreetsLayer } from "@/components/globe/covered-streets-layer";
 import { FlyToBounds } from "@/components/globe/fly-to-bounds";
 import { GlobeAutoRotate } from "@/components/globe/globe-auto-rotate";
+import { PlannedRouteLayer } from "@/components/globe/planned-route-layer";
 import { RunGlobe } from "@/components/globe/run-globe";
 import { RunHeatmapLayer } from "@/components/globe/run-heatmap-layer";
 import { RunTracesLayer } from "@/components/globe/run-traces-layer";
@@ -30,8 +31,11 @@ import {
   type CityCoverage,
   type CoveredStreets,
 } from "@/lib/coverage/street-coverage";
-import { overlayRelativeToMap, paddingForOverlay, type BoxPadding } from "@/lib/map/fit-padding";
+import { overlayRelativeToMap, PANEL_FRAMING, paddingForOverlay, type BoxPadding } from "@/lib/map/fit-padding";
 import { panelMotion } from "@/lib/motion/panel-motion";
+import { routeBounds } from "@/lib/routes/route-draft";
+import { toRouteLines } from "@/lib/routes/route-outline";
+import type { SavedRouteSummary } from "@/lib/routes/saved-route";
 import {
   clipTracesToBounds,
   toDensityTraces,
@@ -49,6 +53,7 @@ import { CityLayerControls } from "./city-layer-controls";
 import { EmptyRunsState } from "./empty-runs-state";
 import { RunDetailPanel } from "./run-detail-panel";
 import { RunStatsPanel } from "./run-stats-panel";
+import { SavedRoutesPanel } from "./saved-routes-panel";
 
 type Framing = { padding: number | BoxPadding; maxZoom: number };
 
@@ -64,9 +69,11 @@ export type GlobeDashboardProps = {
   stats: RunStats;
   cityCoverage: CityCoverage[];
   coveredStreets: CoveredStreets;
+  savedRoutes: SavedRouteSummary[];
   hasNeverSynced: boolean;
   syncAction: () => Promise<RunSyncActionResult>;
   reconnectAction: () => Promise<void>;
+  deleteRouteAction: (routeId: string) => Promise<void>;
 };
 
 function cityFraming(mapEl: HTMLElement | null, panelEl: HTMLElement | null): Framing {
@@ -103,9 +110,11 @@ export function GlobeDashboard({
   stats,
   cityCoverage,
   coveredStreets,
+  savedRoutes,
   hasNeverSynced,
   syncAction,
   reconnectAction,
+  deleteRouteAction,
 }: GlobeDashboardProps) {
   const router = useRouter();
   const { status, failure, sync } = useRunSync({ syncAction, syncOnMount: hasNeverSynced });
@@ -118,11 +127,28 @@ export function GlobeDashboard({
   const [selectedCityId, setSelectedCityId] = useState<number | null>(null);
   const [uncoveredByCity, setUncoveredByCity] = useState<Record<number, CoveredStreets>>({});
   const [, startUncoveredLoad] = useTransition();
+  const [showingSaved, setShowingSaved] = useState(false);
+  /** One saved route alone on the map; null draws them all. */
+  const [openRouteId, setOpenRouteId] = useState<string | null>(null);
+  const [, startDelete] = useTransition();
   const isDesktop = useMediaQuery(DESKTOP_QUERY);
   const hasRuns = stats.runCount > 0;
   const hasPendingCities = cityCoverage.some((city) => city.status === "pending" || city.status === "matching");
   const selectedCity = cityCoverage.find((city) => city.areaId === selectedCityId) ?? null;
   const cityOpen = selectedCity != null;
+
+  // In a city, its routes only; from the globe, all of them.
+  const listedRoutes = useMemo(
+    () => (selectedCityId == null ? savedRoutes : savedRoutes.filter((route) => route.areaId === selectedCityId)),
+    [savedRoutes, selectedCityId],
+  );
+  const routeLines = useMemo(() => {
+    const open = listedRoutes.filter((route) => route.id === openRouteId);
+    return toRouteLines(open.length > 0 ? open : listedRoutes);
+  }, [listedRoutes, openRouteId]);
+  const savedBounds = useMemo(() => (showingSaved ? routeBounds(routeLines) : null), [showingSaved, routeLines]);
+  const savedFraming: Framing = { padding: PANEL_FRAMING[isDesktop ? "wide" : "narrow"], maxZoom: CITY_MAX_ZOOM };
+  const shownFraming = savedBounds ? savedFraming : framing;
 
   // City focus: clip GPS to the city box so heatmap density is in-city only (no approach legs).
   const visibleTraces = useMemo(() => {
@@ -170,14 +196,17 @@ export function GlobeDashboard({
     return () => window.removeEventListener("keydown", closeOnEscape);
   }, [selectedRun]);
 
+  // Escape steps back one level: the saved routes first, then the city they were opened from.
   useEffect(() => {
-    if (!cityOpen) return;
+    if (!cityOpen && !showingSaved) return;
     function closeOnEscape(event: KeyboardEvent) {
-      if (event.key === "Escape") setSelectedCityId(null);
+      if (event.key !== "Escape") return;
+      if (showingSaved) setShowingSaved(false);
+      else setSelectedCityId(null);
     }
     window.addEventListener("keydown", closeOnEscape);
     return () => window.removeEventListener("keydown", closeOnEscape);
-  }, [cityOpen]);
+  }, [cityOpen, showingSaved]);
 
   const loadUncovered = useCallback(
     (areaId: number) => {
@@ -218,6 +247,12 @@ export function GlobeDashboard({
     setFraming(ENTRANCE_FRAMING);
   }
 
+  function openSavedRoutes() {
+    setSelectedRun(null);
+    setOpenRouteId(null);
+    setShowingSaved(true);
+  }
+
   function toggleLayer(key: CityMapLayerKey) {
     setMapLayers((prev) => {
       const next = toggleCityMapLayer(prev, key);
@@ -229,7 +264,10 @@ export function GlobeDashboard({
   return (
     <main ref={shellRef} className="starfield relative h-dvh overflow-hidden">
       <RunGlobe className="absolute inset-0">
-        {mapLayers.heatmap && densityTraces ? (
+        {showingSaved ? (
+          // The routes are the one thing to read: what was run and what is left step aside.
+          <PlannedRouteLayer streets={routeLines} />
+        ) : mapLayers.heatmap && densityTraces ? (
           <RunHeatmapLayer traces={densityTraces} />
         ) : cityOpen ? null : (
           // Overview: GPS traces. City focus: Covered streets are the "done" layer instead.
@@ -240,10 +278,14 @@ export function GlobeDashboard({
             onDeselect={() => setSelectedRun(null)}
           />
         )}
-        {mapLayers.covered ? <CoveredStreetsLayer streets={visibleCovered} /> : null}
-        {mapLayers.remaining ? <UncoveredStreetsLayer streets={visibleUncovered} /> : null}
+        {mapLayers.covered && !showingSaved ? <CoveredStreetsLayer streets={visibleCovered} /> : null}
+        {mapLayers.remaining && !showingSaved ? <UncoveredStreetsLayer streets={visibleUncovered} /> : null}
         {hasRuns ? (
-          <FlyToBounds bounds={focusBounds} padding={framing.padding} maxZoom={framing.maxZoom} />
+          <FlyToBounds
+            bounds={savedBounds ?? focusBounds}
+            padding={shownFraming.padding}
+            maxZoom={shownFraming.maxZoom}
+          />
         ) : (
           <GlobeAutoRotate />
         )}
@@ -260,7 +302,22 @@ export function GlobeDashboard({
               <Route className="size-4" aria-hidden="true" />
               <span className="max-sm:sr-only">Plan a route</span>
             </Link>
-            <CityLayerControls layers={mapLayers} onToggle={toggleLayer} />
+            {showingSaved ? null : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    closeCity();
+                    openSavedRoutes();
+                  }}
+                  className="glass-panel inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full px-3.5 text-sm font-semibold whitespace-nowrap transition-[background-color,scale] duration-150 ease-out outline-none focus-visible:ring-2 focus-visible:ring-ring motion-safe:active:scale-[0.96] sm:px-4"
+                >
+                  <Bookmark className="size-4" aria-hidden="true" />
+                  <span className="max-sm:sr-only">Saved routes</span>
+                </button>
+                <CityLayerControls layers={mapLayers} onToggle={toggleLayer} />
+              </>
+            )}
           </div>
         ) : null}
       </header>
@@ -269,14 +326,34 @@ export function GlobeDashboard({
         <>
           <div className="pointer-events-none absolute inset-x-3 bottom-[max(0.5rem,env(safe-area-inset-bottom,0px))] sm:inset-x-auto sm:right-auto sm:bottom-4 sm:left-6 sm:max-w-[50vw]">
             <AnimatePresence mode="wait">
-              {cityOpen && selectedCity ? (
+              {showingSaved ? (
+                <motion.div
+                  key={`saved-${selectedCityId ?? "all"}`}
+                  {...panelMotion(panelMode)}
+                  className="pointer-events-auto transform-gpu"
+                >
+                  <SavedRoutesPanel
+                    routes={listedRoutes}
+                    city={selectedCity}
+                    openRouteId={openRouteId}
+                    onOpen={(routeId) => setOpenRouteId((open) => (open === routeId ? null : routeId))}
+                    onDelete={(routeId) => startDelete(() => deleteRouteAction(routeId))}
+                    onClose={() => setShowingSaved(false)}
+                  />
+                </motion.div>
+              ) : cityOpen && selectedCity ? (
                 <motion.div
                   key={`city-${selectedCity.areaId}`}
                   ref={panelRef}
                   {...panelMotion(panelMode)}
                   className="pointer-events-auto transform-gpu"
                 >
-                  <CityDetailPanel city={selectedCity} onClose={closeCity} />
+                  <CityDetailPanel
+                    city={selectedCity}
+                    savedRouteCount={listedRoutes.length}
+                    onSavedRoutes={openSavedRoutes}
+                    onClose={closeCity}
+                  />
                 </motion.div>
               ) : showStats ? (
                 <motion.div

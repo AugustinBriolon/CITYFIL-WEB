@@ -32,16 +32,16 @@ is decided for each gap. Measured on 2026-12-04 against iOS 2.2.0 (16) and web `
 
 ## Screens
 
-| iOS screen                          | Web today                          | Decision                                       |
-| ----------------------------------- | ---------------------------------- | ---------------------------------------------- |
-| Sign-in over a live map             | `/login` over the globe            | Keep, restyle                                  |
-| Home sheet: kilometres and cities   | `/globe` stats panel and city list | Keep, restyle                                  |
-| City sheet: share, bar, legend      | City detail panel                  | Keep, restyle                                  |
-| Layer toggles                       | Layer controls                     | Keep, colors aligned                           |
-| Generated route (loop or one way)   | missing                            | Add: `/plan`, saved to the profile             |
-| Saved routes                        | missing on both                    | Add on both: plan on the web, run on the phone |
-| Hand-drawn route                    | missing                            | Out of scope: no walking router on the web     |
-| Run recording, voice, Live Activity | missing                            | Out of scope: phone only                       |
-| City boards, podium, titles         | invite and share pages only        | Out of scope for this pass                     |
-| Settings and privacy                | `/account`                         | Keep, restyle                                  |
-| French and English                  | English only                       | Public home page gets French                   |
+| iOS screen                          | Web today                          | Decision                                     |
+| ----------------------------------- | ---------------------------------- | -------------------------------------------- |
+| Sign-in over a live map             | `/login` over the globe            | Keep, restyle                                |
+| Home sheet: kilometres and cities   | `/globe` stats panel and city list | Keep, restyle                                |
+| City sheet: share, bar, legend      | City detail panel                  | Keep, restyle                                |
+| Layer toggles                       | Layer controls                     | Keep, colors aligned                         |
+| Generated route (loop or one way)   | missing                            | Add: `/plan`, saved to the profile           |
+| Saved routes, all or one city's     | Panel on `/globe`, list on `/plan` | Same on both: shape, name, length (ADR 0074) |
+| Hand-drawn route                    | missing                            | Out of scope: no walking router on the web   |
+| Run recording, voice, Live Activity | missing                            | Out of scope: phone only                     |
+| City boards, podium, titles         | invite and share pages only        | Out of scope for this pass                   |
+| Settings and privacy                | `/account`                         | Keep, restyle                                |
+| French and English                  | English only                       | Public home page gets French                 |

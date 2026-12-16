@@ -13,6 +13,7 @@ import { useCurrentPosition } from "@/hooks/use-current-position";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { nearestPlannableCity } from "@/lib/coverage/nearest-city";
 import type { CityCoverage } from "@/lib/coverage/street-coverage";
+import { PANEL_FRAMING } from "@/lib/map/fit-padding";
 import { planFailureMessage } from "@/lib/routes/plan-failure-message";
 import { routeBounds } from "@/lib/routes/route-draft";
 import type { NewSavedRoute, SavedRouteSummary } from "@/lib/routes/saved-route";
@@ -35,9 +36,6 @@ const SAVE_FAILURES: Record<Exclude<SaveRouteResult, { status: "saved" }>["reaso
   invalid: "This route could not be saved. Generate another one.",
   full: "You already keep as many routes as fit. Delete one to save this one.",
 };
-// The panel covers the left of a wide screen and the bottom of a narrow one: frame the route in what is left.
-const WIDE_FRAMING = { top: 96, right: 64, bottom: 64, left: 455 };
-const NARROW_FRAMING = { top: 80, right: 32, bottom: 420, left: 32 };
 
 /** Plan a route on a large screen and keep it for the phone. Holds the state; the pieces only render. */
 export function RoutePlanner({
@@ -70,7 +68,7 @@ export function RoutePlanner({
 
   const isWide = useMediaQuery("(min-width: 640px)");
   const city = cities.find((entry) => entry.areaId === areaId) ?? null;
-  const focusBounds = draft ? routeBounds(draft.plan) : start ? null : (city?.bounds ?? null);
+  const focusBounds = draft ? routeBounds(draft.plan.streets) : start ? null : (city?.bounds ?? null);
 
   /** Any change to what was asked makes the drawn route stale: it goes, as on the phone. */
   const forget = useCallback(() => {
@@ -126,10 +124,10 @@ export function RoutePlanner({
   return (
     <main className="starfield relative h-dvh overflow-hidden">
       <RunGlobe className="absolute inset-0" initialCenter={[2.35, 48.86]} initialZoom={4}>
-        <PlannedRouteLayer plan={draft?.plan ?? null} start={start} />
+        <PlannedRouteLayer streets={draft?.plan.streets ?? null} start={start} />
         <StartPointPicker onPick={pickStart} />
         {/* With a start chosen and no route yet, the camera stays where the runner clicked. */}
-        <FlyToBounds bounds={focusBounds} padding={isWide ? WIDE_FRAMING : NARROW_FRAMING} maxZoom={15} />
+        <FlyToBounds bounds={focusBounds} padding={PANEL_FRAMING[isWide ? "wide" : "narrow"]} maxZoom={15} />
       </RunGlobe>
 
       <header className="pointer-events-none absolute inset-x-0 top-0 flex items-center gap-3 px-4 pt-[max(1rem,env(safe-area-inset-top,0px))]">

@@ -28,7 +28,7 @@ describe("route draft", () => {
   });
 
   it("frames every street of the route, multi-part ones included", () => {
-    expect(routeBounds(plan)).toEqual([
+    expect(routeBounds(plan.streets)).toEqual([
       [2.4412, 48.8612],
       [2.4456, 48.8634],
     ]);

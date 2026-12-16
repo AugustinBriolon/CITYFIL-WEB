@@ -5,6 +5,12 @@ export type BoxPadding = {
   left: number;
 };
 
+/** A full-height panel covers the left of a wide screen and the bottom of a narrow one: frame things in what is left. */
+export const PANEL_FRAMING: Record<"wide" | "narrow", BoxPadding> = {
+  wide: { top: 96, right: 64, bottom: 64, left: 455 },
+  narrow: { top: 80, right: 32, bottom: 420, left: 32 },
+};
+
 export type OverlayRect = {
   top: number;
   left: number;

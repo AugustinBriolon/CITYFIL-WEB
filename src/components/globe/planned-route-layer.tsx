@@ -5,15 +5,13 @@ import type { GeoJSONSource } from "maplibre-gl";
 import { useEffect, useId } from "react";
 
 import { useMap } from "@/components/ui/map";
-import type { SavedRoutePlan } from "@/lib/routes/saved-route";
-
 import { globePalette } from "./globe-palette";
 
 export type PlannedRouteLayerProps = {
-  /** The route to draw; null clears it. */
-  plan: SavedRoutePlan | null;
+  /** The route to draw, or several; null clears them. */
+  streets: FeatureCollection | null;
   /** Where the runner asked to start, as [lng, lat]. */
-  start: [number, number] | null;
+  start?: [number, number] | null;
 };
 
 const EMPTY: FeatureCollection = { type: "FeatureCollection", features: [] };
@@ -21,7 +19,7 @@ const EMPTY: FeatureCollection = { type: "FeatureCollection", features: [] };
 const CASING = "#00388c";
 
 /** A planned route in the phone's blue, over the streets, with the chosen start as a dot. */
-export function PlannedRouteLayer({ plan, start }: PlannedRouteLayerProps) {
+export function PlannedRouteLayer({ streets, start = null }: PlannedRouteLayerProps) {
   const { map, isLoaded } = useMap();
   const id = useId();
   const routeSource = `planned-route-${id}`;
@@ -71,8 +69,8 @@ export function PlannedRouteLayer({ plan, start }: PlannedRouteLayerProps) {
 
   useEffect(() => {
     if (!map || !isLoaded) return;
-    map.getSource<GeoJSONSource>(routeSource)?.setData(plan?.streets ?? EMPTY);
-  }, [map, isLoaded, routeSource, plan]);
+    map.getSource<GeoJSONSource>(routeSource)?.setData(streets ?? EMPTY);
+  }, [map, isLoaded, routeSource, streets]);
 
   useEffect(() => {
     if (!map || !isLoaded) return;

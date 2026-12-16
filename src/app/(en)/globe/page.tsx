@@ -8,6 +8,8 @@ import { toRunSummary } from "@/server/runs/to-run-summary";
 import { getServices } from "@/server/services";
 import { requireCurrentUser } from "@/server/session";
 
+import { deleteRoute } from "../plan/actions";
+
 import { reconnectStrava, syncRuns } from "./actions";
 
 export const metadata: Metadata = {
@@ -16,12 +18,13 @@ export const metadata: Metadata = {
 
 export default async function GlobePage() {
   const user = await requireCurrentUser();
-  const { activities, accounts, coverage } = getServices();
-  const [activityRecords, stravaAccount, cityCoverage, coveredStreets] = await Promise.all([
+  const { activities, accounts, coverage, savedRoutes } = getServices();
+  const [activityRecords, stravaAccount, cityCoverage, coveredStreets, routes] = await Promise.all([
     activities.listByUser(user.id),
     accounts.findByUserId(user.id),
     coverage.listCityCoverage(user.id),
     coverage.getCoveredStreets(user.id),
+    savedRoutes.listForUser(user.id),
   ]);
 
   const runs = activityRecords.map(toRunSummary);
@@ -36,9 +39,11 @@ export default async function GlobePage() {
       stats={summarizeRuns(runs, countCountries(startPoints, locateCountry))}
       cityCoverage={cityCoverage}
       coveredStreets={coveredStreets}
+      savedRoutes={routes}
       hasNeverSynced={!stravaAccount?.lastSyncedAt}
       syncAction={syncRuns}
       reconnectAction={reconnectStrava}
+      deleteRouteAction={deleteRoute}
     />
   );
 }

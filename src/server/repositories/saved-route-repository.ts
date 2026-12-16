@@ -1,20 +1,38 @@
 import { and, count, desc, eq, sql } from "drizzle-orm";
 
 import { SAVED_ROUTE_LIMIT, SAVED_ROUTE_SCHEMA_VERSION } from "@/lib/routes/saved-route";
-import type { NewSavedRoute, SavedRoute, SavedRoutePlan, SavedRouteSummary } from "@/lib/routes/saved-route";
+import type {
+  NewSavedRoute,
+  SavedRoute,
+  SavedRouteOutline,
+  SavedRoutePlan,
+  SavedRouteSummary,
+} from "@/lib/routes/saved-route";
 import type { Database } from "@/server/db/client";
 import { savedRoutes } from "@/server/db/schema";
 
 export type SavedRouteRepository = {
   /** Null when the runner already keeps as many routes as allowed. */
   create: (userId: string, route: NewSavedRoute) => Promise<SavedRouteSummary | null>;
-  /** Newest first, without the streets. */
+  /** Newest first, with their outlines instead of their streets. */
   listForUser: (userId: string) => Promise<SavedRouteSummary[]>;
   /** Undefined for a route that does not exist or belongs to someone else. */
   find: (userId: string, routeId: string) => Promise<SavedRoute | undefined>;
   /** False when there was nothing of this runner's to delete. */
   delete: (userId: string, routeId: string) => Promise<boolean>;
 };
+
+/** About 3 m: invisible on a map, and a fraction of the points. */
+const OUTLINE_TOLERANCE_DEGREES = 0.00003;
+
+/** The stored streets as one light shape. Made by the database, so fifty full plans never cross the network. */
+const outline = sql<SavedRouteOutline>`(
+  SELECT ST_AsGeoJSON(
+    ST_Simplify(ST_Collect(part.geom ORDER BY street.position, part.path), ${OUTLINE_TOLERANCE_DEGREES}::float8, true), 5
+  )::json
+  FROM jsonb_array_elements(${savedRoutes.plan} -> 'streets' -> 'features') WITH ORDINALITY AS street(feature, position),
+    ST_Dump(ST_GeomFromGeoJSON(street.feature -> 'geometry')) AS part
+)`;
 
 const summaryColumns = {
   id: savedRoutes.id,
@@ -27,6 +45,7 @@ const summaryColumns = {
   targetMeters: savedRoutes.targetMeters,
   shareGain: savedRoutes.shareGain,
   loop: savedRoutes.loop,
+  outline,
 };
 
 function toSummary<Row extends { createdAt: Date }>(row: Row): Omit<Row, "createdAt"> & { createdAt: string } {

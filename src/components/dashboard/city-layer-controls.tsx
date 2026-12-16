@@ -74,7 +74,7 @@ export function CityLayerControls({ layers, onToggle, className }: CityLayerCont
             aria-label={active ? spec.hideLabel : spec.showLabel}
             onClick={() => onToggle(spec.key)}
             className={cn(
-              "inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold transition-[color,background-color,scale] duration-150 ease-out outline-none focus-visible:ring-2 focus-visible:ring-ring motion-safe:active:scale-[0.96] [&_svg]:size-4",
+              "inline-flex h-9 items-center gap-1.5 rounded-full px-2.5 text-sm font-semibold transition-[color,background-color,scale] duration-150 ease-out outline-none focus-visible:ring-2 focus-visible:ring-ring motion-safe:active:scale-[0.96] sm:px-3.5 [&_svg]:size-4",
               active
                 ? spec.activeClass
                 : "text-muted-foreground can-hover:hover:bg-white/[0.08] can-hover:hover:text-foreground",

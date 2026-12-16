@@ -1,3 +1,5 @@
+import type { LineString, MultiLineString } from "geojson";
+
 import type { LngLatBounds } from "@/lib/runs/run-geojson";
 
 import type { NewSavedRoute, SavedRoutePlan } from "./saved-route";
@@ -38,19 +40,21 @@ export function toRouteDraft(
   };
 }
 
-/** Every point of the route, in order, whatever the geometry type of each street. */
-function routePoints(plan: SavedRoutePlan): [number, number][] {
-  return plan.streets.features.flatMap(({ geometry }) =>
+type Streets = { features: { geometry: LineString | MultiLineString }[] };
+
+/** Every point of the streets, in order, whatever their geometry type. */
+function streetPoints(streets: Streets) {
+  return streets.features.flatMap(({ geometry }) =>
     geometry.type === "LineString" ? geometry.coordinates : geometry.coordinates.flat(),
   );
 }
 
-/** The box the camera fits to show the whole route; null for a route without points. */
-export function routeBounds(plan: SavedRoutePlan): LngLatBounds | null {
-  const points = routePoints(plan);
+/** The box the camera fits to show a whole route, or several; null without any point. */
+export function routeBounds(streets: Streets): LngLatBounds | null {
+  const points = streetPoints(streets);
   if (points.length === 0) return null;
-  const lngs = points.map(([lng]) => lng);
-  const lats = points.map(([, lat]) => lat);
+  const lngs = points.map(([lng]) => lng!);
+  const lats = points.map(([, lat]) => lat!);
   return [
     [Math.min(...lngs), Math.min(...lats)],
     [Math.max(...lngs), Math.max(...lats)],

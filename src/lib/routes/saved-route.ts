@@ -52,10 +52,14 @@ export const newSavedRouteSchema = z.object({
 export type SavedRoutePlan = z.infer<typeof savedRoutePlanSchema>;
 export type NewSavedRoute = z.infer<typeof newSavedRouteSchema>;
 
-/** A saved route as a list shows it: everything but the streets. */
+/** The shape of a route, to recognise it and draw it on a map: not the streets to follow when running it. */
+export type SavedRouteOutline = { type: "MultiLineString"; coordinates: [number, number][][] };
+
+/** A saved route as a list shows it: its outline instead of its streets and turns. */
 export type SavedRouteSummary = Omit<NewSavedRoute, "plan"> & {
   id: string;
   schemaVersion: number;
+  outline: SavedRouteOutline;
   /** ISO 8601. */
   createdAt: string;
 };

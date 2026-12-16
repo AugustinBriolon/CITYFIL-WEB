@@ -9,6 +9,24 @@
   "targetMeters": 1630,
   "shareGain": 0.012,
   "loop": true,
+  "outline": {
+    "type": "MultiLineString",
+    "coordinates": [
+      [
+        [2.4412, 48.8621],
+        [2.4431, 48.8634],
+        [2.4456, 48.8629]
+      ],
+      [
+        [2.4456, 48.8629],
+        [2.4449, 48.8612]
+      ],
+      [
+        [2.4449, 48.8612],
+        [2.4412, 48.8621]
+      ]
+    ]
+  },
   "plan": {
     "streets": {
       "type": "FeatureCollection",
