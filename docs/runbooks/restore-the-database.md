@@ -19,7 +19,7 @@ Drilled on 2026-12-11 against a copy; the switch of production itself (step 5) h
 
 1. **Stop the damage first.** If it is still happening, pause the cause (revert the deploy, revoke the leaked key,
    hold the account) before restoring, or the restored copy is damaged again.
-2. **Pick the moment.** A UTC time just before the damage, within the last 7 days. Vercel runtime logs and
+2. **Pick the moment.** A UTC time just before the damage, within the last 7 days. The Workers' logs and
    `updated_at` columns help find it. Older than that: the latest daily snapshot taken before the damage.
 3. **Make a copy at that moment**, without touching production: in the Neon console, Branches → Create branch →
    parent `production`, "Past data" at that time, with a compute. Or through the API:
@@ -39,8 +39,9 @@ Drilled on 2026-12-11 against a copy; the switch of production itself (step 5) h
      (`production_old_<timestamp>`) is protected too and counts toward the plan's 2 protected branches: unprotect it
      before deleting it. Through the API, `preserve_under_name` is mandatory.
    - From a snapshot: finalize the multi-step restore. The hostname stays, but **every Postgres role gets a new
-     password**: update `DATABASE_URL` in Vercel (Production) and `.env.prod`, then redeploy.
-   - Or point Vercel's `DATABASE_URL` (Production) at the copy's pooled endpoint and redeploy.
+     password**: update `DATABASE_URL` in `.env.prod`, then send it to the three
+     Workers with `pnpm cf:secrets .env.prod`.
+   - Or put the copy's pooled endpoint in `DATABASE_URL` the same way.
 6. **Redo what happened after the chosen moment**, which the restore threw away:
    - admin decisions: holds and exclusions from rankings, "Sign out everywhere";
    - city imports finished since: re-queue them (`pnpm osm:enqueue-priority-cities` or the runners' own syncs);

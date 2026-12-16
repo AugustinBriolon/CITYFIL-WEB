@@ -4,7 +4,7 @@ Date: 2026-12-11
 
 ## Status
 
-Accepted. Supersedes the "Hops" point of [ADR 0024](0024-tiled-street-import.md) and the transport described in
+Superseded by [ADR 0073](0073-run-background-work-from-a-job-queue-on-cloudflare.md). Supersedes the "Hops" point of [ADR 0024](0024-tiled-street-import.md) and the transport described in
 [ADR 0028](0028-queue-draining-import-hops-and-a-cron-watchdog.md); the watchdog cron of ADR 0028 stays, as a
 fallback.
 

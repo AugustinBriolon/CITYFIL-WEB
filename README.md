@@ -352,8 +352,7 @@ pnpm cf:dev                       # run them locally: cloudflare/.dev.vars, with
 ```
 
 <https://test.app.cityfil.run> is the same deployment under a name closed to crawlers. To roll back a bad deployment:
-`wrangler rollback --config cloudflare/<file>`. To leave Cloudflare altogether, while the Vercel project is kept (until
-about 2026-12-23): [docs/runbooks/go-back-to-vercel.md](docs/runbooks/go-back-to-vercel.md).
+`wrangler rollback --config cloudflare/<file>`.
 
 [GitHub Actions](.github/workflows/ci.yml) runs lint, type-check, format, unit, integration (PostGIS service
 container) and E2E tests on every push and pull request.

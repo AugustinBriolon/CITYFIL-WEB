@@ -4,8 +4,8 @@ Date: 2026-12-15
 
 ## Status
 
-Accepted. Completes [ADR 0072](0072-run-the-application-in-two-durable-objects.md). On Vercel,
-[ADR 0054](0054-deliver-pipeline-hops-through-vercel-queues.md) still applies until the cut-over.
+Accepted. Completes [ADR 0072](0072-run-the-application-in-two-durable-objects.md). Supersedes
+[ADR 0054](0054-deliver-pipeline-hops-through-vercel-queues.md).
 
 ## Context
 
