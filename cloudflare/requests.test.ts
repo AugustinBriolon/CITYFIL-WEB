@@ -1,7 +1,7 @@
 /** @vitest-environment node */
 import { describe, expect, it } from "vitest";
 
-import { mayPlanRoute, toApplication } from "./requests.mjs";
+import { markTestAnswer, mayPlanRoute, toApplication, turnAwayCrawlers } from "./requests.mjs";
 
 describe("mayPlanRoute", () => {
   const asked = (path: string, method = "GET") =>
@@ -61,5 +61,29 @@ describe("toApplication", () => {
 
     expect(sent.method).toBe("POST");
     expect(await sent.text()).toBe("{}");
+  });
+});
+
+describe("test names", () => {
+  const on = (url: string) => new Request(url);
+
+  it("tell every crawler to keep out, without reaching the application", async () => {
+    const answer = turnAwayCrawlers(on("https://test.app.cityfil.run/robots.txt"));
+
+    expect(await answer?.text()).toBe("User-agent: *\nDisallow: /\n");
+    expect(turnAwayCrawlers(on("https://test.app.cityfil.run/fr/courir/paris"))).toBeNull();
+  });
+
+  it("mark every answer as not to be indexed", () => {
+    const marked = markTestAnswer(on("https://cityfil.stremiotv-home.workers.dev/"), new Response("page"));
+
+    expect(marked.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+  });
+
+  it("leave the product's own names alone", () => {
+    const page = new Response("page");
+
+    expect(turnAwayCrawlers(on("https://cityfil.run/robots.txt"))).toBeNull();
+    expect(markTestAnswer(on("https://app.cityfil.run/login"), page)).toBe(page);
   });
 });

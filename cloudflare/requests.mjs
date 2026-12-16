@@ -26,3 +26,28 @@ export function toApplication(request) {
   headers.delete("x-real-ip");
   return new Request(request, { headers });
 }
+
+/** The names the product is served at; anything else (a test name, workers.dev) is kept out of search engines. */
+const PUBLIC_HOSTS = new Set(["cityfil.run", "app.cityfil.run"]);
+
+/**
+ * What a crawler gets on a test name: told to go away, without waking the application or the database.
+ *
+ * @param {Request} request
+ * @returns {Response | null} the answer, or null when the request goes to the application
+ */
+export function turnAwayCrawlers(request) {
+  const { hostname, pathname } = new URL(request.url);
+  if (PUBLIC_HOSTS.has(hostname)) return null;
+  if (pathname === "/robots.txt")
+    return new Response("User-agent: *\nDisallow: /\n", { headers: { "content-type": "text/plain" } });
+  return null;
+}
+
+/** On a test name, every answer asks search engines to leave it out. @param {Request} request @param {Response} response */
+export function markTestAnswer(request, response) {
+  if (PUBLIC_HOSTS.has(new URL(request.url).hostname)) return response;
+  const marked = new Response(response.body, response);
+  marked.headers.set("x-robots-tag", "noindex, nofollow");
+  return marked;
+}
