@@ -7,7 +7,8 @@ on:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # Not on main: a deployment stopped halfway leaves the three Workers on different versions.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   static-and-unit:
@@ -88,3 +89,41 @@ jobs:
           name: playwright-report
           path: playwright-report/
           retention-days: 7
+
+  deploy:
+    name: Deploy to Cloudflare
+    needs: [static-and-unit, integration, e2e]
+    # Off until the account is named in the repository's variables.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.CLOUDFLARE_ACCOUNT_ID != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Same placeholders as the E2E job: the Workers hold the real values, none goes through GitHub.
+      - run: pnpm cf:build
+        env:
+          AUTH_SECRET: ci-placeholder-auth-secret-not-used-anywhere-else
+          DATABASE_URL: postgres://planet_run:planet_run@localhost:5433/planet_run
+          STRAVA_CLIENT_ID: ci-placeholder
+          STRAVA_CLIENT_SECRET: ci-placeholder
+          TOKEN_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+          STRAVA_WEBHOOK_VERIFY_TOKEN: ci-placeholder-verify-token
+      - run: pnpm cf:deploy
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      - name: Check that production serves this build
+        run: |
+          for attempt in $(seq 12); do
+            [ "$(curl -s https://cityfil.run/BUILD_ID)" = "$(cat .open-next/assets/BUILD_ID)" ] &&
+              curl -sf -o /dev/null https://cityfil.run/ && curl -sf -o /dev/null https://app.cityfil.run/login && exit 0
+            sleep 10
+          done
+          exit 1

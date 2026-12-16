@@ -340,7 +340,10 @@ same application, each in Durable Objects: `cityfil` the site, the web app and t
 that plan a route ([ADR 0072](docs/adr/0072-run-the-application-in-two-durable-objects.md)), `cityfil-jobs` background
 work and schedules ([ADR 0073](docs/adr/0073-run-background-work-from-a-job-queue-on-cloudflare.md)).
 
-**A push to `main` does not deploy to production.** From an up-to-date `main`:
+A push to `main` deploys to production once every check of [GitHub Actions](.github/workflows/ci.yml) passes. The job
+needs the repository variable `CLOUDFLARE_ACCOUNT_ID` (without it the job is skipped) and the secret
+`CLOUDFLARE_API_TOKEN`, made from Cloudflare's "Edit Cloudflare Workers" template. Database migrations stay manual and
+go first. By hand, from an up-to-date `main`:
 
 ```bash
 pnpm cf:build && pnpm cf:deploy   # build, then send the three Workers
