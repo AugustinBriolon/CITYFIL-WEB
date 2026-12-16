@@ -6,11 +6,12 @@
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": true,
-  // The site, the web app, and a name to try a change under: Strava only sends runners back to app.cityfil.run and the
-  // names below it.
+  // The site and the web app: the routes take every request of a name whose DNS record is proxied (orange cloud), and
+  // none while it is "DNS only". The last one is a name to try a change under: Strava only sends runners back to
+  // app.cityfil.run and the names below it.
   "routes": [
-    { "pattern": "cityfil.run", "custom_domain": true },
-    { "pattern": "app.cityfil.run", "custom_domain": true },
+    { "pattern": "cityfil.run/*", "zone_name": "cityfil.run" },
+    { "pattern": "app.cityfil.run/*", "zone_name": "cityfil.run" },
     { "pattern": "test.app.cityfil.run", "custom_domain": true },
   ],
   "preview_urls": false,
