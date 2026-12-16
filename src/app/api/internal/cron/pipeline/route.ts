@@ -6,8 +6,6 @@ import { getServices } from "@/server/services";
 import { DRAIN_BUDGET_MS, restartPipelineHop } from "@/server/services/city-pipeline";
 import { runPipelineWatchdog } from "@/server/services/pipeline-watchdog";
 
-export const maxDuration = 300;
-
 /** Every 30 minutes (see `cloudflare/wrangler.jobs.jsonc`, ADR 0057): restarts background work nobody is driving any more. */
 export async function GET(request: Request) {
   if (!isCronCall(request)) return Response.json({ error: "forbidden" }, { status: 403 });

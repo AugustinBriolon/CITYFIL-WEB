@@ -57,7 +57,7 @@ describe("hostRedirect", () => {
   });
 
   it("leaves previews and local development alone", () => {
-    expect(go("https://cityfil-git-main.vercel.app/nope")).toBeNull();
+    expect(go("https://test.app.cityfil.run/nope")).toBeNull();
     expect(go("http://localhost:3000/nope")).toBeNull();
   });
 });

@@ -4,7 +4,6 @@ import { loadCityRoute } from "@/server/cities/public-city-pages";
 import { buildRouteGpx } from "@/server/strava/gpx";
 
 export const revalidate = 86400;
-export const maxDuration = 60;
 
 export async function generateStaticParams() {
   return [];

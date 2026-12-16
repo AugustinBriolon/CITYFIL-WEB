@@ -57,7 +57,7 @@ describe("clientAddress", () => {
   const request = (headers: Record<string, string>) =>
     new Request("https://cityfil.run/api/mobile/auth/review", { headers });
 
-  it("takes the first address Vercel forwards", () => {
+  it("takes the first forwarded address", () => {
     expect(clientAddress(request({ "x-forwarded-for": "203.0.113.7, 10.0.0.1" }))).toBe("203.0.113.7");
   });
 

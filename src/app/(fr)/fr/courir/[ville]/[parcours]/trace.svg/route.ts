@@ -2,7 +2,6 @@ import { parseRouteSegment, routeMapPath } from "@/lib/cities/city-routes";
 import { loadCityRoute, loadCityStreetMap } from "@/server/cities/public-city-pages";
 
 export const revalidate = 86400;
-export const maxDuration = 60;
 
 export async function generateStaticParams() {
   return [];

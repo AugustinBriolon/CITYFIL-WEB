@@ -6,7 +6,7 @@ export type StreetBucket = {
   put: (key: string, value: Uint8Array) => Promise<unknown>;
 };
 
-/** City street files through the Worker's own binding: same objects as over HTTP (ADR 0069), without keys. */
+/** City street files through the Worker's own binding (ADR 0069). */
 export function createBoundCityStreetFiles(bucket: StreetBucket): CityStreetFiles {
   return {
     async read(areaId) {

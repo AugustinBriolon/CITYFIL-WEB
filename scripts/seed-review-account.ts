@@ -12,7 +12,7 @@ import { DEMO_ACCOUNT, DEMO_CITIES, demoRun } from "../src/server/review/demo-ac
  * Usage:
  *   pnpm exec tsx --env-file=.env.local scripts/seed-review-account.ts            # dry run
  *   pnpm exec tsx --env-file=.env.local scripts/seed-review-account.ts --confirm
- * Then set REVIEW_ACCESS_USER_ID to the id it prints, on Vercel, and redeploy.
+ * Then set REVIEW_ACCESS_USER_ID to the id it prints, on the `cityfil` Worker (`wrangler secret put`).
  */
 async function main() {
   const confirm = process.argv.includes("--confirm");

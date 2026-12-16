@@ -1,4 +1,4 @@
-/** A pipeline event, one JSON line: Vercel's log search and alerts filter on `event` and the fields. */
+/** A pipeline event, one JSON line: searches in the Workers' logs filter on `event` and the fields. */
 export type PipelineEvent =
   | {
       event: "pipeline_hop";

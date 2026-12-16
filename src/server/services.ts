@@ -35,7 +35,6 @@ import { createUserCityRepository } from "./repositories/user-city-repository";
 import { createUserRepository } from "./repositories/user-repository";
 import { createBoundCityStreetFiles, type StreetBucket } from "./streets/bound-city-street-files";
 import type { CityStreetFiles } from "./streets/city-street-files";
-import { createR2CityStreetFiles } from "./streets/r2-city-street-files";
 import { queueApproachStreets } from "./services/approach-streets";
 import { findCityAt, linkCityHere } from "./services/city-here";
 import { createAnalysisNotifyService } from "./services/analysis-notify-service";
@@ -54,17 +53,10 @@ import { createFullTraceService } from "./services/full-trace-service";
 import { createStreetReportService } from "./services/street-report-service";
 import { createStravaClient } from "./strava/strava-client";
 
-/** The Worker's own bucket on Cloudflare, the same one over HTTP elsewhere, none when nothing is set. */
-function createCityStreetFiles(env: ReturnType<typeof getServerEnv>): CityStreetFiles | undefined {
+/** The Worker's own bucket; none elsewhere, where plans read a city's streets from the database. */
+function createCityStreetFiles(): CityStreetFiles | undefined {
   const bucket = findBinding<StreetBucket>("CITY_STREETS");
-  if (bucket) return createBoundCityStreetFiles(bucket);
-  if (!env.R2_ACCOUNT_ID || !env.R2_ACCESS_KEY_ID || !env.R2_SECRET_ACCESS_KEY || !env.R2_BUCKET) return undefined;
-  return createR2CityStreetFiles({
-    accountId: env.R2_ACCOUNT_ID,
-    accessKeyId: env.R2_ACCESS_KEY_ID,
-    secretAccessKey: env.R2_SECRET_ACCESS_KEY,
-    bucket: env.R2_BUCKET,
-  });
+  return bucket && createBoundCityStreetFiles(bucket);
 }
 
 function buildServices(database: Database) {
@@ -76,7 +68,7 @@ function buildServices(database: Database) {
   const activities = createActivityRepository(database);
   const areas = createAreaRepository(database);
   const catalog = createCityCatalogRepository(database);
-  const streetFiles = createCityStreetFiles(env);
+  const streetFiles = createCityStreetFiles();
   const coverage = createCoverageRepository(database, undefined, streetFiles);
   const conquests = createConquestRepository(database);
   const runnerStats = createRunnerStatsRepository(database);

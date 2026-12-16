@@ -5,16 +5,12 @@ import { publicApiOrigin } from "./public-api-origin";
 
 describe("publicApiOrigin", () => {
   it("prefers AUTH_URL when set", () => {
-    const request = new Request(
-      "https://planet-neghusqat-augustin-briolons-projects.vercel.app/api/mobile/auth/strava",
-    );
-    expect(publicApiOrigin(request, { AUTH_URL: "https://cityfil.app" })).toBe("https://cityfil.app");
+    const request = new Request("https://test.app.cityfil.run/api/mobile/auth/strava");
+    expect(publicApiOrigin(request, { AUTH_URL: "https://app.cityfil.run" })).toBe("https://app.cityfil.run");
   });
 
-  it("uses the request host so production aliases win over VERCEL_URL", () => {
-    const request = new Request("https://planet-run.vercel.app/api/mobile/auth/strava");
-    expect(publicApiOrigin(request, { VERCEL_URL: "planet-neghusqat-augustin-briolons-projects.vercel.app" })).toBe(
-      "https://planet-run.vercel.app",
-    );
+  it("uses the host the client reached otherwise", () => {
+    const request = new Request("https://test.app.cityfil.run/api/mobile/auth/strava");
+    expect(publicApiOrigin(request, {})).toBe("https://test.app.cityfil.run");
   });
 });

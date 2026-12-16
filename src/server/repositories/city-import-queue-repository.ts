@@ -55,7 +55,7 @@ export const MAX_CONCURRENT_IMPORTS = 2;
 const MAX_ATTEMPTS = 3;
 /** Reclaim jobs left in `importing` after a serverless timeout (fail never ran). */
 const STALE_IMPORTING_INTERVAL = sql`interval '10 minutes'`;
-/** Longer than any hop can live (the pipeline route's maxDuration): past this, nothing is driving the job. */
+/** Longer than a hop takes: past this, nothing is driving the job. */
 const STALLED_INTERVAL = sql`interval '6 minutes'`;
 const EXHAUSTED_REST_INTERVAL = sql`interval '1 hour'`;
 /** A job past its attempts rests 1 h, then 2 h, 4 h ... up to 32 h before each further try. */

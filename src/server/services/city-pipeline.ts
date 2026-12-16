@@ -1,6 +1,5 @@
 import "server-only";
 
-import { send } from "@vercel/queue";
 import { after } from "next/server";
 
 import { getServerEnv } from "@/server/env";
@@ -8,7 +7,6 @@ import { findJobQueue } from "@/server/jobs/job-queue";
 import {
   MAX_PIPELINE_HOPS,
   PIPELINE_HOP_PATH,
-  PIPELINE_TOPIC,
   type PipelineHop,
   planAfterCitiesHop,
   sealPipelineHop,
@@ -17,7 +15,7 @@ import { runLeasedHop } from "@/server/pipeline/pipeline-lease";
 import { logPipelineEvent } from "@/server/pipeline/pipeline-log";
 import { getServices } from "@/server/services";
 
-/** With one more city's import budget on top, still inside the routes' 300 s. */
+/** How long one watchdog tick starts new work for. */
 export const DRAIN_BUDGET_MS = 170_000;
 
 /** Continues a first-history Strava import (one page per hop), then discovers cities and imports their streets. */
@@ -35,8 +33,7 @@ export function scheduleCityPipeline(userId: string) {
 
 /**
  * Queues the hop once the current response is out; the queue delivers it to a fresh invocation, and again if that one
- * throws or is cut off: Vercel Queues (ADR 0054) or the job queue on Cloudflare (ADR 0073). Without a queue (local
- * development, CI) it runs in-process.
+ * throws or is cut off (ADR 0073). Without a queue (local development, CI) it runs in-process.
  */
 function dispatchHop(hop: PipelineHop) {
   if (hop.hop > MAX_PIPELINE_HOPS) {
@@ -45,13 +42,11 @@ function dispatchHop(hop: PipelineHop) {
   }
   const jobs = findJobQueue();
   after(async () => {
-    if (!jobs && !process.env.VERCEL) return runPipelineHop(hop);
+    if (!jobs) return runPipelineHop(hop);
     try {
       const message = sealPipelineHop(getServerEnv().AUTH_SECRET, hop, Date.now());
       // One line per runner and kind of hop: an import must not hold back the matching of what is already there.
-      if (jobs)
-        await jobs.add(`${hop.kind}:${hop.userId}`, [{ path: PIPELINE_HOP_PATH, body: JSON.stringify(message) }]);
-      else await send(PIPELINE_TOPIC, message);
+      await jobs.add(`${hop.kind}:${hop.userId}`, [{ path: PIPELINE_HOP_PATH, body: JSON.stringify(message) }]);
     } catch (error) {
       // Better a hop that may run short of time than a chain that silently stops.
       console.error("Pipeline hop could not be queued; running it in-process", error);
@@ -78,7 +73,7 @@ export async function runPipelineHop(hop: PipelineHop) {
   }
 }
 
-/** Runs one hop. Throws when its step fails, so the queue delivers it again (ADR 0054). */
+/** Runs one hop. Throws when its step fails, so the queue delivers it again (ADR 0073). */
 export async function executePipelineHop(hop: PipelineHop) {
   const services = getServices();
   const dispatch = (kind: PipelineHop["kind"]) => dispatchHop({ kind, userId: hop.userId, hop: hop.hop + 1 });

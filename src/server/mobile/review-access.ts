@@ -35,7 +35,7 @@ export function reviewAccessGate(failures: { client: number; day: number }): Rev
   return "open";
 }
 
-/** The caller's address as Vercel's edge reports it; one shared key when it says nothing. */
+/** The caller's address as the front Worker sets it (`toApplication`); one shared key when it says nothing. */
 export function clientAddress(request: Request): string {
   const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
   return forwarded || request.headers.get("x-real-ip")?.trim() || "unknown";

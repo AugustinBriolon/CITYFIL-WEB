@@ -3,9 +3,9 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 
 /**
- * One step of a runner's background work. Each hop runs in its own serverless invocation, delivered by Vercel
- * Queues (ADR 0054): nested `after()` calls all share the invocation that scheduled them, so a long chain
- * (history pages, geocoding, a big city's street import) used to be cut off mid-way by the platform's time limit.
+ * One step of a runner's background work. Each hop runs in its own job, delivered by the job queue
+ * (ADR 0073): nested `after()` calls all share the request that scheduled them, so a long chain (history pages,
+ * geocoding, a big city's street import) would be cut off mid-way by the platform's limits.
  */
 export const pipelineHopSchema = z.object({
   kind: z.enum(["history", "cities", "import"]),
@@ -18,9 +18,6 @@ export type PipelineHop = z.infer<typeof pipelineHopSchema>;
 
 /** Far above any real chain (a full history is a few dozen pages); stops a stuck rematch looping forever. */
 export const MAX_PIPELINE_HOPS = 400;
-
-/** Vercel Queues topic carrying hops (ADR 0054); the consumer is `/api/internal/queues/pipeline-hops`. */
-export const PIPELINE_TOPIC = "pipeline-hops";
 
 /** Where the Cloudflare job queue delivers hops (ADR 0073). */
 export const PIPELINE_HOP_PATH = "/api/internal/pipeline/hop";
@@ -52,7 +49,7 @@ const pipelineMessageSchema = z.object({ body: z.string(), signature: z.string()
 
 export type PipelineMessage = z.infer<typeof pipelineMessageSchema>;
 
-/** The queue message for a hop. Signed although only Vercel delivers to the consumer: a second lock, not the only one. */
+/** The queue message for a hop. Signed because the address it is delivered to is public. */
 export function sealPipelineHop(secret: string, hop: PipelineHop, now: number): PipelineMessage {
   const body = JSON.stringify(hop);
   return { body, signature: signPipelineHop(secret, body, now) };
