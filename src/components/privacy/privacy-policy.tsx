@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-export const PRIVACY_LAST_UPDATED = "December 15, 2026";
+export const PRIVACY_LAST_UPDATED = "December 16, 2026";
 export const PRIVACY_CONTACT_EMAIL = "contact@cityfil.run";
 
 const INLINE_LINK_CLASS =
@@ -112,14 +112,14 @@ export function PrivacyPolicy({ compact = false }: { compact?: boolean }) {
 
       <PolicySection title="Who processes it" compact={compact}>
         <p>
-          Cityfil is hosted on Vercel and stores data in a managed PostgreSQL database run by Neon. Both run in London,
-          United Kingdom, a country the European Union recognises as protecting personal data adequately. Notifications
-          go through Apple&apos;s push notification service. Countries are computed on our servers without calling any
-          external service. To detect which cities you have run in, we reverse-geocode a small number of run start
-          points through OpenStreetMap Nominatim; those requests contain approximate coordinates, not your full routes.
-          Street geometry for coverage comes from the OpenStreetMap Overpass API and is shared across athletes for the
-          same city. Map backgrounds are loaded from CARTO: like any online map, tile requests reveal the area you are
-          looking at, but not your runs.
+          Cityfil is hosted on Cloudflare, on servers in the European Union, and stores data in a managed PostgreSQL
+          database run by Neon in London, United Kingdom, a country the European Union recognises as protecting personal
+          data adequately. Notifications go through Apple&apos;s push notification service. Countries are computed on
+          our servers without calling any external service. To detect which cities you have run in, we reverse-geocode a
+          small number of run start points through OpenStreetMap Nominatim; those requests contain approximate
+          coordinates, not your full routes. Street geometry for coverage comes from the OpenStreetMap Overpass API and
+          is shared across athletes for the same city. Map backgrounds are loaded from CARTO: like any online map, tile
+          requests reveal the area you are looking at, but not your runs.
         </p>
       </PolicySection>
 

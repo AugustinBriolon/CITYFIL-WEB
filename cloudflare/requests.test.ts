@@ -1,7 +1,7 @@
 /** @vitest-environment node */
 import { describe, expect, it } from "vitest";
 
-import { markTestAnswer, mayPlanRoute, toApplication, turnAwayCrawlers } from "./requests.mjs";
+import { mayPlanRoute, toApplication, toHttps, toVisitor, turnAwayCrawlers } from "./requests.mjs";
 
 describe("mayPlanRoute", () => {
   const asked = (path: string, method = "GET") =>
@@ -75,15 +75,38 @@ describe("test names", () => {
   });
 
   it("mark every answer as not to be indexed", () => {
-    const marked = markTestAnswer(on("https://cityfil.stremiotv-home.workers.dev/"), new Response("page"));
+    const marked = toVisitor(on("https://cityfil.stremiotv-home.workers.dev/"), new Response("page"));
 
     expect(marked.headers.get("x-robots-tag")).toBe("noindex, nofollow");
   });
 
   it("leave the product's own names alone", () => {
-    const page = new Response("page");
+    const answer = toVisitor(on("https://app.cityfil.run/login"), new Response("page"));
 
     expect(turnAwayCrawlers(on("https://cityfil.run/robots.txt"))).toBeNull();
-    expect(markTestAnswer(on("https://app.cityfil.run/login"), page)).toBe(page);
+    expect(answer.headers.has("x-robots-tag")).toBe(false);
+  });
+});
+
+describe("toHttps", () => {
+  it("sends a visitor without encryption to the same address with it", () => {
+    const answer = toHttps(new Request("http://cityfil.run/fr/courir?a=1"));
+
+    expect([answer?.status, answer?.headers.get("location")]).toEqual([308, "https://cityfil.run/fr/courir?a=1"]);
+    expect(toHttps(new Request("https://cityfil.run/"))).toBeNull();
+  });
+});
+
+describe("toVisitor", () => {
+  const cacheOf = (value: string) =>
+    toVisitor(
+      new Request("https://cityfil.run/"),
+      new Response("page", { status: 203, headers: { "cache-control": value } }),
+    );
+
+  it("keeps the application's cache times from browsers, and leaves the others alone", () => {
+    expect(cacheOf("s-maxage=31536000").headers.get("cache-control")).toBe("public, max-age=0, must-revalidate");
+    expect(cacheOf("no-store").headers.get("cache-control")).toBe("no-store");
+    expect(cacheOf("no-store").status).toBe(203);
   });
 });

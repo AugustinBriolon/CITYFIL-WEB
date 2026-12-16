@@ -21,6 +21,12 @@
     { "binding": "WORKER_SELF_REFERENCE", "service": "cityfil" },
     { "binding": "JOBS", "service": "cityfil-jobs" },
   ],
-  "vars": { "AUTH_TRUST_HOST": "true" },
+  "vars": {
+    "AUTH_TRUST_HOST": "true",
+    // Where Strava sends runners back, and the name of the web app; the bare domain is the site.
+    "AUTH_URL": "https://app.cityfil.run",
+    "APP_HOST": "app.cityfil.run",
+    "APP_ENV": "production",
+  },
   "observability": { "enabled": true },
 }

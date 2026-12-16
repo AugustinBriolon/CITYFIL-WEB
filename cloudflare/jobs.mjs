@@ -4,7 +4,7 @@ import application from "../.open-next/worker.js";
 import { createJobBox } from "./job-box.mjs";
 import { theOne } from "./objects.mjs";
 
-/** Same jobs and schedules as `vercel.json`. */
+/** The schedules of wrangler.jobs.jsonc, and what each one asks the application for. */
 const CRON_PATHS = {
   "*/30 * * * *": "/api/internal/cron/pipeline",
   "0 3 * * *": "/api/internal/cron/warm-city-pages",

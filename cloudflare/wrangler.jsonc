@@ -6,8 +6,13 @@
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": true,
-  // A test name until the cut-over: Strava only sends runners back to app.cityfil.run and the names under it.
-  "routes": [{ "pattern": "test.app.cityfil.run", "custom_domain": true }],
+  // The site, the web app, and a name to try a change under: Strava only sends runners back to app.cityfil.run and the
+  // names below it.
+  "routes": [
+    { "pattern": "cityfil.run", "custom_domain": true },
+    { "pattern": "app.cityfil.run", "custom_domain": true },
+    { "pattern": "test.app.cityfil.run", "custom_domain": true },
+  ],
   "preview_urls": false,
   // Served before the Worker runs, free and without limit.
   "assets": { "directory": "../.open-next/assets", "binding": "ASSETS" },
@@ -32,6 +37,13 @@
     // Background work (ADR 0073).
     { "binding": "JOBS", "service": "cityfil-jobs" },
   ],
-  "vars": { "AUTH_TRUST_HOST": "true", "JURISDICTION": "eu" },
+  "vars": {
+    "AUTH_TRUST_HOST": "true",
+    "JURISDICTION": "eu",
+    // Where Strava sends runners back, and the name of the web app; the bare domain is the site.
+    "AUTH_URL": "https://app.cityfil.run",
+    "APP_HOST": "app.cityfil.run",
+    "APP_ENV": "production",
+  },
   "observability": { "enabled": true },
 }

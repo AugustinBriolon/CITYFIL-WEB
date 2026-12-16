@@ -21,9 +21,15 @@
     { "binding": "WORKER_SELF_REFERENCE", "service": "cityfil" },
     { "binding": "JOBS", "service": "cityfil-jobs" },
   ],
-  "vars": { "AUTH_TRUST_HOST": "true", "JURISDICTION": "eu" },
+  "vars": {
+    "AUTH_TRUST_HOST": "true",
+    "JURISDICTION": "eu",
+    // Where Strava sends runners back, and the name of the web app; the bare domain is the site.
+    "AUTH_URL": "https://app.cityfil.run",
+    "APP_HOST": "app.cityfil.run",
+    "APP_ENV": "production",
+  },
   "observability": { "enabled": true },
-  // Empty until the cut-over: Vercel still runs these jobs, and two hosts must not run them at once. Then:
-  // ["*/30 * * * *", "0 3 * * *", "5 0 1 * *"], with "APP_ENV": "production" in `vars`.
-  "triggers": { "crons": [] },
+  // The watchdog, the nightly warm-up of city pages, and the season's freeze: `CRON_PATHS` in jobs.mjs.
+  "triggers": { "crons": ["*/30 * * * *", "0 3 * * *", "5 0 1 * *"] },
 }

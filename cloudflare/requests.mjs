@@ -44,10 +44,26 @@ export function turnAwayCrawlers(request) {
   return null;
 }
 
-/** On a test name, every answer asks search engines to leave it out. @param {Request} request @param {Response} response */
-export function markTestAnswer(request, response) {
-  if (PUBLIC_HOSTS.has(new URL(request.url).hostname)) return response;
-  const marked = new Response(response.body, response);
-  marked.headers.set("x-robots-tag", "noindex, nofollow");
-  return marked;
+/** A visitor who came without encryption is sent to the same address with it. @param {Request} request */
+export function toHttps(request) {
+  const url = new URL(request.url);
+  if (url.protocol === "https:") return null;
+  url.protocol = "https:";
+  return new Response(null, { status: 308, headers: { location: url.href } });
+}
+
+/**
+ * The application's answer as a visitor must get it. Next.js tells a shared cache how long to keep a page
+ * (`s-maxage`, up to a year); that cache is the application's own, so a browser is told to ask again each time. On a
+ * test name, search engines are asked to leave the page out.
+ *
+ * @param {Request} request
+ * @param {Response} response
+ */
+export function toVisitor(request, response) {
+  const answer = new Response(response.body, response);
+  if (answer.headers.get("cache-control")?.includes("s-maxage"))
+    answer.headers.set("cache-control", "public, max-age=0, must-revalidate");
+  if (!PUBLIC_HOSTS.has(new URL(request.url).hostname)) answer.headers.set("x-robots-tag", "noindex, nofollow");
+  return answer;
 }

@@ -8,19 +8,5 @@
         }
       ]
     }
-  },
-  "crons": [
-    {
-      "path": "/api/internal/cron/pipeline",
-      "schedule": "*/30 * * * *"
-    },
-    {
-      "path": "/api/internal/cron/warm-city-pages",
-      "schedule": "0 3 * * *"
-    },
-    {
-      "path": "/api/internal/cron/freeze-season",
-      "schedule": "5 0 1 * *"
-    }
-  ]
+  }
 }
