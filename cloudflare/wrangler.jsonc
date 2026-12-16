@@ -6,6 +6,8 @@
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": true,
+  // A test name until the cut-over: Strava only sends runners back to app.cityfil.run and the names under it.
+  "routes": [{ "pattern": "test.app.cityfil.run", "custom_domain": true }],
   "preview_urls": false,
   // Served before the Worker runs, free and without limit.
   "assets": { "directory": "../.open-next/assets", "binding": "ASSETS" },
