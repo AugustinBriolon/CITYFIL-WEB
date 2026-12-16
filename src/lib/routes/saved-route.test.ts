@@ -93,6 +93,23 @@ describe("saved route contract", () => {
     expect(savedRoutePlanSchema.safeParse(plan).success).toBe(true);
   });
 
+  it("keeps a turn onto an unnamed street, as the phone sends it: without a name", () => {
+    const plan = {
+      ...fixture.plan,
+      maneuvers: [
+        { type: "left", index: 0 },
+        { type: "arrive", name: null, index: 1 },
+      ],
+    };
+
+    const parsed = newSavedRouteSchema.parse({ ...fixture, plan });
+
+    expect(parsed.plan.maneuvers).toEqual([
+      { type: "left", name: null, index: 0 },
+      { type: "arrive", name: null, index: 1 },
+    ]);
+  });
+
   it("refuses an empty name", () => {
     expect(newSavedRouteSchema.safeParse({ ...fixture, name: "   " }).success).toBe(false);
   });

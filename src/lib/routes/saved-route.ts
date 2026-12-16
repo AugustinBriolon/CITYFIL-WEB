@@ -24,7 +24,8 @@ const streetFeature = z.object({
 
 const maneuver = z.object({
   type: z.enum(["left", "right", "slight-left", "slight-right", "u-turn", "arrive"]),
-  name: z.string().max(200).nullable(),
+  // The phone leaves out a missing name instead of sending null (Swift encodes `nil` by omission).
+  name: z.string().max(200).nullable().default(null),
   index: z.number().int().min(0),
 });
 
