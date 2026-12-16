@@ -4,7 +4,7 @@ import { timingSafeEqual } from "node:crypto";
 
 import { getServerEnv } from "@/server/env";
 
-/** Whether a request carries Vercel Cron's bearer token (`CRON_SECRET`), compared in constant time. */
+/** Whether a request carries the scheduled jobs' bearer token (`CRON_SECRET`), compared in constant time. */
 export function isCronCall(request: Request): boolean {
   const secret = getServerEnv().CRON_SECRET;
   if (!secret) return false;

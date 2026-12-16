@@ -35,7 +35,7 @@ async function announceChangedCities(cities: Awaited<ReturnType<typeof listCityP
 }
 
 /**
- * Nightly (see `vercel.json`): tells IndexNow what changed, then fills the day's cache with the largest cities' figures and loops (ADR 0041), so
+ * Nightly (see `cloudflare/wrangler.jobs.jsonc`): tells IndexNow what changed, then fills the day's cache with the largest cities' figures and loops (ADR 0041), so
  * neither a visitor nor a crawler waits ~20 s for Paris's loop to be planned.
  */
 export async function GET(request: Request) {

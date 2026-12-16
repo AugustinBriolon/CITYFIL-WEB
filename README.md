@@ -92,8 +92,8 @@ scripts/seed-review-account.ts --confirm`: runs planned on real streets in two c
   unlocks get one push per batch, led by the best (a finished city first), never during a first history import;
   `GET /api/mobile/me` carries `latestBadgeAt` so the app can mark a badge the runner has not seen.
 - First Strava import returns after one activity page so the globe can draw traces immediately; remaining pages
-  and OpenStreetMap street imports continue in hops delivered by Vercel Queues, retried when they fail
-  ([ADR 0054](docs/adr/0054-deliver-pipeline-hops-through-vercel-queues.md)), with the runner's cities jumping the import queue.
+  and OpenStreetMap street imports continue in hops delivered by a job queue, retried when they fail
+  ([ADR 0073](docs/adr/0073-run-background-work-from-a-job-queue-on-cloudflare.md)), with the runner's cities jumping the import queue.
   When that work finishes, a push goes to every device the runner registered (`POST /api/mobile/push-devices`,
   through APNs, [ADR 0031](docs/adr/0031-native-push-through-apns.md)) and to the older app's Expo token.
   A cron every 30 minutes restarts any of that work left with nothing driving it
@@ -227,7 +227,7 @@ Defined in [`.env.example`](.env.example), loaded from `.env.local`.
 | `STRAVA_WEBHOOK_VERIFY_TOKEN`                                            | Shared secret echoed by Strava when validating the subscription                                       | `openssl rand -hex 24`                                                       |
 | `STRAVA_WEBHOOK_SUBSCRIPTION_ID`                                         | Optional; drops webhook events of any other subscription                                              | `pnpm strava:webhook:subscribe --show`                                       |
 | `ADMIN_PASSWORD_HASH`                                                    | Optional; enables `/admin` (username `admin`). Hash only                                              | `printf %s 'password' \| pnpm admin:hash-password`                           |
-| `CRON_SECRET`                                                            | Optional; lets Vercel's 30-minute cron restart stalled imports                                        | `openssl rand -hex 24`                                                       |
+| `CRON_SECRET`                                                            | Lets scheduled jobs call the application                                                              | `openssl rand -hex 24`                                                       |
 | `APNS_KEY_ID`                                                            | Optional, with the two below; enables native push (APNs)                                              | Apple Developer → Keys → APNs key, 10 characters                             |
 | `APNS_TEAM_ID`                                                           | Apple developer team id                                                                               | Apple Developer → Membership, 10 characters                                  |
 | `APNS_PRIVATE_KEY`                                                       | The APNs key's `.p8` file, whole (PEM text)                                                           | Downloaded once when the key is created                                      |
@@ -335,31 +335,30 @@ Conventions:
 
 ## Deployment
 
-The move to Cloudflare is under way, without a paid plan
-([ADR 0072](docs/adr/0072-run-the-application-in-two-durable-objects.md)): `cloudflare/` runs the whole application in a
-Durable Object, the requests that plan a route in a second one, and background work in a third
-([ADR 0073](docs/adr/0073-run-background-work-from-a-job-queue-on-cloudflare.md)). A test copy answers at
-<https://cityfil.stremiotv-home.workers.dev>, with its schedules off; Strava sign-in does not work there, since Strava
-only accepts the product's own domain. The domain's DNS has to move first:
-[docs/runbooks/move-dns-to-cloudflare.md](docs/runbooks/move-dns-to-cloudflare.md).
+Production runs on Cloudflare since 2026-12-16, on the free plan, with a Neon Postgres database. Three Workers run the
+same application, each in Durable Objects: `cityfil` the site, the web app and the API, `cityfil-plans` the requests
+that plan a route ([ADR 0072](docs/adr/0072-run-the-application-in-two-durable-objects.md)), `cityfil-jobs` background
+work and schedules ([ADR 0073](docs/adr/0073-run-background-work-from-a-job-queue-on-cloudflare.md)).
+
+**A push to `main` does not deploy to production.** From an up-to-date `main`:
 
 ```bash
-pnpm cf:build                # build the application for Workers
-pnpm cf:dev                  # run it locally: variables in cloudflare/.dev.vars, with `JURISDICTION=` left empty
-pnpm cf:deploy               # send the three Workers
-pnpm cf:secrets .env.prod    # send them the secrets of an env file; prints names only
+pnpm cf:build && pnpm cf:deploy   # build, then send the three Workers
+pnpm cf:secrets <env file>        # send them the secrets of an env file; prints names only
+pnpm cf:dev                       # run them locally: cloudflare/.dev.vars, with `JURISDICTION=` left empty
 ```
 
-Production runs on Vercel: <https://cityfil.run>, with a Neon Postgres database. Pushes to `main` deploy to
-production; other branches get preview deployments.
+<https://test.app.cityfil.run> is the same deployment under a name closed to crawlers. To roll back a bad deployment:
+`wrangler rollback --config cloudflare/<file>`. To leave Cloudflare altogether, while the Vercel project is kept (until
+about 2026-12-23): [docs/runbooks/go-back-to-vercel.md](docs/runbooks/go-back-to-vercel.md).
 
 [GitHub Actions](.github/workflows/ci.yml) runs lint, type-check, format, unit, integration (PostGIS service
-container) and E2E tests on every push and pull request. Vercel deploys independently of the CI result.
+container) and E2E tests on every push and pull request.
 
 The maintainer's `.env.local` points at the local Docker database
 ([ADR 0067](docs/adr/0067-develop-against-the-local-database.md)): `pnpm dev`, the `pnpm` scripts and local benchmarks
 never read production. `.env.prod` holds the same values with the production Neon `DATABASE_URL` (its
-`TOKEN_ENCRYPTION_KEY` must match the Vercel value) and is used only by naming it, for example to apply released
+`TOKEN_ENCRYPTION_KEY` must match the Workers' value) and is used only by naming it, for example to apply released
 migrations:
 
 ```bash
@@ -376,16 +375,18 @@ First-time setup of an environment:
 
 1. Create a PostgreSQL database with PostGIS support (Neon) and use its pooled (`-pooler`) connection string as
    `DATABASE_URL`.
-2. Set the variables from [Environment variables](#environment-variables) for Production and Preview. Generate
+2. Send the variables from [Environment variables](#environment-variables) to the Workers (`pnpm cf:secrets`). Generate
    **new** values for `AUTH_SECRET`, `TOKEN_ENCRYPTION_KEY` and `STRAVA_WEBHOOK_VERIFY_TOKEN`; never rotate
-   `TOKEN_ENCRYPTION_KEY` afterwards or stored Strava tokens become unreadable. `AUTH_URL` is not needed on Vercel.
-3. Redeploy so the variables are picked up, then apply migrations against the production database:
+   `TOKEN_ENCRYPTION_KEY` afterwards or stored Strava tokens become unreadable. `AUTH_URL`, `APP_HOST`
+   and `APP_ENV` are in `cloudflare/wrangler*.jsonc`.
+3. Apply migrations against the production database:
 
    ```bash
    DATABASE_URL="<direct, non-pooled connection string>" pnpm exec tsx scripts/migrate.ts
    ```
 
-4. Set the Strava application's **Authorization Callback Domain** to the production host (`cityfil.run`).
+4. Set the Strava application's **Authorization Callback Domain** to the web app's host
+   (`app.cityfil.run`): Strava accepts that name and the ones below it, not the bare domain.
 5. Register the webhook once: `pnpm strava:webhook:subscribe https://cityfil.run/api/webhooks/strava`
    (run with the production `STRAVA_WEBHOOK_VERIFY_TOKEN`).
 6. Seed city boundaries / priority streets against production (polite Overpass; can take a while):
@@ -396,7 +397,8 @@ First-time setup of an environment:
    pnpm osm:import-queue
    ```
 
-Invalid or missing server variables fail fast with an error listing the variable names in the Vercel runtime logs.
+Invalid or missing server variables fail fast with an error listing the variable names in the Worker's logs
+(`wrangler tail cityfil`).
 
 ## Related documentation
 

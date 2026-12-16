@@ -4,7 +4,7 @@ Date: 2026-09-16
 
 ## Status
 
-Accepted. Amended by [ADR 0067](0067-develop-against-the-local-database.md) on the database local development uses.
+Hosting superseded by [ADR 0072](0072-run-the-application-in-two-durable-objects.md); the database stays on Neon. Amended by [ADR 0067](0067-develop-against-the-local-database.md) on the database local development uses.
 
 ## Context
 

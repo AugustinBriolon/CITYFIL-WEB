@@ -1,5 +1,7 @@
 # Move the DNS of cityfil.run to Cloudflare
 
+> Done on 2026-12-15. The records for `cityfil.run` and `app` have been proxied since 2026-12-16, when production moved.
+
 The site stays on Vercel and the mail at Infomaniak: only who answers for the name changes. Needed because a Worker can
 only take a name whose DNS is on Cloudflare, and Strava only accepts cityfil.run ([ADR 0072](../adr/0072-run-the-application-in-two-durable-objects.md)).
 
