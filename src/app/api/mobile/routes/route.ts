@@ -19,7 +19,14 @@ export async function POST(request: Request) {
   if (isNextResponse(userOrError)) return userOrError;
 
   const parsed = newSavedRouteSchema.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) return NextResponse.json({ error: "invalid_body" }, { status: 400 });
+  if (!parsed.success) {
+    // Which rules a phone's route broke, never its content: a refused route is otherwise impossible to explain.
+    const issues = parsed.error.issues
+      .slice(0, 5)
+      .map(({ path, code, message }) => ({ path: path.join("."), code, message }));
+    console.warn("Saved route refused", JSON.stringify(issues));
+    return NextResponse.json({ error: "invalid_body" }, { status: 400 });
+  }
 
   const route = await getServices().savedRoutes.create(userOrError.id, parsed.data);
   if (!route) return NextResponse.json({ error: "too_many_routes" }, { status: 409 });
