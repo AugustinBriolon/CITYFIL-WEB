@@ -42,35 +42,48 @@ type Dependencies = {
  * every runner still waiting for their analysis gets a hop, a few runs imported from Strava's list get their full
  * trace, imports whose hop died are put back in line, then the street queue is drained if a slot is free, and
  * cities without places get theirs with the time left.
+ *
+ * Returns whether work is left for another tick soon. When none is, the job queue lets the database sleep for hours
+ * instead of waking it every 30 minutes for nothing (ADR 0077).
  */
 export async function runPipelineWatchdog(
   { users, accounts, cityImportQueue, runHop, fullTraces, coverage, conquest, cityPlaces, overpass }: Dependencies,
   shouldStop: () => boolean,
-): Promise<void> {
-  for (const userId of await users.listAnalysisPendingIds(MAX_RUNNERS_PER_TICK)) {
+): Promise<boolean> {
+  let more = false;
+  const pending = await users.listAnalysisPendingIds(MAX_RUNNERS_PER_TICK);
+  more ||= pending.length > 0;
+  for (const userId of pending) {
     const account = await accounts.findByUserId(userId);
     await runHop({ kind: account?.historySyncPage ? "history" : "cities", userId, hop: 0 });
   }
   // Best effort, like every coverage step: a Strava outage must not stop the street queue below.
   await fullTraces
     .fetchMissing(FULL_TRACES_PER_TICK)
-    .then(async ({ runners }) => {
+    .then(async ({ fetched, runners }) => {
+      more ||= fetched >= FULL_TRACES_PER_TICK;
       if (runners.length === 0) return;
       await coverage.matchPendingActivities();
       // A full trace adds streets: the runner's distance, communes and badges follow, silently (no push).
       for (const userId of runners) await conquest.refreshForUser(userId);
     })
-    .catch((error: unknown) => console.error("Full traces failed", error));
+    .catch((error: unknown) => {
+      more = true;
+      console.error("Full traces failed", error);
+    });
   await cityImportQueue.reviveStalled();
   if (!shouldStop() && (await cityImportQueue.hasWork()) && (await cityImportQueue.hasImportSlot())) {
     await cityImportQueue.drain(shouldStop);
   }
   // shortcut: retries the largest pending cities first, so three that always fail would block the rest; none has.
-  for (const city of await cityPlaces.listPending(PLACE_CITIES_PER_TICK)) {
-    if (shouldStop()) return;
+  const placeCities = await cityPlaces.listPending(PLACE_CITIES_PER_TICK);
+  more ||= placeCities.length >= PLACE_CITIES_PER_TICK;
+  for (const city of placeCities) {
+    if (shouldStop()) return true;
     await overpass
       .fetchPlaces(city.areaId)
       .then((shapes) => cityPlaces.replace(city.areaId, shapes))
       .catch((error: unknown) => console.error(`Places of ${city.name} failed`, error));
   }
+  return more || shouldStop() || (await cityImportQueue.hasWork());
 }

@@ -129,4 +129,18 @@ describe("runPipelineWatchdog", () => {
 
     expect(dependencies.overpass.fetchPlaces).not.toHaveBeenCalled();
   });
+
+  it("reports no work left when the queues are empty, so the next ticks can rest", async () => {
+    const { dependencies } = harness();
+    await expect(runPipelineWatchdog(dependencies, () => false)).resolves.toBe(false);
+  });
+
+  it("reports work left for a waiting runner, a full batch of traces, a busy street queue or places to read", async () => {
+    await expect(runPipelineWatchdog(harness({ pending: ["a"] }).dependencies, () => false)).resolves.toBe(true);
+    const traces = Array.from({ length: FULL_TRACES_PER_TICK }, (_, index) => `r${index}`);
+    await expect(runPipelineWatchdog(harness({ runners: traces }).dependencies, () => false)).resolves.toBe(true);
+    await expect(runPipelineWatchdog(harness({ hasWork: true }).dependencies, () => false)).resolves.toBe(true);
+    const places = Array.from({ length: PLACE_CITIES_PER_TICK }, (_, index) => ({ areaId: index, name: `C${index}` }));
+    await expect(runPipelineWatchdog(harness({ placeCities: places }).dependencies, () => false)).resolves.toBe(true);
+  });
 });

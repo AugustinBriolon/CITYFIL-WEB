@@ -30,6 +30,7 @@
     "APP_ENV": "production",
   },
   "observability": { "enabled": true },
-  // The watchdog, the nightly warm-up of city pages, and the season's freeze: `CRON_PATHS` in jobs.mjs.
-  "triggers": { "crons": ["*/30 * * * *", "0 3 * * *", "5 0 1 * *"] },
+  // The watchdog (resting while idle, ADR 0077), the nightly warm-up of city pages, the season's freeze and the 18:00
+  // reminder: `CRON_PATHS` in jobs.mjs.
+  "triggers": { "crons": ["*/30 * * * *", "0 3 * * *", "5 0 1 * *", "0 16 * * *", "0 17 * * *"] },
 }
