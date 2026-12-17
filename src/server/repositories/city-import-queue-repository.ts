@@ -79,12 +79,20 @@ const CLAIMABLE = sql`(
  * {@link BULK_IMPORTS_PER_DAY} cities started importing in the last day. The queue deletes finished jobs, so the
  * count reads `areas`, whose row is written when an import starts.
  */
-const MAY_RUN_NOW = sql`(
+const MAY_RUN_TODAY = sql`(
   priority >= 0
   OR (SELECT count(*) FROM areas WHERE created_at > now() - interval '1 day') < ${BULK_IMPORTS_PER_DAY}
 )`;
 
-export function createCityImportQueueRepository(database: Database): CityImportQueueRepository {
+/**
+ * `bulkCap: false` lifts the daily cap on bulk communes, for a one-off import run by hand
+ * (`pnpm osm:import-queue --ignore-daily-cap`): the script's own delay keeps it polite to Overpass.
+ */
+export function createCityImportQueueRepository(
+  database: Database,
+  { bulkCap = true }: { bulkCap?: boolean } = {},
+): CityImportQueueRepository {
+  const MAY_RUN_NOW = bulkCap ? MAY_RUN_TODAY : sql`true`;
   return {
     async enqueueMissing(cities, limit) {
       if (cities.length === 0) return 0;

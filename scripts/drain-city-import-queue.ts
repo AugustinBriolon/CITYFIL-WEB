@@ -9,7 +9,7 @@ const DEFAULT_DELAY_MS = 5_000;
 
 /**
  * Drains `city_import_queue` with a polite delay between Overpass calls.
- * Usage: DATABASE_URL=... pnpm osm:import-queue [--delay-ms=5000]
+ * Usage: DATABASE_URL=... pnpm osm:import-queue [--delay-ms=5000] [--ignore-daily-cap]
  */
 async function main() {
   const connectionUrl = process.env.DATABASE_URL;
@@ -21,10 +21,13 @@ async function main() {
     throw new Error("Invalid --delay-ms value");
   }
 
+  // A one-off catch-up: imports every waiting commune now instead of 50 a day (ADR 0041), still one call per delay.
+  const ignoreDailyCap = process.argv.includes("--ignore-daily-cap");
+
   const database = createDatabase(connectionUrl);
   const queue = createCityImportQueueService({
     areas: createAreaRepository(database),
-    importQueue: createCityImportQueueRepository(database),
+    importQueue: createCityImportQueueRepository(database, { bulkCap: !ignoreDailyCap }),
     overpass: createOverpassClient(),
     coverage: createCoverageRepository(database),
   });

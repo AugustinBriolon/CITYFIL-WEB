@@ -99,6 +99,19 @@ describe("city import queue limits", () => {
     await expect(importQueue.claimNext()).resolves.toMatchObject({ osmRelationId: 60 });
   });
 
+  it("lets a one-off catch-up take bulk imports past the day's cap", async () => {
+    await importQueue.enqueueMissing([{ osmRelationId: 50, name: "Bulk", priority: BULK_IMPORT_PRIORITY }]);
+    await database.$client`
+      INSERT INTO areas (osm_relation_id, name, admin_level, boundary, street_length_meters)
+      SELECT 1000 + n, 'Imported ' || n, 8,
+             ST_Multi(ST_MakeEnvelope(n, 0, n + 0.5, 0.5, 4326)), 1
+      FROM generate_series(1, ${BULK_IMPORTS_PER_DAY}) AS n
+    `;
+    const catchUp = createCityImportQueueRepository(database, { bulkCap: false });
+    await expect(catchUp.hasWork()).resolves.toBe(true);
+    await expect(catchUp.claimNext()).resolves.toMatchObject({ osmRelationId: 50 });
+  });
+
   it("gives a bulk-queued city its runner's priority even when the runner's budget is spent", async () => {
     await importQueue.enqueueMissing([{ osmRelationId: 50, name: "Bulk", priority: BULK_IMPORT_PRIORITY }]);
     await importQueue.enqueueMissing([{ osmRelationId: 50, name: "Bulk", priority: 3 }], 0);
