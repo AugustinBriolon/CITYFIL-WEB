@@ -214,6 +214,40 @@ describe("Postgres repositories", () => {
     });
   });
 
+  describe("quiet runners", () => {
+    const phone = { token: "d".repeat(64), topic: "run.cityfil.app", environment: "production" as const, locale: "fr" };
+    const run = (id: string, userId: string, start: string) =>
+      toActivityRecord(buildStravaActivity({ id, start_date: start }), userId);
+
+    it("lists a reachable runner quiet since before the cut-off, once per quiet spell", async () => {
+      const quiet = await linkAthlete(61, "Quiet");
+      const active = await linkAthlete(62, "Active");
+      const unreachable = await linkAthlete(63, "No phone");
+      await pushDevices.register(quiet.id, phone);
+      await pushDevices.register(active.id, { ...phone, token: "e".repeat(64) });
+      await activities.upsertMany([
+        run("1", quiet.id, "2026-11-20T07:00:00Z"),
+        run("2", quiet.id, "2026-12-01T07:00:00Z"),
+        run("3", active.id, "2026-12-15T07:00:00Z"),
+        run("4", unreachable.id, "2026-11-01T07:00:00Z"),
+      ]);
+      const cutOff = new Date("2026-12-07T17:00:00Z");
+
+      expect(await users.listQuietRunners(cutOff, 10)).toEqual([
+        { userId: quiet.id, lastRunAt: new Date("2026-12-01T07:00:00Z") },
+      ]);
+
+      await users.markNudged(quiet.id, new Date("2026-12-11T17:00:00Z"));
+      expect(await users.listQuietRunners(cutOff, 10)).toEqual([]);
+
+      // A new run ends the spell; the next one may be reminded again.
+      await activities.upsertMany([run("5", quiet.id, "2026-12-12T07:00:00Z")]);
+      expect(await users.listQuietRunners(new Date("2026-12-13T17:00:00Z"), 10)).toEqual([
+        { userId: quiet.id, lastRunAt: new Date("2026-12-12T07:00:00Z") },
+      ]);
+    });
+  });
+
   describe("runner stats and badges", () => {
     const figures = { uniqueMeters: 12_400, communesExplored: 2, citiesCompleted: 1, seasonId: "2026-12" };
 

@@ -32,6 +32,35 @@ export function runSyncedCopy(gain: { gainedMeters: number; name: string; share:
       };
 }
 
+/**
+ * A runner who stopped running: the city closest to finished, with what is left of it, beats a generic "come back".
+ * `goal` is null when no city is under way.
+ */
+export function quietRunnerCopy(
+  goal: { name: string; remainingMeters: number; share: number } | null,
+  daysQuiet: number,
+  locale: string,
+): PushCopy {
+  if (!goal)
+    return isFrench(locale)
+      ? { title: "👟 Tes rues t'attendent", body: `${daysQuiet} jours sans course. Une sortie et la carte se remplit.` }
+      : {
+          title: "👟 Your streets are waiting",
+          body: `${daysQuiet} days without a run. One run and the map fills in.`,
+        };
+  const left = formatPushDistance(goal.remainingMeters, locale);
+  const share = formatPushShare(goal.share, locale);
+  return isFrench(locale)
+    ? {
+        title: `🏁 Plus que ${left} pour finir ${goal.name}`,
+        body: `Tu en es à ${share}, et ça fait ${daysQuiet} jours. On y retourne ?`,
+      }
+    : {
+        title: `🏁 Only ${left} left to finish ${goal.name}`,
+        body: `You're at ${share}, and it's been ${daysQuiet} days. Back at it?`,
+      };
+}
+
 /** "2e" / "2nd": the place a runner drops to. */
 function place(rank: number, locale: string): string {
   if (isFrench(locale)) return rank === 1 ? "1re" : `${rank}e`;

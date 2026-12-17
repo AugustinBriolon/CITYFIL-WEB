@@ -45,6 +45,7 @@ import { createCityImportQueueService } from "./services/city-import-queue-servi
 import { createConquestService } from "./services/conquest-service";
 import { createRunnerBoardService } from "./services/runner-board-service";
 import { createRunNotifyService } from "./services/run-notify-service";
+import { createQuietRunnerService } from "./services/quiet-runner-service";
 import { createRunSyncService } from "./services/run-sync-service";
 import { createRunUploadService } from "./services/run-upload-service";
 import { createStravaTokenService } from "./services/strava-token-service";
@@ -149,6 +150,7 @@ function buildServices(database: Database) {
     storeTaps: createStoreTapRepository(database),
     streetReports: createStreetReportService({ reports: createStreetReportRepository(database), coverage }),
     analysisNotify: createAnalysisNotifyService({ users, devices: pushDevices, apns }),
+    quietRunners: createQuietRunnerService({ users, coverage, devices: pushDevices, apns, now }),
     accountLinking: createAccountLinkingService({ users, accounts, tokens }),
     accountDeletion: createAccountDeletionService({ users, accounts, strava, tokens, reportError: console.error }),
     runSync: createRunSyncService({

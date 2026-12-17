@@ -58,6 +58,22 @@ export function createInMemoryRepositories() {
       const user = userRows.get(userId);
       if (user) userRows.set(userId, { ...user, analysisNotifyPending: pending });
     },
+    // shortcut: no push devices in memory, so every runner counts as reachable.
+    async listQuietRunners(quietSince, limit) {
+      return [...userRows.values()]
+        .flatMap((user) => {
+          const starts = [...activityRows.values()].filter((run) => run.userId === user.id).map((run) => run.startDate);
+          if (starts.length === 0 || user.analysisNotifyPending) return [];
+          const lastRunAt = new Date(Math.max(...starts.map((date) => date.getTime())));
+          const quiet = lastRunAt < quietSince && (user.nudgedAt == null || user.nudgedAt < lastRunAt);
+          return quiet ? [{ userId: user.id, lastRunAt }] : [];
+        })
+        .slice(0, limit);
+    },
+    async markNudged(userId, at) {
+      const user = userRows.get(userId);
+      if (user) userRows.set(userId, { ...user, nudgedAt: at });
+    },
     async listAnalysisPendingIds(limit) {
       return [...userRows.values()]
         .filter((user) => user.analysisNotifyPending)
@@ -91,6 +107,7 @@ export function createInMemoryRepositories() {
         sessionsValidFrom: null,
         expoPushToken: null,
         analysisNotifyPending: false,
+        nudgedAt: null,
         createdAt: now,
         updatedAt: now,
       };

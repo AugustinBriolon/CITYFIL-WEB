@@ -66,6 +66,8 @@ export const users = pgTable("users", {
   expoPushToken: text(),
   /** Set while the first history + city analysis is in flight; cleared after the completion push. */
   analysisNotifyPending: boolean().notNull().default(false),
+  /** Last "come back" reminder after a quiet spell; one per spell (the next run starts a new one). */
+  nudgedAt: timestamp({ withTimezone: true }),
   ...timestamps,
 });
 

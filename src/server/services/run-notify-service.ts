@@ -5,7 +5,8 @@ import {
   withoutHidden,
 } from "@/lib/conquest/visibility";
 import { toCoverageShare, type CityCoverage } from "@/lib/coverage/street-coverage";
-import type { ApnsAlert, ApnsSender } from "@/server/push/apns";
+import type { ApnsSender } from "@/server/push/apns";
+import { notifyRunner } from "@/server/push/notify-runner";
 import { BADGE_TIERS, parseBadgeId, tierCount } from "@/lib/conquest/badges";
 import { badgeEarnedCopy, passedCopy, runSyncedCopy, type HeadlineBadge } from "@/server/push/push-copy";
 import type { ConquestRepository } from "@/server/repositories/conquest-repository";
@@ -106,17 +107,8 @@ type Dependencies = {
 };
 
 export function createRunNotifyService({ devices, apns, coverage, conquests, users }: Dependencies): RunNotifyService {
-  /** Every device of one runner, each worded in its own language; a dead token is forgotten. */
-  async function notify(userId: string, alertFor: (locale: string) => ApnsAlert) {
-    if (!apns) return;
-    for (const device of await devices.listForUser(userId)) {
-      const result = await apns.send(device, alertFor(device.locale)).catch((error: unknown) => {
-        console.error("APNs push failed", error);
-        return "failed" as const;
-      });
-      if (result === "gone") await devices.forget(device.token);
-    }
-  }
+  const notify = (userId: string, alertFor: Parameters<typeof notifyRunner>[2]) =>
+    notifyRunner({ devices, apns }, userId, alertFor);
 
   return {
     async announceBadges(userId, badges) {

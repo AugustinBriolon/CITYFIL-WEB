@@ -13,8 +13,18 @@ export async function GET(request: Request) {
   const deadline = Date.now() + DRAIN_BUDGET_MS;
   after(() =>
     withCallBudget(async () => {
-      const { users, accounts, cityImportQueue, fullTraces, coverage, conquest, cityPlaces, overpass, queryStats } =
-        getServices();
+      const {
+        users,
+        accounts,
+        cityImportQueue,
+        fullTraces,
+        coverage,
+        conquest,
+        cityPlaces,
+        overpass,
+        queryStats,
+        quietRunners,
+      } = getServices();
       // What the database ran since it woke is lost when it sleeps (ADR 0065). Before the work, in case the tick is cut
       // short; after it, because a tick that woke the database has nothing to keep yet but its own queries.
       const keepQueryStats = () =>
@@ -34,6 +44,10 @@ export async function GET(request: Request) {
         },
         () => Date.now() >= deadline || isLowOnCalls(),
       ).catch((error: unknown) => console.error("Pipeline watchdog failed", error));
+      // Runners who stopped running get one reminder per quiet spell, at the evening tick only.
+      await quietRunners
+        .remindQuietRunners()
+        .catch((error: unknown) => console.error("Quiet runner reminders failed", error));
       await keepQueryStats();
     }),
   );

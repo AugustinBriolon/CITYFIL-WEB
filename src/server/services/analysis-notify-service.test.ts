@@ -33,6 +33,7 @@ function user(overrides: Partial<User> = {}): User {
     sessionsValidFrom: null,
     expoPushToken: null,
     analysisNotifyPending: false,
+    nudgedAt: null,
     createdAt: now,
     updatedAt: now,
     ...overrides,

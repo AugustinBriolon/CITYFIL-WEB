@@ -1,4 +1,4 @@
-import { eq, inArray, ne, or } from "drizzle-orm";
+import { eq, inArray, ne, or, sql } from "drizzle-orm";
 
 import type { Database } from "@/server/db/client";
 import type { RankingStatus } from "@/lib/conquest/ranking-status";
@@ -25,6 +25,12 @@ export type UserRepository = {
   setAnalysisNotifyPending: (userId: string, pending: boolean) => Promise<void>;
   /** Runners whose first analysis has not been announced yet. */
   listAnalysisPendingIds: (limit: number) => Promise<string[]>;
+  /**
+   * Runners who can be notified, whose last run started before `quietSince`, and who were not reminded since that
+   * run: a quiet spell is reminded once.
+   */
+  listQuietRunners: (quietSince: Date, limit: number) => Promise<{ userId: string; lastRunAt: Date }[]>;
+  markNudged: (userId: string, at: Date) => Promise<void>;
   delete: (userId: string) => Promise<void>;
 };
 
@@ -77,6 +83,21 @@ export function createUserRepository(database: Database): UserRepository {
         .where(eq(users.analysisNotifyPending, true))
         .limit(limit);
       return rows.map((row) => row.id);
+    },
+    async listQuietRunners(quietSince, limit) {
+      const rows = await database.execute<{ id: string; last_run: string | Date }>(sql`
+        SELECT u.id, r.last_run FROM users u
+        JOIN LATERAL (SELECT max(a.start_date) AS last_run FROM activities a WHERE a.user_id = u.id) r ON true
+        WHERE r.last_run < ${quietSince.toISOString()}::timestamptz
+          AND (u.nudged_at IS NULL OR u.nudged_at < r.last_run)
+          AND NOT u.analysis_notify_pending
+          AND EXISTS (SELECT 1 FROM push_devices d WHERE d.user_id = u.id)
+        LIMIT ${limit}
+      `);
+      return rows.map((row) => ({ userId: row.id, lastRunAt: new Date(row.last_run) }));
+    },
+    async markNudged(userId, at) {
+      await database.update(users).set({ nudgedAt: at }).where(eq(users.id, userId));
     },
     async delete(userId) {
       // usage_events keys a runner by id without a foreign key (it also holds signed-out keys): erase it with the user.
