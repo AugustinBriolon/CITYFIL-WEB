@@ -4,7 +4,7 @@ Date: 2026-12-17
 
 ## Status
 
-Accepted.
+Superseded by [ADR 0076](0076-remind-quiet-runners-from-day-four-every-three-days.md).
 
 ## Context
 
