@@ -6,8 +6,15 @@ import type { CoverageRepository } from "@/server/repositories/coverage-reposito
 import type { PushDeviceRepository } from "@/server/repositories/push-device-repository";
 import type { UserRepository } from "@/server/repositories/user-repository";
 
-/** Days without a new run before a runner is reminded. Runs arrive by themselves from Strava, so silence means no run. */
-export const QUIET_DAYS = 10;
+/**
+ * Days without a new run before the first reminder: most runners go out once or twice a week. Runs arrive by
+ * themselves from Strava, so silence means no run.
+ */
+export const QUIET_DAYS = 4;
+/** Days between reminders while the runner stays quiet. */
+export const REMIND_EVERY_DAYS = 3;
+/** Past this many quiet days no further reminder: days 4, 7, 10 and 13 at most, then silence until the next run. */
+export const GIVE_UP_DAYS = 14;
 /** Local hour the reminder goes out: after work, when an evening run is still possible. */
 export const REMIND_HOUR = 18;
 const DAY_MS = 86_400_000;
@@ -44,7 +51,10 @@ type Dependencies = {
 };
 
 export type QuietRunnerService = {
-  /** Reminds every runner quiet for `QUIET_DAYS`, once per quiet spell, at the reminder hour only. Returns how many. */
+  /**
+   * Reminds runners quiet for `QUIET_DAYS`, then every `REMIND_EVERY_DAYS` until `GIVE_UP_DAYS`, at the reminder hour
+   * only. Returns how many.
+   */
   remindQuietRunners: () => Promise<number>;
 };
 
@@ -53,7 +63,16 @@ export function createQuietRunnerService({ users, coverage, devices, apns, now }
     async remindQuietRunners() {
       const at = now();
       if (!apns || !isRemindHour(at)) return 0;
-      const quiet = await users.listQuietRunners(new Date(at.getTime() - QUIET_DAYS * DAY_MS), BATCH);
+      const daysAgo = (days: number) => new Date(at.getTime() - days * DAY_MS);
+      const quiet = await users.listQuietRunners(
+        {
+          quietSince: daysAgo(QUIET_DAYS),
+          // A few minutes of slack: the 18:00 tick never lands at exactly the same second.
+          remindedBefore: new Date(daysAgo(REMIND_EVERY_DAYS).getTime() + 3_600_000),
+          givenUpBefore: daysAgo(GIVE_UP_DAYS),
+        },
+        BATCH,
+      );
       for (const { userId, lastRunAt } of quiet) {
         // Marked first: a push that fails half-way must not repeat on the next tick.
         await users.markNudged(userId, at);

@@ -68,11 +68,18 @@ describe("remindQuietRunners", () => {
     return { service, send, markNudged, listQuietRunners };
   }
 
-  it("reminds a runner quiet for ten days of the city closest to finished, and marks them", async () => {
+  it("reminds a runner quiet for four days of the city closest to finished, and marks them", async () => {
     const { service, send, markNudged, listQuietRunners } = setup(evening);
 
     expect(await service.remindQuietRunners()).toBe(1);
-    expect(listQuietRunners).toHaveBeenCalledWith(new Date("2026-12-07T17:10:00Z"), 50);
+    expect(listQuietRunners).toHaveBeenCalledWith(
+      {
+        quietSince: new Date("2026-12-13T17:10:00Z"),
+        remindedBefore: new Date("2026-12-14T18:10:00Z"),
+        givenUpBefore: new Date("2026-12-03T17:10:00Z"),
+      },
+      50,
+    );
     expect(markNudged).toHaveBeenCalledWith("u1", evening);
     expect(send).toHaveBeenCalledWith(phone, {
       title: `🏁 Plus que ${formatPushDistance(2_200, "fr-FR")} pour finir Saint-Mandé`,

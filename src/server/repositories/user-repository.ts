@@ -26,10 +26,13 @@ export type UserRepository = {
   /** Runners whose first analysis has not been announced yet. */
   listAnalysisPendingIds: (limit: number) => Promise<string[]>;
   /**
-   * Runners who can be notified, whose last run started before `quietSince`, and who were not reminded since that
-   * run: a quiet spell is reminded once.
+   * Runners who can be notified and whose last run started before `quietSince`: those never reminded since that run,
+   * and those last reminded before `remindedBefore` whose run is still after `givenUpBefore`.
    */
-  listQuietRunners: (quietSince: Date, limit: number) => Promise<{ userId: string; lastRunAt: Date }[]>;
+  listQuietRunners: (
+    window: { quietSince: Date; remindedBefore: Date; givenUpBefore: Date },
+    limit: number,
+  ) => Promise<{ userId: string; lastRunAt: Date }[]>;
   markNudged: (userId: string, at: Date) => Promise<void>;
   delete: (userId: string) => Promise<void>;
 };
@@ -84,12 +87,16 @@ export function createUserRepository(database: Database): UserRepository {
         .limit(limit);
       return rows.map((row) => row.id);
     },
-    async listQuietRunners(quietSince, limit) {
+    async listQuietRunners({ quietSince, remindedBefore, givenUpBefore }, limit) {
       const rows = await database.execute<{ id: string; last_run: string | Date }>(sql`
         SELECT u.id, r.last_run FROM users u
         JOIN LATERAL (SELECT max(a.start_date) AS last_run FROM activities a WHERE a.user_id = u.id) r ON true
         WHERE r.last_run < ${quietSince.toISOString()}::timestamptz
-          AND (u.nudged_at IS NULL OR u.nudged_at < r.last_run)
+          AND (
+            u.nudged_at IS NULL OR u.nudged_at < r.last_run
+            OR (u.nudged_at < ${remindedBefore.toISOString()}::timestamptz
+              AND r.last_run >= ${givenUpBefore.toISOString()}::timestamptz)
+          )
           AND NOT u.analysis_notify_pending
           AND EXISTS (SELECT 1 FROM push_devices d WHERE d.user_id = u.id)
         LIMIT ${limit}

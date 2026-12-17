@@ -219,7 +219,7 @@ describe("Postgres repositories", () => {
     const run = (id: string, userId: string, start: string) =>
       toActivityRecord(buildStravaActivity({ id, start_date: start }), userId);
 
-    it("lists a reachable runner quiet since before the cut-off, once per quiet spell", async () => {
+    it("lists a reachable quiet runner on day 4, again every 3 days, and gives up after 14", async () => {
       const quiet = await linkAthlete(61, "Quiet");
       const active = await linkAthlete(62, "Active");
       const unreachable = await linkAthlete(63, "No phone");
@@ -231,20 +231,33 @@ describe("Postgres repositories", () => {
         run("3", active.id, "2026-12-15T07:00:00Z"),
         run("4", unreachable.id, "2026-11-01T07:00:00Z"),
       ]);
-      const cutOff = new Date("2026-12-07T17:00:00Z");
+      const day = 86_400_000;
+      // The window the service asks for on a given evening.
+      const at = (iso: string) => {
+        const now = new Date(iso).getTime();
+        return {
+          quietSince: new Date(now - 4 * day),
+          remindedBefore: new Date(now - 3 * day + 3_600_000),
+          givenUpBefore: new Date(now - 14 * day),
+        };
+      };
+      const listed = async (iso: string) => (await users.listQuietRunners(at(iso), 10)).map(({ userId }) => userId);
 
-      expect(await users.listQuietRunners(cutOff, 10)).toEqual([
+      expect(await users.listQuietRunners(at("2026-12-07T17:00:00Z"), 10)).toEqual([
         { userId: quiet.id, lastRunAt: new Date("2026-12-01T07:00:00Z") },
       ]);
+      await users.markNudged(quiet.id, new Date("2026-12-07T17:00:00Z"));
+      expect(await listed("2026-12-08T17:00:00Z")).toEqual([]);
+      expect(await listed("2026-12-10T17:00:00Z")).toEqual([quiet.id]);
 
-      await users.markNudged(quiet.id, new Date("2026-12-11T17:00:00Z"));
-      expect(await users.listQuietRunners(cutOff, 10)).toEqual([]);
+      // Reminded on day 13; by day 16 the spell is past 14 days: no more.
+      await users.markNudged(quiet.id, new Date("2026-12-13T17:00:00Z"));
+      expect(await listed("2026-12-16T17:00:00Z")).not.toContain(quiet.id);
 
-      // A new run ends the spell; the next one may be reminded again.
-      await activities.upsertMany([run("5", quiet.id, "2026-12-12T07:00:00Z")]);
-      expect(await users.listQuietRunners(new Date("2026-12-13T17:00:00Z"), 10)).toEqual([
-        { userId: quiet.id, lastRunAt: new Date("2026-12-12T07:00:00Z") },
-      ]);
+      // A new run starts a new spell.
+      await activities.upsertMany([run("5", quiet.id, "2026-12-17T07:00:00Z")]);
+      expect(await listed("2026-12-21T17:00:00Z")).toContain(quiet.id);
+      expect(await listed("2026-12-21T17:00:00Z")).not.toContain(unreachable.id);
     });
   });
 

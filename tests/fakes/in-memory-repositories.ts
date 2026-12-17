@@ -59,13 +59,17 @@ export function createInMemoryRepositories() {
       if (user) userRows.set(userId, { ...user, analysisNotifyPending: pending });
     },
     // shortcut: no push devices in memory, so every runner counts as reachable.
-    async listQuietRunners(quietSince, limit) {
+    async listQuietRunners({ quietSince, remindedBefore, givenUpBefore }, limit) {
       return [...userRows.values()]
         .flatMap((user) => {
           const starts = [...activityRows.values()].filter((run) => run.userId === user.id).map((run) => run.startDate);
           if (starts.length === 0 || user.analysisNotifyPending) return [];
           const lastRunAt = new Date(Math.max(...starts.map((date) => date.getTime())));
-          const quiet = lastRunAt < quietSince && (user.nudgedAt == null || user.nudgedAt < lastRunAt);
+          const due =
+            user.nudgedAt == null ||
+            user.nudgedAt < lastRunAt ||
+            (user.nudgedAt < remindedBefore && lastRunAt >= givenUpBefore);
+          const quiet = lastRunAt < quietSince && due;
           return quiet ? [{ userId: user.id, lastRunAt }] : [];
         })
         .slice(0, limit);
