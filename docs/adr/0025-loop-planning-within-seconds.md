@@ -4,8 +4,9 @@ Date: 2026-11-25
 
 ## Status
 
-Accepted. Amends [ADR 0019](0019-collection-loops-for-nearly-finished-cities.md) on how a collection loop is
-fitted to the budget.
+Accepted. Amends [ADR 0019](0019-collection-loops-for-nearly-finished-cities.md) on how a collection loop is fitted to
+the budget. Amended by [ADR 0079](0079-spend-a-tenth-of-the-search-on-a-loop.md): the effort budgets are 250,000 and
+100,000 streets visited.
 
 ## Context
 

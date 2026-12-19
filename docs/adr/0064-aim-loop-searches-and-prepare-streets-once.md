@@ -4,9 +4,10 @@ Date: 2026-12-14
 
 ## Status
 
-Accepted. Supersedes [ADR 0063](0063-aim-loop-searches-at-their-target.md). Amends
-[ADR 0025](0025-loop-planning-within-seconds.md) on the round-trip effort budget, on how a collection loop is fitted
-to the budget, and on preparing a city twice per request.
+Accepted. Supersedes [ADR 0063](0063-aim-loop-searches-at-their-target.md). Amends [ADR
+0025](0025-loop-planning-within-seconds.md) on the round-trip effort budget, on how a collection loop is fitted to the
+budget, and on preparing a city twice per request. Amended by [ADR 0079](0079-spend-a-tenth-of-the-search-on-a-loop.md):
+the effort budgets are 250,000 and 100,000 streets visited.
 
 ## Context
 

@@ -4,7 +4,8 @@ Date: 2026-12-19
 
 ## Status
 
-Accepted.
+Accepted. Amends the effort budgets of [ADR 0025](0025-loop-planning-within-seconds.md) and
+[ADR 0064](0064-aim-loop-searches-and-prepare-streets-once.md).
 
 ## Context
 
