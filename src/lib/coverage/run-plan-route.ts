@@ -931,11 +931,10 @@ function pickAnchoredSeed(
   start: Position,
   salt: number,
   graph: StreetGraph,
-  snapNode: NodeId,
+  /** Metres from the athlete's street to every node: one pass instead of two searches per street. A walk to either
+   * end never needs the street itself: crossing it would reach its other end first. */
+  fromAthlete: Float64Array,
 ): PlanStreet | null {
-  // One pass from the athlete instead of two searches per street. A walk to either end never needs
-  // the street itself: crossing it would reach its other end first.
-  const fromAthlete = walkCosts(graph, snapNode, (edge) => edge.lengthMeters).cost;
   const reachable = uncovered.filter((segment) => {
     const nodes = graph.endsOf(segment.id);
     if (!nodes) return false;
@@ -2151,6 +2150,31 @@ function planWorth(plan: { route: RunPlanRoute; walked: DirectedEdge[] }): numbe
   return plan.route.uncoveredMeters - repeatedMeters;
 }
 
+/**
+ * Where an anchored walk starts: the street nearest the athlete, unless too little is left to run from there. The
+ * nearest can be a stranded square (Place Marcel Cerdan, Paris): a one-way run from it stopped after 32 m. The walk
+ * then starts, as a loop does, from the nearest street joined to the rest of the city.
+ */
+function anchorNode(
+  graph: StreetGraph,
+  anchor: Position,
+  uncovered: readonly PlanStreet[],
+  budgetMeters: number,
+): { node: NodeId; cost: Float64Array } | null {
+  const nearest = nearestNode(graph, anchor, MAX_ANCHOR_SNAP_METERS)?.node;
+  if (nearest == null) return null;
+  const { cost } = walkCosts(graph, nearest, (edge) => edge.lengthMeters);
+  let reachableMeters = 0;
+  for (const segment of uncovered) {
+    const ends = graph.endsOf(segment.id);
+    if (ends && cost[ends.start]! < Infinity) reachableMeters += segment.lengthMeters;
+    if (reachableMeters >= budgetMeters) return { node: nearest, cost };
+  }
+  const joined = nearestConnectedNode(graph, anchor);
+  if (joined == null || joined === nearest) return { node: nearest, cost };
+  return { node: joined, cost: walkCosts(graph, joined, (edge) => edge.lengthMeters).cost };
+}
+
 function walkPlan(
   segments: readonly PlanStreet[],
   options: RunPlanRouteOptions,
@@ -2180,10 +2204,10 @@ function walkPlan(
   let seed: PlanStreet;
   let snapNode: NodeId | null = null;
   if (anchor) {
-    const snap = nearestNode(graph, anchor, MAX_ANCHOR_SNAP_METERS);
+    const snap = anchorNode(graph, anchor, uncovered, budgetMeters);
     if (snap == null) return { route: emptyRoute(), walked: [] };
     snapNode = snap.node;
-    const anchored = pickAnchoredSeed(uncovered, anchor, salt, graph, snap.node);
+    const anchored = pickAnchoredSeed(uncovered, anchor, salt, graph, snap.cost);
     if (anchored == null) return { route: emptyRoute(), walked: [] };
     seed = anchored;
   } else {

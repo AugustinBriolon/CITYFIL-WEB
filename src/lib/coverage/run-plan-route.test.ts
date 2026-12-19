@@ -626,6 +626,25 @@ function grid(): PlanSegment[] {
   return streets;
 }
 
+describe("a start beside a stranded square", () => {
+  // Place Marcel Cerdan, Paris: a 32 m square joined to no street, nearer the runner than any street.
+  const athlete: [number, number] = [2 + 3 * 0.00135 + 0.0004, 48 + 3 * 0.0009 + 0.0003];
+  const square = seg(
+    999,
+    [
+      [athlete[0] - 0.0002, athlete[1]],
+      [athlete[0] + 0.0002, athlete[1]],
+    ],
+    false,
+  );
+
+  it.each([false, true])("plans a whole run from the streets around it (loop: %s)", (loop) => {
+    const route = buildRunPlanRoute([...grid(), square], { budgetMeters: 1_600, start: athlete, loop });
+    expect(route.pathMeters).toBeGreaterThanOrEqual(1_600 * 0.85);
+    expect(route.uncoveredMeters).toBeGreaterThanOrEqual(1_200);
+  });
+});
+
 describe("round trips", () => {
   // 20 m off the central junction, as a GPS fix on a pavement would be.
   const athlete: [number, number] = [2 + 3 * 0.00135 + 0.0002, 48 + 3 * 0.0009 + 0.0001];
