@@ -260,6 +260,24 @@ describe("hosts (aeffeed, 41d2baf)", () => {
     );
   });
 
+  // Proof by exhaustion: every host, every page prefix with and without a sub-path, every APP_HOST setting.
+  it("never send a request round in a loop, on any host, path or setting", () => {
+    const hosts = ["app.cityfil.run", "cityfil.run", "www.cityfil.run", "preview.vercel.app", "localhost"];
+    const prefixes = ["/", "/fr", "/privacy", "/support", "/compare", "/run-every-street", "/invite", "/share"];
+    const appPrefixes = ["/login", "/globe", "/plan", "/account", "/settings", "/admin", "/opengraph-image", "/nope"];
+    for (const appHost of [undefined, "app.cityfil.run", "cityfil.run", "app.example.org"]) {
+      for (const host of [...hosts, "app.example.org", "example.org"]) {
+        for (const prefix of [...prefixes, ...appPrefixes]) {
+          for (const suffix of ["", "/x", "-x"]) {
+            let url = new URL(`https://${host}${prefix === "/" ? "" : prefix}${suffix}`);
+            for (let hop = 0; hop < 3; hop++) url = hostRedirect(url, appHost) ?? url;
+            expect(hostRedirect(url, appHost)).toBeNull();
+          }
+        }
+      }
+    }
+  });
+
   it("read the visitor's host from the proxy headers, keeping only http or https", () => {
     forAll(
       RUNS,
