@@ -1065,14 +1065,15 @@ function throughNodes(graph: StreetGraph): NodeId[] {
 /**
  * What a loop may spend searching, in streets visited: the one cost that grows with the city and with how
  * scattered its unfinished streets are. Counted rather than timed, so the same request always gets the same
- * route. Once spent, planning keeps the best it has. On Colombes, La Garenne-Colombes and Levallois-Perret
- * (ADR 0079) a tenth of the visits that used to be allowed cost 1% of new streets and no finished city, and
- * brought the slowest plan from 2.5 s to 0.46 s.
+ * route. Once spent, planning keeps the best it has. Measured on Paris and three smaller towns (ADR 0080): the
+ * tour search loses nothing at a tenth of what it used to be allowed, the round trips lose new streets and length
+ * below a million, so they keep it.
  */
 type Effort = { left: number };
 const COLLECTION_EFFORT = 250_000;
-// A leg heads straight for its waypoint ({@link Walking.toward}): it draws many circles for few visits.
-const ROUND_TRIP_EFFORT = 100_000;
+// A leg heads straight for its waypoint ({@link Walking.toward}): this draws more circles than 2.5 million did
+// when every leg looked all around itself.
+const ROUND_TRIP_EFFORT = 1_000_000;
 
 /** A straight line in flat-earth metres, kept a hair short: never more than the streets between the two points. */
 const STRAIGHT_LINE_FLOOR = 0.99;
@@ -1461,7 +1462,7 @@ export function waysRoundAndBack(legs: readonly Leg[]): number {
  * the start and joined start → A → B → start by {@link walkWithoutTurningBack}. Deciding the shape first is
  * what keeps a loop from doubling back; the cost of a metre is what steers it onto unfinished streets.
  */
-function roundTrips(graph: StreetGraph, home: NodeId, budgetMeters: number): RoundTrip[] {
+function roundTrips(graph: StreetGraph, home: NodeId, budgetMeters: number, effortShare = 1): RoundTrip[] {
   const through = throughNodes(graph);
   const origin = graph.positionOf(home);
   const metersPerLng = 111_320 * Math.cos(toRadians(origin[1]!));
@@ -1481,7 +1482,7 @@ function roundTrips(graph: StreetGraph, home: NodeId, budgetMeters: number): Rou
   };
 
   // Every loop leaves home on untaken streets: one search answers the first leg of all of them.
-  const effort: Effort = { left: ROUND_TRIP_EFFORT };
+  const effort: Effort = { left: ROUND_TRIP_EFFORT * effortShare };
   const fromHome = streetSearch(
     graph,
     { from: home, arrivedBy: null, taken: new Set(), maxMeters: budgetMeters, effort },
@@ -1688,6 +1689,7 @@ function collectionLoop(
   budgetMeters: number,
   reversed: boolean,
   leaveOut: (pocket: Pocket) => boolean = () => false,
+  effortShare = 1,
 ): (WalkedLoop & { coversAll: boolean }) | null {
   const { cost: metersTo } = walkCosts(graph, home, (edge) => edge.lengthMeters);
   const origin = graph.positionOf(home);
@@ -1696,7 +1698,7 @@ function collectionLoop(
     unfinishedPockets(graph, (node) => metersTo[node]! < Infinity).filter((pocket) => !leaveOut(pocket)),
   );
   const limitMeters = budgetMeters * 1.1;
-  const effort: Effort = { left: COLLECTION_EFFORT };
+  const effort: Effort = { left: COLLECTION_EFFORT * effortShare };
   const pocketOf = new Map<number, Pocket>();
   for (const pocket of everyStop) for (const id of pocket.segments) pocketOf.set(id, pocket);
 
@@ -1970,7 +1972,8 @@ function unfinishedIn(graph: StreetGraph): number[] {
  * A loop from the athlete's position (or from the densest unfinished pocket) sized to the budget, or null
  * when the streets around offer no loop of that size: a single street, a village of dead ends.
  */
-function planLoop(segments: readonly PlanStreet[], options: RunPlanRouteOptions): RunPlanRoute | null {
+/** `effortShare` scales the search budgets: below 1 for a second look that only replaces a better answer. */
+function planLoop(segments: readonly PlanStreet[], options: RunPlanRouteOptions, effortShare = 1): RunPlanRoute | null {
   const budgetMeters = Math.max(0, options.budgetMeters);
   const unfinished = segments.filter(
     (segment) => !segment.covered && isCoverageSegment(segment) && segment.pointCount >= 2,
@@ -1989,17 +1992,17 @@ function planLoop(segments: readonly PlanStreet[], options: RunPlanRouteOptions)
 
   const salt = options.salt ?? 0;
   const reversed = salt % 2 === 1;
-  const collection = collectionLoop(graph, home, budgetMeters, reversed);
+  const collection = collectionLoop(graph, home, budgetMeters, reversed, undefined, effortShare);
   // Finishing the city is the point of the game: a loop that does it is the answer, whatever its length.
   if (collection?.coversAll) return routeFromLoop(graph, collection, anchor, true);
   // Not finishing anyway: the same tour without the short dead ends, each one a turn back for a few metres;
   // they are left for the run that finishes the city.
   const tidy = collection
-    ? collectionLoop(graph, home, budgetMeters, reversed, (pocket) => isShortDeadEnd(graph, pocket))
+    ? collectionLoop(graph, home, budgetMeters, reversed, (pocket) => isShortDeadEnd(graph, pocket), effortShare)
     : null;
 
   // Half the distance asked, or nothing new on it, is not the run that was asked for: let the street walk try.
-  const trips = roundTrips(graph, home, budgetMeters).filter(
+  const trips = roundTrips(graph, home, budgetMeters, effortShare).filter(
     (trip) => trip.newMeters > 0 && trip.meters >= budgetMeters * 0.7 && trip.meters <= budgetMeters * 1.1,
   );
   // The first request gets the best loop; "another route" walks down the list.
@@ -2085,7 +2088,37 @@ export function buildRunPlanRoute(streets: readonly PlanSegment[], options: RunP
     const tidy = walkPlan(segments, options, shortDeadEndStreets(segments, options)).route;
     return tidy.uncoveredMeters > 0 ? tidy : walkPlan(segments, options, new Set()).route;
   }
-  const roundTrip = planLoop(segments, options);
+  return loopOrSmaller(segments, options);
+}
+
+/**
+ * A loop well short of the length asked found nothing of that size, and a longer ask must never get a shorter
+ * outing that conquers less (ADR 0080). The winning smaller ask can be anywhere between the loop found and the ask
+ * (plan quality is jagged in the ask), so asks step down by a quarter while the loop found is short of the last one.
+ */
+function loopOrSmaller(segments: readonly PlanStreet[], options: RunPlanRouteOptions): RunPlanRoute {
+  let best = loopOrWalk(segments, options);
+  // A loop that finishes the city leaves nothing for a smaller one to conquer; the finish estimate's longest walk
+  // asks what finishes, not what conquers most.
+  if (best.coversAll || options.budgetMeters >= MAX_FINISH_BUDGET_METERS) return best;
+  for (let budgetMeters = options.budgetMeters, tried = 0; best.pathMeters < budgetMeters * 0.7; tried++) {
+    budgetMeters *= 0.75;
+    if (budgetMeters < MIN_SMALLER_LOOP_METERS || tried === MAX_SMALLER_ASKS) break;
+    const smaller = loopOrWalk(segments, { ...options, budgetMeters }, SMALLER_ASK_EFFORT);
+    if (smaller.uncoveredMeters > best.uncoveredMeters) best = smaller;
+  }
+  return best;
+}
+
+/** Below this no smaller loop is tried: the shortest outing the apps offer is 2 km. */
+const MIN_SMALLER_LOOP_METERS = 500;
+/** At most this many smaller asks: on a city the size of Paris each one is a large plan of its own (ADR 0080). */
+const MAX_SMALLER_ASKS = 3;
+/** Each smaller ask searches a quarter as long: it only stands in for the answer when it conquers more. */
+const SMALLER_ASK_EFFORT = 0.25;
+
+function loopOrWalk(segments: readonly PlanStreet[], options: RunPlanRouteOptions, effortShare = 1): RunPlanRoute {
+  const roundTrip = planLoop(segments, options, effortShare);
   if (roundTrip) return roundTrip;
   // No loop of that size around here: walk the streets out and back.
   const first = walkPlan(segments, options, new Set());

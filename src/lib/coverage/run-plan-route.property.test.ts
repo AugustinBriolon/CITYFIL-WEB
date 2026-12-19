@@ -255,9 +255,26 @@ describe("run planner properties", () => {
     });
   });
 
-  // Counterexample found by this suite: a longer outing can conquer fewer new metres than a shorter one (seed 28:
-  // 702 m at 2 km, 602 m at 3 km; 6 cities in 400). The planner grows each budget on its own and steers home by
-  // budget. Flips to passing once a longer budget can never do worse.
+  // ADR 0080: a longer ask never gets an outing that is both shorter and conquers less (24 of 1,192 loop cities
+  // did before smaller asks were tried for an outing that falls short).
+  it("never answers a longer ask with a shorter outing that conquers less", { timeout: 60_000 }, () => {
+    forAll(RUNS * 2, planCase, (input) => {
+      if (!input.loop) return;
+      const plans = [1_000, 2_000, 3_000, 5_000, 8_000, 12_000].map(
+        (budgetMeters) => planOuting(input.streets, { ...input, budgetMeters }).route,
+      );
+      for (const [longer, big] of plans.entries()) {
+        for (const small of plans.slice(0, longer)) {
+          const dominated = big.pathMeters <= small.pathMeters + 1 && big.uncoveredMeters < small.uncoveredMeters - 1;
+          expect(dominated).toBe(false);
+        }
+      }
+    });
+  });
+
+  // Still open: a longer outing can conquer fewer new metres than a shorter one while running further (17 pairs in
+  // 1,192 loop cities). Each ask searches its own length window, so a longer ask trades new metres for the length
+  // asked. Flips to passing once a longer budget can never conquer less.
   it.fails("never conquers fewer new metres for a longer outing", () => {
     forAll(RUNS * 4, planCase, (input) => {
       const conquered = [1_000, 2_000, 3_000, 5_000, 8_000, 12_000].map(
