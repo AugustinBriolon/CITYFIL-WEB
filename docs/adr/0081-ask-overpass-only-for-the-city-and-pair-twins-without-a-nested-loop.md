@@ -4,8 +4,9 @@ Date: 2026-12-19
 
 ## Status
 
-Accepted. Amends [ADR 0024](0024-tiled-street-import.md) on what a cell asks of Overpass and
-[ADR 0033](0033-two-concurrent-city-imports.md) on how many requests one import holds.
+Accepted. Amends [ADR 0024](0024-tiled-street-import.md) on what a cell asks of Overpass and [ADR
+0033](0033-two-concurrent-city-imports.md) on how many requests one import holds. Amended by [ADR
+0082](0082-match-a-new-runners-runs-once-and-ask-nominatim-once-per-commune.md).
 
 ## Context
 

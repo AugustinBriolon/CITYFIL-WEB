@@ -4,7 +4,7 @@ Date: 2026-10-07
 
 ## Status
 
-Accepted
+Accepted Amended by [ADR 0082](0082-match-a-new-runners-runs-once-and-ask-nominatim-once-per-commune.md).
 
 ## Context
 

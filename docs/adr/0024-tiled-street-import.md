@@ -7,7 +7,8 @@ Date: 2026-11-21
 Accepted. Amends the import described in [ADR 0008](0008-street-coverage-from-osm-with-postgis.md). The "Hops" point is
 superseded by [ADR 0054](0054-deliver-pipeline-hops-through-vercel-queues.md) (hops go through Vercel Queues). Amended
 by [ADR 0081](0081-ask-overpass-only-for-the-city-and-pair-twins-without-a-nested-loop.md): a cell asks only for the
-part of it inside the city, and one import holds two requests at most.
+part of it inside the city, and one import holds two requests at most. Amended by [ADR
+0082](0082-match-a-new-runners-runs-once-and-ask-nominatim-once-per-commune.md).
 
 ## Context
 
