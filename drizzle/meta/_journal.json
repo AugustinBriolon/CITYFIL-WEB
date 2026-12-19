@@ -232,6 +232,13 @@
       "when": 1798100000000,
       "tag": "0032_quiet_runner_nudge",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1798200000000,
+      "tag": "0033_street_offset_pending",
+      "breakpoints": true
     }
   ]
 }

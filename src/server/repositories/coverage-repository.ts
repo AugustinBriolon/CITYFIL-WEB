@@ -17,12 +17,15 @@ import type { CityStreet, CityStreetFiles } from "@/server/streets/city-street-f
 import { PLAN_PATH_PRECISION, toPlanStreets } from "@/server/streets/plan-streets";
 
 /**
- * Max runs rematched in one DB transaction — keeps serverless hops under the time budget. A run takes about 150 ms
- * (measured 2026-12-02), so a batch stays near 5 s while a 1,000-run history needs a quarter of the hops it did at 8.
+ * Max runs rematched in one DB transaction. A run takes about 15 ms (measured 2026-12-19, its street offset measured
+ * apart): a batch commits in a quarter of a second, so a new runner sees their first streets that soon, and batches
+ * side by side spread a history over several processors (ADR 0084).
  */
-export const MATCH_ACTIVITY_BATCH_SIZE = 32;
+export const MATCH_ACTIVITY_BATCH_SIZE = 16;
 /** Corners per piece of a run's corridor: small enough that measuring a street against one costs next to nothing. */
-const CORRIDOR_PIECE_VERTICES = 64;
+const CORRIDOR_PIECE_VERTICES = 128;
+/** Runs whose street offset is measured in one statement: about 10 ms each (ADR 0084). */
+export const STREET_OFFSET_BATCH_SIZE = 64;
 /** About 110 m of latitude, and 20 m of longitude up to 80° north or south. */
 const NO_STREET_MARGIN_DEGREES = 0.001;
 
@@ -37,6 +40,11 @@ export type CoverageRepository = {
    * measure existed. Returns the last id seen, null once there is none left.
    */
   backfillStreetOffsets: (afterActivityId: string, limit: number) => Promise<string | null>;
+  /**
+   * Measures the street offset of up to {@link STREET_OFFSET_BATCH_SIZE} runs matched since it was last measured
+   * (optionally one user's); returns how many. Matching leaves it for after, so a runner never waits on it (ADR 0084).
+   */
+  measurePendingStreetOffsets: (scope?: { userId: string }) => Promise<number>;
   /** True when at least one run still needs coverage matching (optionally for one user). */
   hasPendingMatch: (scope?: { userId: string }) => Promise<boolean>;
   /** Forces every run to be matched again, e.g. after a global rules change. */
@@ -317,6 +325,13 @@ async function readCityStreets(database: Database, areaId: number, files?: CityS
  */
 const MATCH_TRACE_SQL = sql`coalesce(nullif(full_polyline, ''), summary_polyline)`;
 
+/**
+ * `ST_Buffer(geography)` without its casts, which cost a third of it: the same statement PostGIS runs (buffered in
+ * the metric projection it picks for the shape, then brought back), so the same corridor to the byte (ADR 0084).
+ */
+const metricBuffer = (path: SQL, meters: number) =>
+  sql`ST_Transform(ST_Buffer(ST_Transform(${path}, _ST_BestSRID(${path}::geography)), ${meters}), 4326)`;
+
 /** No segment run yet: plans for someone who has never run the city. */
 export const NO_COVERED_SEGMENTS = sql`SELECT NULL::bigint WHERE false`;
 
@@ -496,12 +511,7 @@ export function createCoverageRepository(
             -- already earned stay, where the two differ by a few metres. Cut into small pieces: a street is then
             -- measured against the few corners of the corridor around it, not against the whole run's outline.
             SELECT activity_id,
-                   ST_Subdivide(
-                     ST_Buffer(
-                       coalesce(ST_Collect(path, summary_path), path)::geography, ${rules.matchDistanceMeters}
-                     )::geometry,
-                     ${CORRIDOR_PIECE_VERTICES}
-                   ) AS piece
+                   ST_Subdivide(${metricBuffer(sql`coalesce(ST_Collect(path, summary_path), path)`, rules.matchDistanceMeters)}, ${CORRIDOR_PIECE_VERTICES}) AS piece
             FROM measured
             WHERE moving_time_seconds > 0
               AND meters <= ${PLAUSIBLE_RUN.maxMeters}::float8
@@ -529,10 +539,10 @@ export function createCoverageRepository(
           FROM inside
           WHERE meters >= ${rules.softCreditFloor} * length_meters
         `);
-        await measureStreetOffsets(transaction, activityIds);
-        await transaction.execute(
-          sql`UPDATE activities SET coverage_matched_at = now() WHERE strava_activity_id IN (${activityIds})`,
-        );
+        await transaction.execute(sql`
+          UPDATE activities SET coverage_matched_at = now(), street_offset_pending = true
+          WHERE strava_activity_id IN (${activityIds})
+        `);
         await storeCityCoverage(
           transaction,
           sql`SELECT user_id FROM activities WHERE strava_activity_id IN (${activityIds})`,
@@ -555,6 +565,28 @@ export function createCoverageRepository(
         ),
       );
       return String(batch.at(-1)!.id);
+    },
+
+    async measurePendingStreetOffsets(scope) {
+      return database.transaction(async (transaction) => {
+        const pending = await transaction.execute<{ id: string }>(sql`
+          SELECT strava_activity_id AS id FROM activities
+          WHERE street_offset_pending ${scope ? sql`AND user_id = ${scope.userId}` : sql``}
+          ORDER BY strava_activity_id
+          FOR UPDATE SKIP LOCKED
+          LIMIT ${STREET_OFFSET_BATCH_SIZE}
+        `);
+        if (pending.length === 0) return 0;
+        const activityIds = sql.join(
+          pending.map(({ id }) => sql`${id}::bigint`),
+          sql`, `,
+        );
+        await measureStreetOffsets(transaction, activityIds);
+        await transaction.execute(
+          sql`UPDATE activities SET street_offset_pending = false WHERE strava_activity_id IN (${activityIds})`,
+        );
+        return pending.length;
+      });
     },
 
     async markAllActivitiesPending() {

@@ -1,7 +1,7 @@
 import type { OverpassClient } from "@/server/osm/overpass-client";
 import type { PipelineHop } from "@/server/pipeline/pipeline-hop";
 import type { CityPlaceRepository } from "@/server/repositories/city-place-repository";
-import type { CoverageRepository } from "@/server/repositories/coverage-repository";
+import { STREET_OFFSET_BATCH_SIZE, type CoverageRepository } from "@/server/repositories/coverage-repository";
 import type { StravaAccountRepository } from "@/server/repositories/strava-account-repository";
 import type { UserRepository } from "@/server/repositories/user-repository";
 
@@ -31,7 +31,7 @@ type Dependencies = {
   cityImportQueue: ImportQueue;
   runHop: (hop: PipelineHop) => Promise<void>;
   fullTraces: Pick<FullTraceService, "fetchMissing">;
-  coverage: Pick<CoverageRepository, "matchPendingActivities">;
+  coverage: Pick<CoverageRepository, "matchPendingActivities" | "measurePendingStreetOffsets">;
   conquest: Pick<ConquestService, "refreshForUser">;
   cityPlaces: Pick<CityPlaceRepository, "listPending" | "replace">;
   overpass: Pick<OverpassClient, "fetchPlaces">;
@@ -71,6 +71,13 @@ export async function runPipelineWatchdog(
       more = true;
       console.error("Full traces failed", error);
     });
+  // Runs matched outside a cities hop (bulk imports, webhooks, full traces): their street offset (ADR 0084).
+  await coverage
+    .measurePendingStreetOffsets()
+    .then((measured) => {
+      more ||= measured >= STREET_OFFSET_BATCH_SIZE;
+    })
+    .catch((error: unknown) => console.error("Street offsets failed", error));
   await cityImportQueue.reviveStalled();
   if (!shouldStop() && (await cityImportQueue.hasWork()) && (await cityImportQueue.hasImportSlot())) {
     await cityImportQueue.drain(shouldStop);

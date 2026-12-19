@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { STREET_OFFSET_BATCH_SIZE } from "@/server/repositories/coverage-repository";
 import type { PipelineHop } from "@/server/pipeline/pipeline-hop";
 
 import { FULL_TRACES_PER_TICK, PLACE_CITIES_PER_TICK, runPipelineWatchdog } from "./pipeline-watchdog";
@@ -25,7 +26,10 @@ function harness({
     cityImportQueue,
     runHop,
     fullTraces: { fetchMissing: vi.fn(async () => ({ fetched: runners.length, runners, rateLimited: false })) },
-    coverage: { matchPendingActivities: vi.fn(async () => runners.length) },
+    coverage: {
+      matchPendingActivities: vi.fn(async () => runners.length),
+      measurePendingStreetOffsets: vi.fn(async () => 0),
+    },
     conquest: { refreshForUser: vi.fn(async () => ({ newBadges: [] })) },
     cityPlaces: { listPending: vi.fn(async () => placeCities), replace: vi.fn(async () => {}) },
     overpass: {
@@ -47,6 +51,16 @@ describe("runPipelineWatchdog", () => {
     await runPipelineWatchdog(none.dependencies, () => false);
     expect(none.dependencies.coverage.matchPendingActivities).not.toHaveBeenCalled();
     expect(none.dependencies.conquest.refreshForUser).not.toHaveBeenCalled();
+  });
+
+  it("measures the street offsets matching left, and says there is more while a batch comes back full", async () => {
+    const quiet = harness();
+    await runPipelineWatchdog(quiet.dependencies, () => false);
+    expect(quiet.dependencies.coverage.measurePendingStreetOffsets).toHaveBeenCalledWith();
+
+    const busy = harness();
+    busy.dependencies.coverage.measurePendingStreetOffsets.mockResolvedValue(STREET_OFFSET_BATCH_SIZE);
+    expect(await runPipelineWatchdog(busy.dependencies, () => false)).toBe(true);
   });
 
   it("still drains the street queue when Strava fails", async () => {

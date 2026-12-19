@@ -20,6 +20,9 @@ export function createInMemoryCoverageRepository(
     async backfillStreetOffsets() {
       return null;
     },
+    async measurePendingStreetOffsets() {
+      return 0;
+    },
     async matchPendingActivities(scope) {
       matchCalls.push(scope);
       let matched = 0;

@@ -585,6 +585,11 @@ describe("street coverage in PostGIS", () => {
       await recordRun(runner.id, 3, encodeRoute(MAIN_STREET_LATITUDE, 2.001, 2.009));
 
       await coverage.matchPendingActivities({ userId: runner.id });
+      // Matching leaves it for after: the runner does not wait on it.
+      expect(await streetOffset(1)).toBeNull();
+      expect(await coverage.measurePendingStreetOffsets({ userId: "00000000-0000-0000-0000-000000000000" })).toBe(0);
+      expect(await coverage.measurePendingStreetOffsets({ userId: runner.id })).toBe(3);
+      expect(await coverage.measurePendingStreetOffsets()).toBe(0);
 
       expect(await streetOffset(1)).toBeLessThan(1);
       expect(await streetOffset(2)).toBeGreaterThan(3);
@@ -598,6 +603,7 @@ describe("street coverage in PostGIS", () => {
       await recordRun(runner.id, 1, mainStreetTrace(0));
       await recordRun(runner.id, 2, mainStreetTrace(0.00004));
       await coverage.matchPendingActivities({ userId: runner.id });
+      await coverage.measurePendingStreetOffsets();
       await testDatabase.database.execute(sql`UPDATE activities SET street_offset_meters = NULL`);
 
       expect(await coverage.backfillStreetOffsets("0", 1)).toBe("1");
@@ -626,6 +632,7 @@ describe("street coverage in PostGIS", () => {
       // The next day in a town 80 km away: a train ride.
       await record(honest.id, 4, encodeRoute(48.005, 3.1, 3.11), "2026-12-02T08:00:00Z");
       while ((await coverage.matchPendingActivities()) > 0);
+      while ((await coverage.measurePendingStreetOffsets()) > 0);
 
       const signals = new Map((await runnerSignals.list()).map((counts) => [counts.userId, counts]));
 

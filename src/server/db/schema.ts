@@ -130,6 +130,11 @@ export const activities = pgTable(
      */
     streetOffsetMeters: doublePrecision(),
     /**
+     * Matched, street offset not measured since: the runner does not wait for a signal only the admin reads; it is
+     * measured after the matching (ADR 0084).
+     */
+    streetOffsetPending: boolean().notNull().default(false),
+    /**
      * Where the run comes from (ADR 0066): imported from Strava, or recorded in the app and stored by Cityfil under
      * a negative id from `recorded_run_ids`, a range Strava never uses.
      */
@@ -138,6 +143,9 @@ export const activities = pgTable(
   },
   (table) => [
     index().on(table.userId, table.startDate),
+    index("activities_street_offset_pending_idx")
+      .on(table.stravaActivityId)
+      .where(sql`${table.streetOffsetPending}`),
     uniqueIndex("activities_recorded_run_idx")
       .on(table.userId, table.externalId)
       .where(sql`${table.source} = 'cityfil'`),

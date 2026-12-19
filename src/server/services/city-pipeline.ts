@@ -17,7 +17,7 @@ import { logPipelineEvent } from "@/server/pipeline/pipeline-log";
 import { getServices } from "@/server/services";
 
 /** Batches of runs one cities hop matches: a first history is matched in a hop or two, not one hop per batch. */
-export const MATCH_BATCHES_PER_HOP = 12;
+export const MATCH_BATCHES_PER_HOP = 24;
 
 /** How long one watchdog tick starts new work for. */
 export const DRAIN_BUDGET_MS = 170_000;
@@ -153,6 +153,10 @@ async function runStep(hop: PipelineHop, next: (kind: PipelineHop["kind"]) => vo
         const account = await accounts.findByUserId(hop.userId);
         if (account?.lastSyncedAt) await analysisNotify.notifyIfPending(hop.userId);
       }
+      // Once the runner has their map: a signal only the admin reads (ADR 0084). What is left, the watchdog measures.
+      await attempt("street offsets", () =>
+        matchInLanes(() => coverage.measurePendingStreetOffsets({ userId: hop.userId }), MATCH_BATCHES_PER_HOP),
+      );
       return;
     }
   }

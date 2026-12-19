@@ -25,6 +25,7 @@ describe("toRunSummary", () => {
       deviceName: null,
       coverageMatchedAt: null,
       streetOffsetMeters: null,
+      streetOffsetPending: false,
       createdAt: new Date(),
       updatedAt: new Date(),
     };

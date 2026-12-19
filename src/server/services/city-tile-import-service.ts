@@ -26,7 +26,7 @@ export type CityTileImportService = {
 };
 
 /** Rematch batches after a city's last cell — leftover pending runs continue via the city pipeline. */
-export const MATCH_BATCHES_AFTER_IMPORT = 4;
+export const MATCH_BATCHES_AFTER_IMPORT = 8;
 
 type Dependencies = {
   overpass: Pick<OverpassClient, "fetchBoundary" | "fetchStreetsInBox">;
