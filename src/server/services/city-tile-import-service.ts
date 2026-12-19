@@ -83,6 +83,23 @@ function boundingBox(boxes: readonly TileBox[]): TileBox {
   };
 }
 
+/**
+ * The two halves of a block, cut across its longer side, each asked for the part of it the city reaches into. A block
+ * Overpass could not answer (out of time or memory) is asked again this way, down to a single cell.
+ */
+export function splitFetchBlock(block: FetchBlock, extent: TileBox | null): [FetchBlock, FetchBlock] {
+  const span = (axis: "x" | "y") =>
+    Math.max(...block.tiles.map((tile) => tile[axis])) - Math.min(...block.tiles.map((tile) => tile[axis]));
+  const axis = span("x") >= span("y") ? "x" : "y";
+  const sorted = [...block.tiles].sort((a, b) => a[axis] - b[axis]);
+  const half = (tiles: ImportTile[]): FetchBlock => {
+    const cells = boundingBox(tiles.map((tile) => tile.box));
+    return { box: extent ? boxWithin(cells, extent) : cells, tiles };
+  };
+  const middle = Math.ceil(sorted.length / 2);
+  return [half(sorted.slice(0, middle)), half(sorted.slice(middle))];
+}
+
 const topPriority = (block: FetchBlock) => Math.max(...block.tiles.map((tile) => tile.priority));
 
 /**
@@ -142,16 +159,21 @@ export function createCityTileImportService({
       let started = 0;
       let stopped = false;
 
-      await forEachInLanes(blocks, FETCHES_IN_FLIGHT, async (block) => {
-        // No new question once out of time, but always the first: every call moves the import on. Answers already
-        // asked for are still stored.
-        if (started > 0 && shouldStop()) {
-          stopped = true;
+      const fetchAndStore = async (block: FetchBlock): Promise<void> => {
+        const asked = now();
+        let streets: AreaStreet[];
+        try {
+          streets = await overpass.fetchStreetsInBox(block.box);
+        } catch (error) {
+          if (block.tiles.length === 1) throw error;
+          // Too heavy for a busy instance: two lighter questions rather than the same one again. The second waits for
+          // the next call when out of time; the first is always asked, so the import still moves on.
+          const [first, second] = splitFetchBlock(block, extent);
+          await fetchAndStore(first);
+          if (shouldStop()) stopped = true;
+          else await fetchAndStore(second);
           return;
         }
-        started += 1;
-        const asked = now();
-        const streets = await overpass.fetchStreetsInBox(block.box);
         const fetchMs = Math.round(now() - asked);
         await forEachInLanes(block.tiles, STORES_IN_FLIGHT, (tile) =>
           store(async () => {
@@ -165,6 +187,17 @@ export function createCityTileImportService({
             );
           }),
         );
+      };
+
+      await forEachInLanes(blocks, FETCHES_IN_FLIGHT, async (block) => {
+        // No new question once out of time, but always the first: every call moves the import on. Answers already
+        // asked for are still stored.
+        if (started > 0 && shouldStop()) {
+          stopped = true;
+          return;
+        }
+        started += 1;
+        await fetchAndStore(block);
       });
 
       if (stopped) {

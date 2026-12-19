@@ -16,6 +16,7 @@ import {
   FETCHES_IN_FLIGHT,
   MAX_FETCH_BLOCKS,
   planFetchBlocks,
+  splitFetchBlock,
   streetsInBox,
 } from "./city-tile-import-service";
 
@@ -49,7 +50,12 @@ const street = (osmWayId: number, coordinates: AreaStreet["coordinates"]): AreaS
   coordinates,
 });
 
-function harness(extent: TileBox | null, tiles: ImportTile[], answer: (box: TileBox) => AreaStreet[] = () => []) {
+function harness(
+  extent: TileBox | null,
+  tiles: ImportTile[],
+  answer: (box: TileBox) => AreaStreet[] = () => [],
+  shouldRefuse: (box: TileBox) => boolean = () => false,
+) {
   const pending = [...tiles];
   const asked: TileBox[] = [];
   const stored = new Map<string, number[]>();
@@ -64,6 +70,7 @@ function harness(extent: TileBox | null, tiles: ImportTile[], answer: (box: Tile
         mostOpen = Math.max(mostOpen, open);
         await new Promise((resolve) => setTimeout(resolve, 1));
         open -= 1;
+        if (shouldRefuse(box)) throw new Error("Overpass request failed: TimeoutError");
         return answer(box);
       }),
     },
@@ -90,7 +97,59 @@ function harness(extent: TileBox | null, tiles: ImportTile[], answer: (box: Tile
   return { service, asked, stored, mostOpen: () => mostOpen };
 }
 
+const area = (box: TileBox) => (box.east - box.west) * (box.north - box.south);
+
 describe("tiled city import", () => {
+  it("asks a block Overpass cannot answer again in halves, down to single cells, and stores every cell", async () => {
+    const tiles = grid(-560, -90, 50, 53);
+    const extent = { west: -56, south: -9, east: -51, north: -3.7 };
+    // Only boxes of four cells or fewer get an answer.
+    const fourCells = 4 * IMPORT_TILE_DEGREES ** 2 + 1e-9;
+    const { service, stored } = harness(
+      extent,
+      tiles,
+      () => [],
+      (box) => area(box) > fourCells,
+    );
+
+    expect(await service.advance(1, () => false)).toEqual({ done: true, tilesImported: tiles.length });
+    expect(stored.size).toBe(tiles.length);
+  });
+
+  it("gives up on a single cell Overpass cannot answer, and keeps what it stored", async () => {
+    const extent = { west: 4.7, south: 45.7, east: 4.9, north: 45.8 };
+    const refused = tileBox(48, 457, IMPORT_TILE_DEGREES);
+    const { service, stored } = harness(
+      extent,
+      grid(47, 457, 2, 1),
+      () => [],
+      (box) => box.east > refused.west,
+    );
+
+    await expect(service.advance(1, () => false)).rejects.toThrow("TimeoutError");
+    expect([...stored.keys()]).toEqual(["47:457"]);
+  });
+
+  it("splits a block into two halves that share its cells and stay inside the city", () => {
+    forAll(
+      300,
+      (random) => ({ columns: random.int(1, 8), rows: random.int(2, 8) }),
+      ({ columns, rows }) => {
+        const tiles = grid(10, 20, columns, rows);
+        const extent = { west: 1.02, south: 2.02, east: 1.0 + columns * 0.1 - 0.02, north: 2.0 + rows * 0.1 - 0.02 };
+        const [first, second] = splitFetchBlock({ box: extent, tiles }, extent);
+        expect(first.tiles.length + second.tiles.length).toBe(tiles.length);
+        expect(Math.abs(first.tiles.length - second.tiles.length)).toBeLessThanOrEqual(1);
+        expect(new Set([...first.tiles, ...second.tiles])).toEqual(new Set(tiles));
+        for (const half of [first, second]) {
+          expect(half.box.west).toBeGreaterThanOrEqual(extent.west - 1e-9);
+          expect(half.box.east).toBeLessThanOrEqual(extent.east + 1e-9);
+          expect(area(half.box)).toBeLessThan(area(extent));
+        }
+      },
+    );
+  });
+
   it("asks once for a city no larger than a cell, however many cells it straddles", async () => {
     // A commune on the corner of four cells.
     const extent = { west: 2.28, south: 48.89, east: 2.31, north: 48.92 };

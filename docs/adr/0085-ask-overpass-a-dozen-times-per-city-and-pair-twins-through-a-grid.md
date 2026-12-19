@@ -80,3 +80,7 @@ Garenne-Colombes and Levallois-Perret (none differs).
 - Under a minute holds only while the instance answers at its usual pace. When it is saturated or refuses this
   address, as happened during these measures, an import waits or fails like before, and is retried by the queue.
 - A large city's runs are matched once, after its last cell, as a small city's already were.
+- A square is a heavier question than a cell. When Overpass cannot answer one (out of time or memory, or every
+  instance refusing it), the square is cut in two across its longer side and each half asked again, down to a single
+  cell; only a cell that still gets no answer fails the import. The second half waits for the next call when the
+  invocation is out of time, the first is always asked.
