@@ -7,7 +7,8 @@ Date: 2026-12-19
 Accepted. Amends [ADR 0024](0024-tiled-street-import.md) on when runs are matched during an import,
 [ADR 0013](0013-partial-street-coverage-credit.md) on how a street's covered share is measured, and
 [ADR 0081](0081-ask-overpass-only-for-the-city-and-pair-twins-without-a-nested-loop.md), which sped up the street
-import alone.
+import alone. Amended by [ADR 0083](0083-match-a-runners-batches-side-by-side.md): batches are matched
+side by side after all.
 
 ## Context
 
