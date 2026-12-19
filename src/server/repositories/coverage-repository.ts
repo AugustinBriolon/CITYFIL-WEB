@@ -21,6 +21,8 @@ import { PLAN_PATH_PRECISION, toPlanStreets } from "@/server/streets/plan-street
  * (measured 2026-12-02), so a batch stays near 5 s while a 1,000-run history needs a quarter of the hops it did at 8.
  */
 export const MATCH_ACTIVITY_BATCH_SIZE = 32;
+/** Corners per piece of a run's corridor: small enough that measuring a street against one costs next to nothing. */
+const CORRIDOR_PIECE_VERTICES = 64;
 
 export type CoverageRepository = {
   /**
@@ -473,7 +475,10 @@ export function createCoverageRepository(
         await transaction.execute(sql`
           WITH route AS MATERIALIZED (
             SELECT strava_activity_id AS activity_id, ST_LineFromEncodedPolyline(${MATCH_TRACE_SQL}) AS path,
-                   ST_LineFromEncodedPolyline(summary_polyline) AS summary_path,
+                   -- Only where a full trace stands beside it: the same line twice more than doubles the corridor's
+                   -- cost for the same corridor (ADR 0082).
+                   CASE WHEN nullif(full_polyline, '') IS NOT NULL THEN ST_LineFromEncodedPolyline(summary_polyline) END
+                     AS summary_path,
                    distance_meters, moving_time_seconds
             FROM activities WHERE strava_activity_id IN (${activityIds})
           ),
@@ -486,26 +491,34 @@ export function createCoverageRepository(
           -- Only a run a person could have run earns streets (ADR 0048); any other is marked matched with none.
           corridor AS MATERIALIZED (
             -- Both traces together (ADR 0052): the full one adds the hidden ends, and the streets the summary
-            -- already earned stay, where the two differ by a few metres.
+            -- already earned stay, where the two differ by a few metres. Cut into small pieces: a street is then
+            -- measured against the few corners of the corridor around it, not against the whole run's outline.
             SELECT activity_id,
-                   ST_Buffer(ST_Collect(path, summary_path)::geography, ${rules.matchDistanceMeters})::geometry AS area
+                   ST_Subdivide(
+                     ST_Buffer(
+                       coalesce(ST_Collect(path, summary_path), path)::geography, ${rules.matchDistanceMeters}
+                     )::geometry,
+                     ${CORRIDOR_PIECE_VERTICES}
+                   ) AS piece
             FROM measured
             WHERE moving_time_seconds > 0
               AND meters <= ${PLAUSIBLE_RUN.maxMeters}::float8
               AND meters / moving_time_seconds <= ${PLAUSIBLE_RUN.maxSpeedMps}::float8
+          ),
+          -- The pieces do not overlap: a street's length inside the corridor is the sum of its lengths inside them.
+          inside AS (
+            SELECT corridor.activity_id, segment.id AS segment_id, segment.length_meters,
+                   sum(ST_Length(ST_Intersection(segment.path, corridor.piece)::geography)) AS meters
+            FROM corridor
+            JOIN street_segments AS segment
+              ON segment.path && corridor.piece AND ST_Intersects(segment.path, corridor.piece)
+            WHERE segment.counts_for_coverage
+            GROUP BY corridor.activity_id, segment.id, segment.length_meters
           )
           INSERT INTO activity_street_segments (activity_id, segment_id, covered_share)
-          SELECT corridor.activity_id, segment.id,
-                 least(
-                   1.0,
-                   ST_Length(ST_Intersection(segment.path, corridor.area)::geography)
-                     / nullif(segment.length_meters, 0)
-                 )
-          FROM corridor
-          JOIN street_segments AS segment ON segment.path && corridor.area AND ST_Intersects(segment.path, corridor.area)
-          WHERE segment.counts_for_coverage
-            AND ST_Length(ST_Intersection(segment.path, corridor.area)::geography)
-                >= ${rules.softCreditFloor} * segment.length_meters
+          SELECT activity_id, segment_id, least(1.0, meters / nullif(length_meters, 0))
+          FROM inside
+          WHERE meters >= ${rules.softCreditFloor} * length_meters
         `);
         await measureStreetOffsets(transaction, activityIds);
         await transaction.execute(
