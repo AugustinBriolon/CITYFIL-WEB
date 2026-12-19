@@ -1065,13 +1065,14 @@ function throughNodes(graph: StreetGraph): NodeId[] {
 /**
  * What a loop may spend searching, in streets visited: the one cost that grows with the city and with how
  * scattered its unfinished streets are. Counted rather than timed, so the same request always gets the same
- * route. Once spent, planning keeps the best it has: a few million visits is a second or two of a server.
+ * route. Once spent, planning keeps the best it has. On Colombes, La Garenne-Colombes and Levallois-Perret
+ * (ADR 0079) a tenth of the visits that used to be allowed cost 1% of new streets and no finished city, and
+ * brought the slowest plan from 2.5 s to 0.46 s.
  */
 type Effort = { left: number };
-const COLLECTION_EFFORT = 2_500_000;
-// A leg heads straight for its waypoint ({@link Walking.toward}): this draws more circles than 2.5 million did
-// when every leg looked all around itself.
-const ROUND_TRIP_EFFORT = 1_000_000;
+const COLLECTION_EFFORT = 250_000;
+// A leg heads straight for its waypoint ({@link Walking.toward}): it draws many circles for few visits.
+const ROUND_TRIP_EFFORT = 100_000;
 
 /** A straight line in flat-earth metres, kept a hair short: never more than the streets between the two points. */
 const STRAIGHT_LINE_FLOOR = 0.99;
