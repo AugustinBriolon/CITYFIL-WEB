@@ -31,6 +31,57 @@ describe("createNominatimClient", () => {
     expect(String(requestUrl)).toContain("extratags=1");
   });
 
+  it("asks for the commune's outline and returns its rings", async () => {
+    const ring = [
+      [2.24, 48.9],
+      [2.27, 48.9],
+      [2.27, 48.93],
+      [2.24, 48.9],
+    ];
+    const island = [
+      [2.3, 48.9],
+      [2.31, 48.9],
+      [2.31, 48.91],
+      [2.3, 48.9],
+    ];
+    const fetchImpl = vi.fn(async () =>
+      Response.json({
+        osm_type: "relation",
+        osm_id: 91738,
+        address: { city: "Colombes" },
+        extratags: { admin_level: "8" },
+        geojson: { type: "MultiPolygon", coordinates: [[ring], [island]] },
+      }),
+    );
+    const client = createNominatimClient({ fetch: fetchImpl, wait: async () => {} });
+
+    await expect(client.reverseGeocode(48.92, 2.25)).resolves.toEqual({
+      kind: "hit",
+      result: { name: "Colombes", osmRelationId: 91738, adminLevel: 8, boundaryLines: [ring, island] },
+    });
+    expect(String(fetchImpl.mock.calls.at(0)?.at(0))).toContain("polygon_geojson=1");
+  });
+
+  it("still names the commune when its outline is missing or is not an area", async () => {
+    const client = createNominatimClient({
+      fetch: vi.fn(async () =>
+        Response.json({
+          osm_type: "relation",
+          osm_id: 91738,
+          address: { city: "Colombes" },
+          extratags: { admin_level: "8" },
+          geojson: { type: "Point", coordinates: [2.25, 48.92] },
+        }),
+      ),
+      wait: async () => {},
+    });
+
+    await expect(client.reverseGeocode(48.92, 2.25)).resolves.toEqual({
+      kind: "hit",
+      result: { name: "Colombes", osmRelationId: 91738, adminLevel: 8, boundaryLines: undefined },
+    });
+  });
+
   it("returns miss for départements and other non-commune admin levels", async () => {
     const client = createNominatimClient({
       fetch: vi.fn(async () =>

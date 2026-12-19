@@ -242,6 +242,56 @@ describe("createCityDetectionService", () => {
     expect(importQueue.enqueueMissing).toHaveBeenCalled();
   });
 
+  it("asks Nominatim once for a commune, keeps its outline, and skips the points inside it", async () => {
+    // Six runs in six cells: the first four lie in the commune Nominatim names first.
+    activityRows = Array.from({ length: 6 }, (_, index) => buildActivity(index + 1, 48.9 + index * 0.05, 2.2));
+    const outline = [
+      [
+        [2.1, 48.85],
+        [2.3, 48.85],
+        [2.3, 49.07],
+        [2.1, 49.07],
+        [2.1, 48.85],
+      ],
+    ];
+    vi.mocked(nominatim.reverseGeocode).mockImplementation(async (lat) =>
+      lat < 49.07
+        ? { kind: "hit" as const, result: { name: "Grande", osmRelationId: 1, adminLevel: 8, boundaryLines: outline } }
+        : {
+            kind: "hit" as const,
+            result: { name: `Petite ${lat}`, osmRelationId: Math.round(lat * 100), adminLevel: 8 },
+          },
+    );
+    vi.mocked(catalog.upsertBoundaries).mockResolvedValue(1);
+    // The catalog answers for what it was just given: the points north of the outline are still outside.
+    vi.mocked(catalog.filterPointsOutside).mockImplementation(async (points) =>
+      vi.mocked(catalog.upsertBoundaries).mock.calls.length > 0 ? points.filter((point) => point.lat >= 49.07) : points,
+    );
+
+    const service = createCityDetectionService({
+      activities,
+      areas,
+      catalog,
+      userCities,
+      importQueue,
+      coverage,
+      nominatim,
+    });
+    const result = await service.discoverCitiesForUser("user-1");
+
+    // One lookup for the four cells of the first commune, one for each of the two others.
+    expect(nominatim.reverseGeocode).toHaveBeenCalledTimes(3);
+    expect(catalog.upsertBoundaries).toHaveBeenCalledWith([
+      { osmRelationId: 1, name: "Grande", adminLevel: 8, boundaryLines: outline },
+    ]);
+    expect(result).toMatchObject({ linkedCities: 3, continues: false });
+    // The commune's import priority counts every cell found inside it, not only the one looked up.
+    const queued = vi.mocked(importQueue.enqueueMissing).mock.calls.at(-1)![0];
+    const grande = queued.find((city) => city.osmRelationId === 1)!;
+    const petite = queued.find((city) => city.osmRelationId !== 1)!;
+    expect(grande.priority).toBeGreaterThan(petite.priority!);
+  });
+
   it("does not mark geocode cells when Nominatim is retryable", async () => {
     activityRows = [buildActivity(1, 48.9, 2.2)];
     vi.mocked(nominatim.reverseGeocode).mockResolvedValue({ kind: "retryable" });

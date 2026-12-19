@@ -140,12 +140,12 @@ export function createCityDetectionService({
 
       const linkedBefore = await userCities.listByUser(userId);
       const alreadyLinked = new Set(linkedBefore.map((city) => city.osmRelationId));
-      const chunk = unknownPoints.slice(0, MAX_NOMINATIM_LOOKUPS_PER_CHUNK);
-      const continues = unknownPoints.length > chunk.length;
-
       const geocoded: NamedCity[] = [];
       const resolvedCells: string[] = [];
-      for (const point of chunk) {
+      let waiting = unknownPoints;
+      for (let lookups = 0; waiting.length > 0 && lookups < MAX_NOMINATIM_LOOKUPS_PER_CHUNK; lookups++) {
+        const point = waiting[0]!;
+        waiting = waiting.slice(1);
         const cellKey = gridCellKey(point);
         const outcome = await nominatim.reverseGeocode(point.lat, point.lon);
         if (outcome.kind === "retryable") {
@@ -155,12 +155,30 @@ export function createCityDetectionService({
         resolvedCells.push(cellKey);
         if (outcome.kind === "miss") continue;
 
-        const density = cellCounts.get(cellKey) ?? 1;
-        addPriority(priorityByCity, outcome.result.osmRelationId, density);
-        if (alreadyLinked.has(outcome.result.osmRelationId)) continue;
-        geocoded.push({ osmRelationId: outcome.result.osmRelationId, name: outcome.result.name });
-        alreadyLinked.add(outcome.result.osmRelationId);
+        const { osmRelationId, name, adminLevel, boundaryLines } = outcome.result;
+        let density = cellCounts.get(cellKey) ?? 1;
+        if (boundaryLines?.length) {
+          // The commune's outline came with the answer: the points still waiting that lie inside it are this
+          // commune too. Kept in the catalog, it spares the next runner here every lookup (ADR 0082).
+          const stored = await catalog
+            .upsertBoundaries([{ osmRelationId, name, adminLevel, boundaryLines }])
+            .catch((error: unknown) => {
+              console.error(error);
+              return 0;
+            });
+          const outside = stored > 0 ? await catalog.filterPointsOutside(waiting) : waiting;
+          const stillWaiting = new Set(outside.map((point) => gridCellKey(point)));
+          for (const inside of waiting) {
+            if (!stillWaiting.has(gridCellKey(inside))) density += cellCounts.get(gridCellKey(inside)) ?? 1;
+          }
+          waiting = waiting.filter((other) => stillWaiting.has(gridCellKey(other)));
+        }
+        addPriority(priorityByCity, osmRelationId, density);
+        if (alreadyLinked.has(osmRelationId)) continue;
+        geocoded.push({ osmRelationId, name });
+        alreadyLinked.add(osmRelationId);
       }
+      const continues = waiting.length > 0;
       await userCities.markGeocodeCells(userId, resolvedCells);
       await userCities.upsertMany(userId, geocoded);
 

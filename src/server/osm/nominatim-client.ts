@@ -1,9 +1,12 @@
+import type { Position } from "geojson";
 import { z } from "zod";
 
 const DEFAULT_ENDPOINT = "https://nominatim.openstreetmap.org";
 const USER_AGENT = "Cityfil/0.1 (+https://cityfil.run)";
 // Nominatim usage policy: max 1 request/second.
 const RATE_LIMIT_DELAY_MS = 1100;
+
+const positionSchema = z.tuple([z.number(), z.number()]);
 
 const nominatimResponseSchema = z.object({
   address: z.object({
@@ -18,6 +21,14 @@ const nominatimResponseSchema = z.object({
       admin_level: z.string().optional(),
     })
     .optional(),
+  /** The place's outline, asked for with `polygon_geojson`; a node or a way answers with something else. */
+  geojson: z
+    .discriminatedUnion("type", [
+      z.object({ type: z.literal("Polygon"), coordinates: z.array(z.array(positionSchema)) }),
+      z.object({ type: z.literal("MultiPolygon"), coordinates: z.array(z.array(z.array(positionSchema))) }),
+    ])
+    .optional()
+    .catch(undefined),
 });
 
 const nominatimDetailsSchema = z.object({
@@ -38,6 +49,11 @@ export type NominatimResult = {
   name: string;
   osmRelationId: number;
   adminLevel: number;
+  /**
+   * The commune's rings as [longitude, latitude] lines, when the answer was the commune itself: every other point
+   * inside them is in the same commune and needs no lookup of its own (ADR 0082).
+   */
+  boundaryLines?: Position[][];
 };
 
 /**
@@ -120,7 +136,7 @@ export function createNominatimClient({
   return {
     async reverseGeocode(lat, lon) {
       const fetched = await getJson(
-        `${endpoint}/reverse?format=json&lat=${lat}&lon=${lon}&zoom=10&addressdetails=1&extratags=1`,
+        `${endpoint}/reverse?format=json&lat=${lat}&lon=${lon}&zoom=10&addressdetails=1&extratags=1&polygon_geojson=1`,
       );
       if (fetched.kind !== "ok") return fetched;
 
@@ -137,7 +153,8 @@ export function createNominatimClient({
       const name = data.address.city || data.address.town || data.address.county;
       if (!name) return { kind: "miss" };
 
-      return { kind: "hit", result: { name, osmRelationId: data.osm_id, adminLevel } };
+      const rings = data.geojson?.type === "Polygon" ? data.geojson.coordinates : data.geojson?.coordinates.flat();
+      return { kind: "hit", result: { name, osmRelationId: data.osm_id, adminLevel, boundaryLines: rings } };
     },
   };
 }
