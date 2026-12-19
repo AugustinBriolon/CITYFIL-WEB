@@ -91,8 +91,9 @@ user, as a swallowed best-effort step. Its matching query needs `WITH ... AS MAT
 — without it Postgres recomputes each run's buffer once per segment scanned instead of once per run (100x+
 slower at pilot scale; see the ADR). Import or refresh a city with `pnpm osm:import-city <osm-relation-id>`,
 which replaces its segments and re-matches every runner against them. Cities discovered from a runner's
-runs are imported by the queue one grid cell at a time (ADR 0024): `city_import_tiles`, runners' cells first, the
-city staying "pending" (`street_length_meters = 0`) until the last cell; each background step is its own invocation
+runs are imported by the queue on a grid of 0.1° cells (ADR 0024): `city_import_tiles`, runners' cells first, the
+city staying "pending" (`street_length_meters = 0`) until the last cell. The cells are asked of Overpass in a dozen
+squares at most, two at a time, and each answer is stored cell by cell (ADR 0085); each background step is its own invocation
 via `/api/internal/pipeline`. A run is matched on its summary polyline together with
 its full one (`activities.full_polyline`, ADR 0052), which keeps the ends Strava hides around the runner's home: the
 webhook stores it from the activity details, and the minute cron (`runPipelineWatchdog`) reads it for five runs

@@ -7,7 +7,7 @@ Date: 2026-12-02
 Accepted. Amends the last consequence of [ADR 0028](0028-queue-draining-import-hops-and-a-cron-watchdog.md) ("imports
 stay one at a time"). Amended by [ADR
 0081](0081-ask-overpass-only-for-the-city-and-pair-twins-without-a-nested-loop.md): a cell asks only for the part of it
-inside the city, and one import holds two requests at most.
+inside the city, and one import holds two requests at most. Amended by [ADR 0085](0085-ask-overpass-a-dozen-times-per-city-and-pair-twins-through-a-grid.md): the two slots of an instance are shared by every import of a process.
 
 ## Context
 

@@ -8,7 +8,7 @@ Accepted. Amends the import described in [ADR 0008](0008-street-coverage-from-os
 superseded by [ADR 0054](0054-deliver-pipeline-hops-through-vercel-queues.md) (hops go through Vercel Queues). Amended
 by [ADR 0081](0081-ask-overpass-only-for-the-city-and-pair-twins-without-a-nested-loop.md): a cell asks only for the
 part of it inside the city, and one import holds two requests at most. Amended by [ADR
-0082](0082-match-a-new-runners-runs-once-and-ask-nominatim-once-per-commune.md).
+0082](0082-match-a-new-runners-runs-once-and-ask-nominatim-once-per-commune.md). Amended by [ADR 0085](0085-ask-overpass-a-dozen-times-per-city-and-pair-twins-through-a-grid.md): a city is asked in a dozen answers at most, stored cell by cell.
 
 ## Context
 
