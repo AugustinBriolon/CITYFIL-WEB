@@ -313,6 +313,10 @@ pnpm coverage:refresh-city-coverage --check   # only compare with the live figur
 
 Run a single unit test file with `pnpm test src/lib/format.test.ts` (add `-t "<name>"` to filter).
 
+Fixed bugs in pure code are guarded by seeded property tests (`*.property.test.ts`, ADR 0078). A failure prints its
+seed: replay it with `PROPERTY_SEED=<n> pnpm test <file>`. Check ten times as many cases with
+`PROPERTY_RUNS=10 pnpm exec vitest run --project unit property --testTimeout=120000`.
+
 The signed-in globe flow requires a real Strava OAuth round trip and is not covered by E2E tests.
 
 ## Development
