@@ -5,7 +5,8 @@ Date: 2026-12-19
 ## Status
 
 Accepted. Amends [ADR 0082](0082-match-a-new-runners-runs-once-and-ask-nominatim-once-per-commune.md), which set
-matching batches side by side aside for want of a lock per runner: `storeCityCoverage` already takes one.
+matching batches side by side aside for want of a lock per runner: `storeCityCoverage` already takes one. Amended by
+[ADR 0084](0084-import-communes-ahead-and-measure-street-offsets-after-matching.md): batches of 16 runs.
 
 ## Context
 

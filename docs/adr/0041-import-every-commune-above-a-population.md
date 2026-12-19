@@ -4,7 +4,7 @@ Date: 2026-12-09
 
 ## Status
 
-Accepted.
+Accepted. Amended by [ADR 0084](0084-import-communes-ahead-and-measure-street-offsets-after-matching.md): the queued communes are imported at once, by hand.
 
 ## Context
 
