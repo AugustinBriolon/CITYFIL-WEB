@@ -42,9 +42,10 @@ Cheaper to write, but each example only covers the shape its author thought of.
 
 ## Consequences
 
-- Unit suite: +28 property tests (one an expected failure, below), about 4 s.
-- First counterexample: `estimateFinishMeters` promises that any budget at or above it finishes the city, but a loop
-  planned at that budget sometimes stops short (seed 82; about 1 loop in 40 once Regenerate changes the salt).
-  One-way plans keep the promise.
+- Unit suite: +28 property tests, about 4 s.
+- First counterexample: `estimateFinishMeters` promised that any budget at or above it finishes the city, but a loop
+  planned at that budget sometimes stopped short (seed 82; about 1 loop in 40 once Regenerate changed the salt): the
+  estimate measured the loop planner at the longest budget, a walk `planOuting` never tried. `planOuting` now falls
+  back to that exact walk when its own plans do not finish and the budget covers it.
 - Server rules that depend on the database or concurrency (limits under parallel saves, token refresh races) are not
   covered: they need integration tests.
