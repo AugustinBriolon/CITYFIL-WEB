@@ -4,7 +4,8 @@ Date: 2026-12-19
 
 ## Status
 
-Accepted. Amends the effort budgets of [ADR 0025](0025-loop-planning-within-seconds.md) and
+Accepted. Amended by [ADR 0080](0080-measure-loop-searches-on-paris-and-try-smaller-asks.md): the round-trip budget
+is back to 1 million visits; the tenth held for the tour search only. Amends the effort budgets of [ADR 0025](0025-loop-planning-within-seconds.md) and
 [ADR 0064](0064-aim-loop-searches-and-prepare-streets-once.md).
 
 ## Context
