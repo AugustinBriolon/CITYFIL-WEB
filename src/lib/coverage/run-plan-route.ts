@@ -1611,30 +1611,68 @@ function unfinishedPockets(graph: StreetGraph, isReachable: (node: NodeId) => bo
  * A 2-opt tour never crosses itself as the crow flies, which is what keeps the streets from crossing.
  */
 function tourOrder<T extends { center: Position }>(home: Position, stops: readonly T[]): T[] {
-  const left = [...stops];
-  const tour: T[] = [];
-  let at = home;
+  // Stops by number, home last. The chord through the earth is never longer than the arc `distanceMeters`
+  // measures and costs no trigonometry: a pair whose chord already loses is skipped, and every comparison that
+  // could win is made on the arc, exactly as before.
+  const places = [...stops.map((stop) => stop.center), home];
+  const homeAt = stops.length;
+  const { chord, arc } = placeDistances(places);
+  const left = stops.map((_, index) => index);
+  const tour: number[] = [];
+  let at = homeAt;
   while (left.length > 0) {
     let nearest = 0;
-    for (let i = 1; i < left.length; i++)
-      if (distanceMeters(at, left[i]!.center) < distanceMeters(at, left[nearest]!.center)) nearest = i;
-    tour.push(left.splice(nearest, 1)[0]!);
-    at = tour[tour.length - 1]!.center;
+    let best = arc(at, left[0]!);
+    for (let i = 1; i < left.length; i++) {
+      if (chord(at, left[i]!) - CHORD_SLACK_METERS >= best) continue;
+      const meters = arc(at, left[i]!);
+      if (meters < best) [nearest, best] = [i, meters];
+    }
+    at = left.splice(nearest, 1)[0]!;
+    tour.push(at);
   }
-  const point = (index: number) => (index < 0 || index >= tour.length ? home : tour[index]!.center);
+  const point = (index: number) => (index < 0 || index >= tour.length ? homeAt : tour[index]!);
+  // `edge[k]` runs from stop k - 1 (home before the first) to stop k (home after the last).
+  const edges = () => Array.from({ length: tour.length + 1 }, (_, k) => arc(point(k - 1), point(k)));
+  let edge = edges();
   for (let improved = true; improved;) {
     improved = false;
     for (let i = 0; i < tour.length - 1; i++) {
       for (let j = i + 1; j < tour.length; j++) {
-        const before = distanceMeters(point(i - 1), point(i)) + distanceMeters(point(j), point(j + 1));
-        const after = distanceMeters(point(i - 1), point(j)) + distanceMeters(point(i), point(j + 1));
+        const before = edge[i]! + edge[j + 1]!;
+        const atLeast = chord(point(i - 1), point(j)) + chord(point(i), point(j + 1));
+        if (atLeast - CHORD_SLACK_METERS + 1e-6 >= before) continue;
+        const after = arc(point(i - 1), point(j)) + arc(point(i), point(j + 1));
         if (after + 1e-6 >= before) continue;
         tour.splice(i, j - i + 1, ...tour.slice(i, j + 1).reverse());
+        edge = edges();
         improved = true;
       }
     }
   }
-  return tour;
+  return tour.map((index) => stops[index]!);
+}
+
+/** Far more than the rounding between a chord and its arc, far less than any gap that decides an order. */
+const CHORD_SLACK_METERS = 0.01;
+
+/** Distances between numbered places: `arc` as {@link distanceMeters} gives it, `chord` straight through the earth. */
+function placeDistances(places: readonly Position[]) {
+  const x = new Float64Array(places.length);
+  const y = new Float64Array(places.length);
+  const z = new Float64Array(places.length);
+  places.forEach(([lng, lat], index) => {
+    const lambda = toRadians(lng!);
+    const phi = toRadians(lat!);
+    x[index] = Math.cos(phi) * Math.cos(lambda);
+    y[index] = Math.cos(phi) * Math.sin(lambda);
+    z[index] = Math.sin(phi);
+  });
+  return {
+    chord: (a: number, b: number) =>
+      6_371_000 * Math.sqrt((x[a]! - x[b]!) ** 2 + (y[a]! - y[b]!) ** 2 + (z[a]! - z[b]!) ** 2),
+    arc: (a: number, b: number) => distanceMeters(places[a]!, places[b]!),
+  };
 }
 
 /**
