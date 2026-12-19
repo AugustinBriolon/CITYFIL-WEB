@@ -20,6 +20,7 @@ pnpm osm:seed-idf-catalog  # seed Île-de-France commune boundaries into city_ca
 pnpm osm:enqueue-priority-cities  # enqueue large cities for street import
 pnpm osm:import-queue      # drain city_import_queue with a polite Overpass delay
 pnpm osm:build-street-cells <region.osm.pbf> <region.poly> <out-dir>  # street cells from an extract (DuckDB CLI), for the bucket
+pnpm osm:upload-street-cells <out-dir>  # copy them to the production `cityfil` bucket (wrangler login)
 pnpm osm:purge-non-communes  # delete areas with admin_level <> 8 (département mistakes)
 pnpm dev                   # http://localhost:3000; reachable from a phone on the same LAN (next.config.ts allowedDevOrigins)
 

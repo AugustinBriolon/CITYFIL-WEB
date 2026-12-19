@@ -21,9 +21,14 @@ The streets of a cell change rarely, and are the same for every runner: they can
 - `pnpm osm:build-street-cells <region.osm.pbf> <region.poly> <out-dir>` reads an OpenStreetMap extract with the
   DuckDB CLI and its `spatial` extension, keeps the ways the Overpass street question keeps (same highway types, same
   `area`, `access` and `footway` exclusions, built from the same constants), and writes one object per 0.1° cell of the
-  import grid: `osm-cells/<x>/<y>.json.gz`. A cell holds every way whose bounds reach into it, whole, as Overpass
-  answers them; positions are stored as integer steps at OSM's 7th decimal, which reads 4.5 times faster than
-  decimals and gives the same numbers back.
+  import grid: `osm-cells/<x>/<y>.bin.gz`. A cell holds every way whose bounds reach into it, whole, as Overpass
+  answers them, in bytes: the names and highway types once each, then each way by id as varints, its positions as
+  integer steps at OSM's 7th decimal, gzipped. That gives the same numbers back, 1.26 times lighter and 1.67 times
+  faster to read than the same steps in JSON over every cell of France.
+- The builder keeps its tables in a DuckDB file and spills beside it, and hashes the node ids it wants rather than the
+  extract: DuckDB guesses an extract holds one row and otherwise hashes every node of it (10 GB of spill for France,
+  where the run then fails). It stops at the first failing statement.
+- `pnpm osm:upload-street-cells <out-dir>` copies the cells to the bucket with wrangler's login, 16 at a time.
 - Only cells wholly inside the extract's outline are built: an extract misses the ways that only cross the outside
   part of a border cell. A cell inside with no street is built empty, so that it is not mistaken for a missing one.
 - The objects go in the `cityfil` bucket the Workers already bind as `CITY_STREETS` (ADR 0069). The import's street
@@ -32,13 +37,14 @@ The streets of a cell change rarely, and are the same for every runner: they can
 
 ## Results
 
-Île-de-France extract (342 MB): 110 cells, 19.5 MB, built in 13 s on a laptop.
+Île-de-France extract (342 MB): 110 cells, built in 13 s on a laptop. France extract (5.1 GB): 8,916 cells,
+6.3 million ways, 316.6 MB, built in 107 s with 4.1 GB of memory; the heaviest cell reads in 16 ms.
 
 | Measure                    | Overpass (2026-12-19)    | Cells (local disk)           |
 | -------------------------- | ------------------------ | ---------------------------- |
 | Streets of one Paris cell  | 4.1 s (best day) to 43 s | 44–62 ms                     |
 | Streets of Paris (4 cells) | 32–43 s per answer       | 142–242 ms                   |
-| Paris import, end to end   | 36.1 s and 53.7 s        | 8.4–13.6 s                   |
+| Paris import, end to end   | 36.1 s and 53.7 s        | 5.2–13.9 s (one run of 58 s) |
 | Ways stored for Paris      | 44,159                   | 44,159, 44,157 bit-identical |
 
 The two ways that differ were edited in OpenStreetMap between the extract and the Overpass answer (one lost a node).
