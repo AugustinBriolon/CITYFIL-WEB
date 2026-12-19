@@ -135,7 +135,6 @@ function buildServices(database: Database) {
       catalog,
       userCities,
       importQueue,
-      coverage,
       nominatim,
     }),
     cityImportQueue: createCityImportQueueService({ areas, importQueue, overpass, coverage, isLowOnCalls }),

@@ -7,7 +7,6 @@ import type { ActivityRepository } from "@/server/repositories/activity-reposito
 import type { AreaRepository } from "@/server/repositories/area-repository";
 import type { CityCatalogRepository } from "@/server/repositories/city-catalog-repository";
 import type { CityImportQueueRepository } from "@/server/repositories/city-import-queue-repository";
-import type { CoverageRepository } from "@/server/repositories/coverage-repository";
 import type { UserCityRepository } from "@/server/repositories/user-city-repository";
 
 import {
@@ -85,7 +84,6 @@ describe("createCityDetectionService", () => {
   let catalog: CityCatalogRepository;
   let userCities: UserCityRepository;
   let importQueue: CityImportQueueRepository;
-  let coverage: Pick<CoverageRepository, "matchPendingActivities">;
   let nominatim: NominatimClient;
   let activityRows: Activity[];
   let linked: Array<{ osmRelationId: number; name: string }>;
@@ -143,9 +141,6 @@ describe("createCityDetectionService", () => {
       release: vi.fn(),
       reviveStalled: vi.fn(async () => false),
     };
-    coverage = {
-      matchPendingActivities: vi.fn(async () => 0),
-    };
     nominatim = {
       reverseGeocode: vi.fn(async () => ({ kind: "miss" as const })),
     };
@@ -165,7 +160,6 @@ describe("createCityDetectionService", () => {
       catalog,
       userCities,
       importQueue,
-      coverage,
       nominatim,
     });
 
@@ -181,7 +175,6 @@ describe("createCityDetectionService", () => {
       [{ osmRelationId: 91738, name: "Colombes", priority: 2 }],
       MAX_QUEUED_IMPORTS_PER_RUNNER,
     );
-    expect(coverage.matchPendingActivities).toHaveBeenCalledWith({ userId: "user-1" });
   });
 
   it("links cities from the boundary catalog without Nominatim", async () => {
@@ -196,7 +189,6 @@ describe("createCityDetectionService", () => {
       catalog,
       userCities,
       importQueue,
-      coverage,
       nominatim,
     });
 
@@ -229,7 +221,6 @@ describe("createCityDetectionService", () => {
       catalog,
       userCities,
       importQueue,
-      coverage,
       nominatim,
     });
 
@@ -274,7 +265,6 @@ describe("createCityDetectionService", () => {
       catalog,
       userCities,
       importQueue,
-      coverage,
       nominatim,
     });
     const result = await service.discoverCitiesForUser("user-1");
@@ -302,7 +292,6 @@ describe("createCityDetectionService", () => {
       catalog,
       userCities,
       importQueue,
-      coverage,
       nominatim,
     });
 
@@ -321,7 +310,6 @@ describe("createCityDetectionService", () => {
       catalog,
       userCities,
       importQueue,
-      coverage,
       nominatim,
     });
 
@@ -345,7 +333,6 @@ describe("createCityDetectionService", () => {
       catalog,
       userCities,
       importQueue,
-      coverage,
       nominatim,
     });
 
@@ -373,7 +360,6 @@ describe("createCityDetectionService", () => {
       catalog,
       userCities,
       importQueue,
-      coverage,
       nominatim,
     });
 
@@ -395,7 +381,6 @@ describe("createCityDetectionService", () => {
       catalog,
       userCities,
       importQueue,
-      coverage,
       nominatim,
     });
 
@@ -415,7 +400,6 @@ describe("createCityDetectionService", () => {
       catalog,
       userCities,
       importQueue,
-      coverage,
       nominatim,
     });
 

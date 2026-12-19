@@ -23,6 +23,8 @@ import { PLAN_PATH_PRECISION, toPlanStreets } from "@/server/streets/plan-street
 export const MATCH_ACTIVITY_BATCH_SIZE = 32;
 /** Corners per piece of a run's corridor: small enough that measuring a street against one costs next to nothing. */
 const CORRIDOR_PIECE_VERTICES = 64;
+/** About 110 m of latitude, and 20 m of longitude up to 80° north or south. */
+const NO_STREET_MARGIN_DEGREES = 0.001;
 
 export type CoverageRepository = {
   /**
@@ -504,6 +506,13 @@ export function createCoverageRepository(
             WHERE moving_time_seconds > 0
               AND meters <= ${PLAUSIBLE_RUN.maxMeters}::float8
               AND meters / moving_time_seconds <= ${PLAUSIBLE_RUN.maxSpeedMps}::float8
+              -- No street imported around either trace yet (a new runner's first pass): no corridor to build. The margin
+              -- is wider than the corridor at any latitude with streets.
+              AND EXISTS (
+                SELECT 1 FROM street_segments AS near
+                WHERE near.path
+                      && ST_Expand(coalesce(ST_Collect(path, summary_path), path), ${NO_STREET_MARGIN_DEGREES})
+              )
           ),
           -- The pieces do not overlap: a street's length inside the corridor is the sum of its lengths inside them.
           inside AS (

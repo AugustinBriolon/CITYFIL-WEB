@@ -2,6 +2,7 @@ import "server-only";
 
 import { after } from "next/server";
 
+import { matchInLanes } from "@/server/coverage/match-lanes";
 import { getServerEnv } from "@/server/env";
 import { findJobQueue } from "@/server/jobs/job-queue";
 import {
@@ -14,6 +15,9 @@ import {
 import { runLeasedHop } from "@/server/pipeline/pipeline-lease";
 import { logPipelineEvent } from "@/server/pipeline/pipeline-log";
 import { getServices } from "@/server/services";
+
+/** Batches of runs one cities hop matches: a first history is matched in a hop or two, not one hop per batch. */
+export const MATCH_BATCHES_PER_HOP = 12;
 
 /** How long one watchdog tick starts new work for. */
 export const DRAIN_BUDGET_MS = 170_000;
@@ -122,9 +126,10 @@ async function runStep(hop: PipelineHop, next: (kind: PipelineHop["kind"]) => vo
           return null;
         });
       const discovery = await attempt("discovery", () => cityDetection.discoverCitiesForUser(hop.userId));
-      // Discovery already rematches one batch; call again so a hop still advances when discovery
-      // finds nothing new but coverage_matched_at rows remain (e.g. after migration 0007).
-      const matched = await attempt("matching", () => coverage.matchPendingActivities({ userId: hop.userId }));
+      // Against the streets already in the shared tables, whatever discovery found.
+      const matched = await attempt("matching", () =>
+        matchInLanes(() => coverage.matchPendingActivities({ userId: hop.userId }), MATCH_BATCHES_PER_HOP),
+      );
       const conquest = await attempt("conquest", () => services.conquest.refreshForUser(hop.userId));
       if (conquest?.newBadges.length)
         await attempt("badges", () => services.runNotify.announceBadges(hop.userId, conquest.newBadges));

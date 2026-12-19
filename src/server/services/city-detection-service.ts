@@ -7,7 +7,6 @@ import type { ActivityRepository } from "@/server/repositories/activity-reposito
 import type { AreaRepository } from "@/server/repositories/area-repository";
 import type { CityCatalogRepository } from "@/server/repositories/city-catalog-repository";
 import type { CityImportQueueRepository } from "@/server/repositories/city-import-queue-repository";
-import type { CoverageRepository } from "@/server/repositories/coverage-repository";
 import type { UserCityRepository } from "@/server/repositories/user-city-repository";
 
 /** Nominatim lookups per background chunk — keeps each `after()` invocation under serverless limits. */
@@ -49,7 +48,6 @@ type Dependencies = {
   catalog: CityCatalogRepository;
   userCities: UserCityRepository;
   importQueue: CityImportQueueRepository;
-  coverage: Pick<CoverageRepository, "matchPendingActivities">;
   nominatim: NominatimClient;
 };
 
@@ -101,7 +99,6 @@ export function createCityDetectionService({
   catalog,
   userCities,
   importQueue,
-  coverage,
   nominatim,
 }: Dependencies): CityDetectionService {
   return {
@@ -190,9 +187,6 @@ export function createCityDetectionService({
       }));
       const budget = Math.max(0, MAX_QUEUED_IMPORTS_PER_RUNNER - (await importQueue.countWorkForUser(userId)));
       const queuedImports = await importQueue.enqueueMissing(candidates, budget);
-
-      // Fast path: match runs against streets already in the shared tables.
-      await coverage.matchPendingActivities({ userId }).catch((error: unknown) => console.error(error));
 
       return {
         linkedCities: mergeCities(knownCities, geocoded).length,

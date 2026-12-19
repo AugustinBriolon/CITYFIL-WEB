@@ -1,3 +1,4 @@
+import { matchInLanes } from "@/server/coverage/match-lanes";
 import type { OverpassClient } from "@/server/osm/overpass-client";
 import {
   boxWithin,
@@ -105,9 +106,7 @@ export function createCityTileImportService({
       }
 
       await areas.finishTiledImport(osmRelationId);
-      for (let batch = 0; matchRuns && batch < MATCH_BATCHES_AFTER_IMPORT; batch++) {
-        if ((await coverage.matchPendingActivities()) === 0) break;
-      }
+      if (matchRuns) await matchInLanes(() => coverage.matchPendingActivities(), MATCH_BATCHES_AFTER_IMPORT);
       return { done: true, tilesImported };
     },
   };

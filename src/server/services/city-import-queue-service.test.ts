@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { MATCH_LANES } from "@/server/coverage/match-lanes";
 import type { OverpassClient } from "@/server/osm/overpass-client";
 import { tileBox, type AreaRepository, type ImportTile } from "@/server/repositories/area-repository";
 import type { CityImportQueueRepository } from "@/server/repositories/city-import-queue-repository";
@@ -113,9 +114,10 @@ describe("createCityImportQueueService", () => {
     expect(overpass.fetchStreetsInBox).toHaveBeenCalledTimes(2);
     expect(areas.finishTiledImport).toHaveBeenCalledWith(91738);
     expect(importQueue.complete).toHaveBeenCalledWith(91738);
-    // Only the cell runs pass through is rematched on the spot; the final rematch follows the last cell.
+    // Only the cell runs pass through is rematched on the spot; the final rematch follows the last cell, in three
+    // lanes that each find nothing left.
     expect(coverage.markActivitiesPendingInBox).toHaveBeenCalledTimes(2);
-    expect(coverage.matchPendingActivities).toHaveBeenCalledTimes(2);
+    expect(coverage.matchPendingActivities).toHaveBeenCalledTimes(1 + MATCH_LANES);
   });
 
   it("hands a city too large for the time budget back to the queue, unfinished", async () => {
@@ -162,8 +164,9 @@ describe("createCityImportQueueService", () => {
 
     expect(await service.drain(() => false)).toMatchObject({ claimed: 2 });
 
-    // One batch with runs, one empty: matched after each city, the second city would have asked a third time.
-    expect(coverage.matchPendingActivities).toHaveBeenCalledTimes(2);
+    // One batch with runs, then each lane finds nothing left: matched after each city, the first lane would have
+    // asked once more.
+    expect(coverage.matchPendingActivities).toHaveBeenCalledTimes(1 + MATCH_LANES);
     const lastFinish = vi.mocked(areas.finishTiledImport).mock.invocationCallOrder.at(-1)!;
     const firstMatch = vi.mocked(coverage.matchPendingActivities).mock.invocationCallOrder[0]!;
     expect(areas.finishTiledImport).toHaveBeenCalledTimes(2);

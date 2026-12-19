@@ -2,9 +2,10 @@ import polyline from "@mapbox/polyline";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 
+import { matchInLanes } from "@/server/coverage/match-lanes";
 import { createActivityRepository } from "@/server/repositories/activity-repository";
 import { createAreaRepository, type AreaImport } from "@/server/repositories/area-repository";
-import { createCoverageRepository } from "@/server/repositories/coverage-repository";
+import { createCoverageRepository, MATCH_ACTIVITY_BATCH_SIZE } from "@/server/repositories/coverage-repository";
 import { createRunnerSignalRepository } from "@/server/repositories/runner-signal-repository";
 import { createStravaAccountRepository } from "@/server/repositories/strava-account-repository";
 import { toActivityRecord } from "@/server/strava/run-activity";
@@ -180,6 +181,26 @@ describe("street coverage in PostGIS", () => {
       const longitudes = polyline.decode(parts.get("11")![0]!).map(([, longitude]) => longitude);
       expect(Math.max(...longitudes)).toBeCloseTo(2.01, 3);
       expect(Math.min(...longitudes)).toBeCloseTo(2.005, 3);
+    });
+
+    it("stores true city totals when a runner's batches are matched side by side", async () => {
+      const runner = await linkRunner(98);
+      await linkCity(runner.id, 1001, "Squareville");
+      const runs = MATCH_ACTIVITY_BATCH_SIZE * 3 + 4;
+      for (let id = 1; id <= runs; id++) {
+        // Each run a different stretch of Main Street, so every batch changes the total.
+        await recordRun(runner.id, id, encodeRoute(MAIN_STREET_LATITUDE, 2.0005, 2.0005 + (id / runs) * 0.009));
+      }
+
+      for (let round = 0; round < 5; round++) {
+        await coverage.markAllActivitiesPending();
+        expect(await matchInLanes(() => coverage.matchPendingActivities({ userId: runner.id }), 20)).toBe(runs);
+
+        expect(await coverage.hasPendingMatch({ userId: runner.id })).toBe(false);
+        expect(await coverage.findCityCoverageDrift()).toEqual([]);
+      }
+      const [city] = await coverage.listCityCoverage(runner.id);
+      expect(city?.coveredMeters).toBeGreaterThan(MAIN_STREET_METERS * 0.8);
     });
 
     it("builds a continuous run plan through uncovered streets instead of a scattered highlight", async () => {

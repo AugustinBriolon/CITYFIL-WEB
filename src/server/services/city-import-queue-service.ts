@@ -1,3 +1,4 @@
+import { matchInLanes } from "@/server/coverage/match-lanes";
 import type { AreaRepository } from "@/server/repositories/area-repository";
 import type { CityImportQueueRepository } from "@/server/repositories/city-import-queue-repository";
 import type { OverpassClient } from "@/server/osm/overpass-client";
@@ -57,13 +58,14 @@ export function createCityImportQueueService({
   const tileImport = createCityTileImportService({ areas, overpass, coverage, now });
 
   async function matchRuns(batches: number) {
-    for (let batch = 0; batch < batches; batch++) {
-      const matched = await coverage.matchPendingActivities().catch((error: unknown) => {
-        console.error(error);
-        return 0;
-      });
-      if (matched === 0) break;
-    }
+    await matchInLanes(
+      () =>
+        coverage.matchPendingActivities().catch((error: unknown) => {
+          console.error(error);
+          return 0;
+        }),
+      batches,
+    );
   }
 
   /** One queued city. `matchAfterCity` false leaves its runs pending for the caller to match. */
