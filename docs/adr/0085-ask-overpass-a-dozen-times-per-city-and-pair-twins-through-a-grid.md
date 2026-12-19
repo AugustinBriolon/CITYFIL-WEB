@@ -7,6 +7,8 @@ Date: 2026-12-19
 Accepted. Amends [ADR 0024](0024-tiled-street-import.md) on how a city's cells are asked of Overpass,
 [ADR 0033](0033-two-concurrent-city-imports.md) on how the two query slots of an instance are shared, and
 [ADR 0081](0081-ask-overpass-only-for-the-city-and-pair-twins-without-a-nested-loop.md) on how twins are paired.
+Amended by [ADR 0087](0087-read-a-citys-streets-from-cells-built-ahead-in-the-bucket.md): a city's streets are read
+from cells built ahead where there are some.
 
 ## Context
 

@@ -19,6 +19,7 @@ pnpm osm:import-city <id>  # (re-)import a city's streets from OSM and re-match 
 pnpm osm:seed-idf-catalog  # seed Île-de-France commune boundaries into city_catalog (no streets)
 pnpm osm:enqueue-priority-cities  # enqueue large cities for street import
 pnpm osm:import-queue      # drain city_import_queue with a polite Overpass delay
+pnpm osm:build-street-cells <region.osm.pbf> <region.poly> <out-dir>  # street cells from an extract (DuckDB CLI), for the bucket
 pnpm osm:purge-non-communes  # delete areas with admin_level <> 8 (département mistakes)
 pnpm dev                   # http://localhost:3000; reachable from a phone on the same LAN (next.config.ts allowedDevOrigins)
 
@@ -93,7 +94,8 @@ slower at pilot scale; see the ADR). Import or refresh a city with `pnpm osm:imp
 which replaces its segments and re-matches every runner against them. Cities discovered from a runner's
 runs are imported by the queue on a grid of 0.1° cells (ADR 0024): `city_import_tiles`, runners' cells first, the
 city staying "pending" (`street_length_meters = 0`) until the last cell. The cells are asked of Overpass in a dozen
-squares at most, two at a time, and each answer is stored cell by cell (ADR 0085); each background step is its own invocation
+squares at most, two at a time, and each answer is stored cell by cell (ADR 0085); a square whose cells were built ahead
+into the `cityfil` bucket (`osm-cells/<x>/<y>.json.gz`) is read from there instead, in milliseconds (ADR 0087); each background step is its own invocation
 via `/api/internal/pipeline`. A run is matched on its summary polyline together with
 its full one (`activities.full_polyline`, ADR 0052), which keeps the ends Strava hides around the runner's home: the
 webhook stores it from the activity details, and the minute cron (`runPipelineWatchdog`) reads it for five runs
