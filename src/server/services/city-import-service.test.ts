@@ -40,7 +40,7 @@ describe("createCityImportService", () => {
       hasImportTiles: vi.fn(async () => false),
       startTiledImport: vi.fn(async () => 0),
       importExtent: vi.fn(async () => null),
-      nextImportTile: vi.fn(async () => null),
+      listImportTiles: vi.fn(async () => []),
       importTile: vi.fn(async () => 0),
       finishTiledImport: vi.fn(async () => ({ segmentCount: 0, streetLengthMeters: 0 })),
     };

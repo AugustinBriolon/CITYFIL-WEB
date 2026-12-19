@@ -24,6 +24,27 @@ const REQUEST_TIMEOUT_MS = 45_000;
 // Overpass usage policy asks clients to identify themselves.
 const USER_AGENT = "Cityfil/0.1 (+https://cityfil.run)";
 const RETRYABLE_STATUSES = new Set([429, 502, 503, 504]);
+/**
+ * Requests one process keeps open per instance: the public instances give an address two query slots (ADR 0033).
+ * Shared by every client of the process, so two imports running side by side stay within it together (ADR 0085).
+ */
+export const SLOTS_PER_INSTANCE = 2;
+const inFlight = new Map<string, number>();
+const slotFreed: Array<() => void> = [];
+
+/** Takes one of the instance's slots, waiting for one when both are taken. */
+async function takeSlot(endpoint: string): Promise<void> {
+  while ((inFlight.get(endpoint) ?? 0) >= SLOTS_PER_INSTANCE) {
+    await new Promise<void>((resolve) => slotFreed.push(resolve));
+  }
+  inFlight.set(endpoint, (inFlight.get(endpoint) ?? 0) + 1);
+}
+
+function giveSlot(endpoint: string) {
+  inFlight.set(endpoint, (inFlight.get(endpoint) ?? 1) - 1);
+  for (const wake of slotFreed.splice(0)) wake();
+}
+
 /** Rounds through every instance before giving up. */
 const MAX_ROUNDS = 2;
 const RETRY_DELAY_MS = 10_000;
@@ -366,9 +387,20 @@ export function createOverpassClient({
   async function query(body: string, isComplete: (json: unknown) => boolean = () => true): Promise<unknown> {
     let why = "no instance";
     for (let round = 1; round <= MAX_ROUNDS; round++) {
+      // The last instance that answered, then the others only when it refuses: a busy instance's slot is waited
+      // for, not passed over. The public instances are far from equal: on one Houston box, 4 s on one, 39 s or an
+      // error page on the others (ADR 0085).
+      const first = preferred;
       for (let offset = 0; offset < endpoints.length; offset++) {
-        const index = (preferred + offset) % endpoints.length;
-        const answer = await ask(endpoints[index]!, body);
+        const index = (first + offset) % endpoints.length;
+        const endpoint = endpoints[index]!;
+        await takeSlot(endpoint);
+        let answer: Awaited<ReturnType<typeof ask>>;
+        try {
+          answer = await ask(endpoint, body);
+        } finally {
+          giveSlot(endpoint);
+        }
         if (answer.ok && isComplete(answer.json)) {
           preferred = index;
           return answer.json;

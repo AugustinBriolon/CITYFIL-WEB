@@ -77,10 +77,8 @@ export type AreaRepository = {
   /** The box around the city's boundary: no street of the city lies outside it. Null for an unknown city. */
   importExtent: (osmRelationId: number) => Promise<TileBox | null>;
   /**
-   * The next cell to import (runners' cells first), or null when every cell is done. `ahead` skips that many
-   * cells: 1 is the cell that comes after the next one.
-   */
-  nextImportTile: (osmRelationId: number, ahead?: number) => Promise<ImportTile | null>;
+  /** The cells still to import, runners' cells first; empty when every cell is done. */
+  listImportTiles: (osmRelationId: number) => Promise<ImportTile[]>;
   /** Clips the streets to the cell and the boundary, splits them, and marks the cell done; all or nothing. */
   importTile: (osmRelationId: number, tile: ImportTile, streets: AreaStreet[], fetchMs?: number) => Promise<number>;
   /** Pairs twin carriageways, stores the city's street length (it becomes "ready") and drops the grid. */
@@ -102,12 +100,23 @@ export type AreaRepository = {
 const toLineGeoJson = (coordinates: Position[]) => ({ type: "LineString", coordinates });
 
 /**
+ * Cells of the grid twins are looked for in, in degrees: two middles within 0.001° of each other lie in the same cell
+ * or neighbouring ones, with room to spare for rounding.
+ */
+const TWIN_CELL_DEGREES = 0.0011;
+
+/**
  * Stores the twin carriageways of a city's streets: same name, parallel, alongside each other ({@link TWIN_RULES}).
  * The same test as the planner's `twinSegments`, on the same quantities (midpoints, end-to-end bearing).
+ *
+ * Pairing every piece with every piece of the same name took 57 s in Houston, whose avenues run in thousands of
+ * pieces: 44 million pairs to keep 65,000. Two cheap sieves come first, and only drop pairs the test refuses
+ * (ADR 0085): the same name in neighbouring cells of a small grid, then middles no further apart than the test
+ * allows, `maxApartMeters` across and the longest half-piece along, measured flat with a tenth to spare.
  */
 function insertTwinsSql(osmRelationId: number) {
   return sql`
-    WITH line AS (
+    WITH line AS MATERIALIZED (
       SELECT id, name, path,
              ST_LineInterpolatePoint(path, 0.5) AS middle,
              degrees(ST_Azimuth(ST_StartPoint(path)::geography, ST_EndPoint(path)::geography)) AS bearing,
@@ -115,11 +124,35 @@ function insertTwinsSql(osmRelationId: number) {
       FROM street_segments
       WHERE area_id = ${osmRelationId} AND counts_for_coverage AND name IS NOT NULL
         AND NOT ST_Equals(ST_StartPoint(path), ST_EndPoint(path))
+    ),
+    reach AS MATERIALIZED (
+      SELECT 1.1 * sqrt(power(${TWIN_RULES.maxApartMeters}, 2) + power(coalesce(max(half), 0), 2)) AS meters FROM line
+    ),
+    cell AS MATERIALIZED (
+      SELECT id, name, middle,
+             floor(ST_X(middle) / ${TWIN_CELL_DEGREES})::int AS x, floor(ST_Y(middle) / ${TWIN_CELL_DEGREES})::int AS y
+      FROM line
+    ),
+    near AS MATERIALIZED (
+      SELECT here.id AS line_id, there.id AS other_id
+      FROM cell AS here
+      -- One integer key per name and cell, the neighbouring cells' keys on the other side: a plain hash join.
+      JOIN (
+        SELECT id, name, middle, hashtextextended(name || ':' || (x + dx) || ':' || (y + dy), 0) AS key
+        FROM cell, (VALUES (-1), (0), (1)) AS step_x(dx), (VALUES (-1), (0), (1)) AS step_y(dy)
+      ) AS there ON there.key = hashtextextended(here.name || ':' || here.x || ':' || here.y, 0)
+      CROSS JOIN reach
+      WHERE there.name = here.name AND there.id <> here.id AND ST_DWithin(here.middle, there.middle, 0.001)
+        AND 111320 * sqrt(
+              power((ST_X(there.middle) - ST_X(here.middle)) * cos(radians(ST_Y(here.middle))), 2)
+                + power(ST_Y(there.middle) - ST_Y(here.middle), 2)
+            ) <= reach.meters
     )
     INSERT INTO street_segment_twins (segment_id, twin_id)
     SELECT line.id, other.id
-    FROM line
-    JOIN line AS other ON other.name = line.name AND other.id <> line.id AND ST_DWithin(line.middle, other.middle, 0.001)
+    FROM near
+    JOIN line ON line.id = near.line_id
+    JOIN line AS other ON other.id = near.other_id
     CROSS JOIN LATERAL (
       SELECT ST_Distance(line.middle::geography, other.middle::geography) AS apart,
              radians(degrees(ST_Azimuth(line.middle::geography, other.middle::geography)) - line.bearing) AS heading
@@ -144,10 +177,13 @@ async function pairTwins(transaction: Transaction, osmRelationId: number): Promi
     WHERE segment_id IN (SELECT id FROM street_segments WHERE area_id = ${osmRelationId})
   `);
   // The streets were written a moment ago, so the planner has no figures on them and pairs every named piece
-  // with every other one by one: 28 s for Lyon, against 0.7 s once it may not (ADR 0081).
+  // with every other one by one: 28 s for Lyon, against 0.7 s once it may not (ADR 0081). Compiling the statement
+  // took longer than running it for a town: about a second against 40 ms (ADR 0085).
   await transaction.execute(sql`SET LOCAL enable_nestloop = off`);
+  await transaction.execute(sql`SET LOCAL jit = off`);
   const rows = await transaction.execute(sql`${insertTwinsSql(osmRelationId)} RETURNING segment_id`);
   await transaction.execute(sql`SET LOCAL enable_nestloop = on`);
+  await transaction.execute(sql`RESET jit`);
   return rows.length;
 }
 
@@ -425,8 +461,8 @@ export function createAreaRepository(
       `);
       return row ?? null;
     },
-    async nextImportTile(osmRelationId, ahead = 0) {
-      const [row] = await database.execute<{
+    async listImportTiles(osmRelationId) {
+      const rows = await database.execute<{
         tile_x: number;
         tile_y: number;
         priority: number;
@@ -435,15 +471,13 @@ export function createAreaRepository(
         SELECT tile_x, tile_y, priority, tile_degrees FROM city_import_tiles
         WHERE osm_relation_id = ${osmRelationId} AND status = 'pending'
         ORDER BY priority DESC, tile_y, tile_x
-        LIMIT 1 OFFSET ${ahead}
       `);
-      if (!row) return null;
-      return {
+      return rows.map((row) => ({
         x: row.tile_x,
         y: row.tile_y,
         priority: row.priority,
         box: tileBox(row.tile_x, row.tile_y, row.tile_degrees),
-      };
+      }));
     },
     async importTile(osmRelationId, tile, streets, fetchMs) {
       return database.transaction(async (transaction) => {

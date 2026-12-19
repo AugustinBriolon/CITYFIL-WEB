@@ -157,37 +157,23 @@ describe("tiled city import", () => {
     expect(await importQueue.hasWork()).toBe(false);
   });
 
-  it("imports the cell a runner ran through first, credits it at once, and resumes the rest later", async () => {
+  it("imports a town smaller than a cell in one answer even with no time left, and credits the runner", async () => {
     const runner = await eastRunner();
     const { overpass, boxes } = fakeOverpass();
     await importQueue.enqueueMissing([{ osmRelationId: CITY, name: "Tileville" }]);
-    const clock = { now: 0 };
-    // No budget at all: one cell per call.
-    const service = queueService(overpass, clock, 0);
+    // No budget at all: a call still moves the import on by one answer (ADR 0085).
+    const service = queueService(overpass, { now: 0 }, 0);
 
-    expect(await service.processNext()).toEqual({ imported: false, cityName: "Tileville", hasMore: true });
-    // A town smaller than a cell is asked for whole (ADR 0081); the runner's cell is still the first one stored.
+    expect(await service.processNext()).toEqual({ imported: true, cityName: "Tileville", hasMore: false });
+    // A town smaller than a cell is asked for whole (ADR 0081), and its three cells are stored from that answer.
     expect(boxes).toHaveLength(1);
     expect(boxes[0]!.west).toBeCloseTo(2, 9);
 
     const [city] = await coverage.listCityCoverage(runner.id);
-    // Streets the runner covered are known already; the percentage waits for the whole city.
-    expect(city!.status).toBe("pending");
+    expect(city!.status).toBe("ready");
+    expect(city!.importProgress).toBeNull();
     expect(city!.coveredMeters).toBeGreaterThan(500);
-    expect(city!.importProgress).toBeCloseTo(1 / 3, 5);
-    expect(await areas.hasStreetsImported(CITY)).toBe(false);
-    expect(await importQueue.hasWorkForUser(runner.id)).toBe(true);
-
-    expect((await service.processNext()).imported).toBe(false);
-    expect((await service.processNext()).imported).toBe(false);
-    // Every cell is in: this call only finishes the city.
-    expect(await service.processNext()).toEqual({ imported: true, cityName: "Tileville", hasMore: false });
-    expect(boxes).toHaveLength(3);
-
-    const [ready] = await coverage.listCityCoverage(runner.id);
-    expect(ready!.status).toBe("ready");
-    expect(ready!.importProgress).toBeNull();
-    expect(ready!.coveredMeters).toBeCloseTo(city!.coveredMeters, 0);
+    expect(await importQueue.hasWorkForUser(runner.id)).toBe(false);
   });
 
   it("revives a stalled import once, and an exhausted one only after a rest", async () => {

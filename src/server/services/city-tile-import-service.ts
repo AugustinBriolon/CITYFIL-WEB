@@ -1,11 +1,13 @@
+import { createGate, forEachInLanes } from "@/lib/in-lanes";
 import { matchInLanes } from "@/server/coverage/match-lanes";
-import type { OverpassClient } from "@/server/osm/overpass-client";
+import { SLOTS_PER_INSTANCE, type OverpassClient } from "@/server/osm/overpass-client";
 import {
   boxWithin,
   fitsOneCell,
   type AreaRepository,
   type AreaStreet,
   type ImportTile,
+  type TileBox,
 } from "@/server/repositories/area-repository";
 import type { CoverageRepository } from "@/server/repositories/coverage-repository";
 
@@ -17,8 +19,8 @@ export type TileImportProgress = {
 
 export type CityTileImportService = {
   /**
-   * Imports a city's streets one grid cell at a time until it is complete or `shouldStop` says the
-   * invocation is out of time. Safe to call again: it resumes at the next cell.
+   * Imports a city's streets until it is complete or `shouldStop` says the invocation is out of time. Safe to call
+   * again: it resumes at the cells still to come.
    * With `matchRuns` false, the runs through a finished city are left pending for the caller, who matches them
    * once for every city it imports: neighbouring towns share most of their runs (ADR 0082).
    */
@@ -28,25 +30,97 @@ export type CityTileImportService = {
 /** Rematch batches after a city's last cell — leftover pending runs continue via the city pipeline. */
 export const MATCH_BATCHES_AFTER_IMPORT = 8;
 
+/**
+ * Overpass answers a city is asked in, at most, whatever its size: a dozen, so that a commune of 2,650 cells is
+ * asked as few times as one of 30, and every answer stays a fraction of the whole (ADR 0085).
+ */
+export const MAX_FETCH_BLOCKS = 12;
+/** Answers awaited at once: the slots of one instance, the others being only there for when it refuses (ADR 0085). */
+export const FETCHES_IN_FLIGHT = SLOTS_PER_INSTANCE;
+/** Cells stored at once: each holds one of the pool's connections. */
+const STORES_IN_FLIGHT = 2;
+
+/** Cells fetched together: one Overpass answer, stored cell by cell. */
+export type FetchBlock = { box: TileBox; tiles: ImportTile[] };
+
+/**
+ * Groups the cells into squares of `side` cells, the smallest side that makes at most `maxBlocks` squares, and asks
+ * each square for the part of it the city reaches into. Runners' cells come first. A city no larger than a cell is
+ * asked once, however many cells it straddles (ADR 0081).
+ */
+export function planFetchBlocks(
+  tiles: readonly ImportTile[],
+  extent: TileBox | null,
+  maxBlocks: number = MAX_FETCH_BLOCKS,
+): FetchBlock[] {
+  if (tiles.length === 0) return [];
+  if (extent && fitsOneCell(extent)) return [{ box: extent, tiles: [...tiles] }];
+  // A square holds side² cells at most: any smaller side makes too many squares.
+  for (let side = Math.max(1, Math.floor(Math.sqrt(tiles.length / maxBlocks))); ; side++) {
+    const squares = new Map<string, ImportTile[]>();
+    for (const tile of tiles) {
+      const key = `${Math.floor(tile.x / side)}:${Math.floor(tile.y / side)}`;
+      const square = squares.get(key);
+      if (square) square.push(tile);
+      else squares.set(key, [tile]);
+    }
+    if (squares.size > maxBlocks) continue;
+    return [...squares.values()]
+      .map((square) => {
+        const cells = boundingBox(square.map((tile) => tile.box));
+        return { box: extent ? boxWithin(cells, extent) : cells, tiles: square };
+      })
+      .sort((a, b) => topPriority(b) - topPriority(a));
+  }
+}
+
+function boundingBox(boxes: readonly TileBox[]): TileBox {
+  return {
+    west: Math.min(...boxes.map((box) => box.west)),
+    south: Math.min(...boxes.map((box) => box.south)),
+    east: Math.max(...boxes.map((box) => box.east)),
+    north: Math.max(...boxes.map((box) => box.north)),
+  };
+}
+
+const topPriority = (block: FetchBlock) => Math.max(...block.tiles.map((tile) => tile.priority));
+
+/**
+ * The streets of an answer that reach into a cell's box. A cell clips what it is given to itself, so a street that
+ * misses its box would leave nothing: handing it only these stores the same streets, without clipping the whole
+ * answer once per cell.
+ */
+export function streetsInBox(streets: readonly AreaStreet[], box: TileBox): AreaStreet[] {
+  return streets.filter((street) => {
+    let west = Infinity;
+    let south = Infinity;
+    let east = -Infinity;
+    let north = -Infinity;
+    for (const [longitude, latitude] of street.coordinates) {
+      west = Math.min(west, longitude!);
+      east = Math.max(east, longitude!);
+      south = Math.min(south, latitude!);
+      north = Math.max(north, latitude!);
+    }
+    return west <= box.east && east >= box.west && south <= box.north && north >= box.south;
+  });
+}
+
 type Dependencies = {
   overpass: Pick<OverpassClient, "fetchBoundary" | "fetchStreetsInBox">;
   areas: Pick<
     AreaRepository,
-    "hasImportTiles" | "startTiledImport" | "importExtent" | "nextImportTile" | "importTile" | "finishTiledImport"
+    "hasImportTiles" | "startTiledImport" | "importExtent" | "listImportTiles" | "importTile" | "finishTiledImport"
   >;
   coverage: Pick<CoverageRepository, "markActivitiesPendingInBox" | "matchPendingActivities">;
   now?: () => number;
 };
 
 /**
- * A whole city in one Overpass answer and one PostGIS statement stops fitting in a serverless invocation
- * once the city is large. Cell by cell, every step is small whatever the city's size, a cut-off loses one
- * cell at most, and the cells the runners ran through go first: their streets are matched while the rest
- * of the city is still on its way.
- *
- * A cell is asked only for the part of it the city reaches into: a commune is a small corner of its cells, and the
- * rest of each answer was thrown away. A city no larger than one cell is asked for once, for all its cells
- * (ADR 0081).
+ * A city is stored cell by cell (ADR 0024): every step stays small, and a cut-off loses nothing stored. It is not
+ * asked of Overpass cell by cell: one cell at a time, a large city took minutes and a vast one hours. Its cells are
+ * asked in a dozen squares at most, side by side across the public instances, and each answer is stored in the
+ * cells it covers (ADR 0085).
  */
 export function createCityTileImportService({
   overpass,
@@ -61,50 +135,42 @@ export function createCityTileImportService({
       }
 
       const extent = await areas.importExtent(osmRelationId);
-      const sharesOneAnswer = extent != null && fitsOneCell(extent);
-      /** Answers asked for and not yet stored, by cell; a small city's cells share one, under one key. */
-      const answers = new Map<string, Promise<{ streets: AreaStreet[]; fetchMs: number }>>();
-      const ask = (tile: ImportTile) => {
-        const key = sharesOneAnswer ? "city" : `${tile.x}:${tile.y}`;
-        let answer = answers.get(key);
-        if (!answer) {
-          const asked = now();
-          const box = sharesOneAnswer ? extent : extent ? boxWithin(tile.box, extent) : tile.box;
-          answer = overpass.fetchStreetsInBox(box).then((streets) => ({ streets, fetchMs: Math.round(now() - asked) }));
-          // Awaited when its cell comes up, where a failure is thrown: until then it must not go unhandled.
-          answer.catch(() => {});
-          answers.set(key, answer);
-        }
-        return { key, answer };
-      };
-
+      const blocks = planFetchBlocks(await areas.listImportTiles(osmRelationId), extent);
+      const store = createGate(STORES_IN_FLIGHT);
       let tilesImported = 0;
-      for (;;) {
-        const tile = await areas.nextImportTile(osmRelationId);
-        if (!tile) break;
+      let marked = 0;
+      let started = 0;
+      let stopped = false;
 
-        const { key, answer } = ask(tile);
-        // The cell after this one is asked for while this one is fetched and stored.
-        const following = await areas.nextImportTile(osmRelationId, 1);
-        if (following) ask(following);
-        const { streets, fetchMs } = await answer;
-        if (!sharesOneAnswer) answers.delete(key);
-        await areas.importTile(osmRelationId, tile, streets, fetchMs);
-        tilesImported += 1;
-        // Runs matched before this cell arrived found no street here. Only those through the city's part of the
-        // cell: the rest of the cell is other towns, whose runs gain nothing from this one (ADR 0082).
-        const cityPart = extent ? boxWithin(tile.box, extent) : tile.box;
-        const marked = await coverage.markActivitiesPendingInBox(osmRelationId, cityPart);
-        // A small city's cells land together: its runs are matched once, after the last one. A large city's
-        // cells take their time: the runner sees each one's streets as it lands.
-        const stop = shouldStop();
-        if (marked > 0 && (!sharesOneAnswer || (stop && matchRuns))) await coverage.matchPendingActivities();
+      await forEachInLanes(blocks, FETCHES_IN_FLIGHT, async (block) => {
+        // No new question once out of time, but always the first: every call moves the import on. Answers already
+        // asked for are still stored.
+        if (started > 0 && shouldStop()) {
+          stopped = true;
+          return;
+        }
+        started += 1;
+        const asked = now();
+        const streets = await overpass.fetchStreetsInBox(block.box);
+        const fetchMs = Math.round(now() - asked);
+        await forEachInLanes(block.tiles, STORES_IN_FLIGHT, (tile) =>
+          store(async () => {
+            await areas.importTile(osmRelationId, tile, streetsInBox(streets, tile.box), fetchMs);
+            tilesImported += 1;
+            // Runs matched before this cell arrived found no street here. Only those through the city's part of
+            // the cell: the rest of the cell is other towns, whose runs gain nothing from this one (ADR 0082).
+            marked += await coverage.markActivitiesPendingInBox(
+              osmRelationId,
+              extent ? boxWithin(tile.box, extent) : tile.box,
+            );
+          }),
+        );
+      });
 
-        // No pause before the next cell: public Overpass instances limit query slots, not rate (ADR 0033). One
-        // import holds two at most: this cell's answer and the next one's (ADR 0081).
-        if (stop) return { done: false, tilesImported };
+      if (stopped) {
+        if (marked > 0 && matchRuns) await coverage.matchPendingActivities();
+        return { done: false, tilesImported };
       }
-
       await areas.finishTiledImport(osmRelationId);
       if (matchRuns) await matchInLanes(() => coverage.matchPendingActivities(), MATCH_BATCHES_AFTER_IMPORT);
       return { done: true, tilesImported };

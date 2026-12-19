@@ -54,7 +54,7 @@ function harness({
       return pending.length;
     }),
     importExtent: vi.fn(async () => null),
-    nextImportTile: vi.fn(async () => pending[0] ?? null),
+    listImportTiles: vi.fn(async () => [...pending]),
     importTile: vi.fn(async () => {
       pending.shift();
       return 1;
@@ -114,10 +114,10 @@ describe("createCityImportQueueService", () => {
     expect(overpass.fetchStreetsInBox).toHaveBeenCalledTimes(2);
     expect(areas.finishTiledImport).toHaveBeenCalledWith(91738);
     expect(importQueue.complete).toHaveBeenCalledWith(91738);
-    // Only the cell runs pass through is rematched on the spot; the final rematch follows the last cell, in three
-    // lanes that each find nothing left.
+    // Every cell sends its runs back to matching; they are matched once, after the last cell, in three lanes that
+    // each find nothing left.
     expect(coverage.markActivitiesPendingInBox).toHaveBeenCalledTimes(2);
-    expect(coverage.matchPendingActivities).toHaveBeenCalledTimes(1 + MATCH_LANES);
+    expect(coverage.matchPendingActivities).toHaveBeenCalledTimes(MATCH_LANES);
   });
 
   it("hands a city too large for the time budget back to the queue, unfinished", async () => {

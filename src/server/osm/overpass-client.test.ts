@@ -12,6 +12,7 @@ import {
   buildStreetsInBoxQuery,
   toPlaceShape,
   createOverpassClient,
+  SLOTS_PER_INSTANCE,
 } from "./overpass-client";
 
 const cityResponse = {
@@ -306,6 +307,34 @@ describe("instance fallback", () => {
 
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([endpoints[0], endpoints[1], endpoints[1]]);
     expect(wait).not.toHaveBeenCalled();
+  });
+
+  it("keeps two requests at most open on an instance, across clients, and waits for it rather than another", async () => {
+    const open = new Map<string, number>();
+    let most = 0;
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const fetchMock = vi.fn<typeof fetch>(async (url) => {
+      const host = String(url);
+      open.set(host, (open.get(host) ?? 0) + 1);
+      most = Math.max(most, open.get(host)!);
+      await held;
+      open.set(host, open.get(host)! - 1);
+      return Response.json({ elements: [] });
+    });
+    const box = { west: 2, south: 48, east: 2.1, north: 48.1 };
+    const first = createOverpassClient({ fetch: fetchMock, endpoints });
+    const second = createOverpassClient({ fetch: fetchMock, endpoints });
+
+    const answers = [1, 2, 3].flatMap(() => [first.fetchStreetsInBox(box), second.fetchStreetsInBox(box)]);
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(SLOTS_PER_INSTANCE));
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(fetchMock).toHaveBeenCalledTimes(SLOTS_PER_INSTANCE);
+    release();
+    await Promise.all(answers);
+
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(Array(6).fill(endpoints[0]));
+    expect(most).toBe(SLOTS_PER_INSTANCE);
   });
 
   it("treats a network failure and an unreadable answer as a busy instance", async () => {

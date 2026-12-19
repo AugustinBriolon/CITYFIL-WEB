@@ -313,9 +313,7 @@ describe("street reports in PostGIS", () => {
       await service.review(await reportId(ada.id, NEAR_CROSS), "approved");
 
       await areas.startTiledImport(city);
-      for (let tile = await areas.nextImportTile(AREA); tile; tile = await areas.nextImportTile(AREA)) {
-        await areas.importTile(AREA, tile, city.streets);
-      }
+      for (const tile of await areas.listImportTiles(AREA)) await areas.importTile(AREA, tile, city.streets);
       const imported = await areas.finishTiledImport(AREA);
 
       expect(imported.streetLengthMeters).toBeCloseTo(await wayMeters(MAIN_WAY), 3);
