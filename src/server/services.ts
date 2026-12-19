@@ -9,6 +9,7 @@ import { findBinding, findDurableObject, isCloudflareWorker } from "./hosts/clou
 import { countedFetch, isLowOnCalls } from "./jobs/call-budget";
 import { createNominatimClient } from "./osm/nominatim-client";
 import { createOverpassClient } from "./osm/overpass-client";
+import { createStreetCellStore, withStreetCells } from "./osm/street-cells";
 import { createAccountSummaryRepository } from "./repositories/account-summary-repository";
 import { createActivityRepository } from "./repositories/activity-repository";
 import { createAreaRepository } from "./repositories/area-repository";
@@ -60,6 +61,13 @@ function createCityStreetFiles(): CityStreetFiles | undefined {
   return bucket && createBoundCityStreetFiles(bucket);
 }
 
+/** Overpass, answered first from the street cells in the Worker's bucket when there is one (ADR 0087). */
+function createStreetSource(fetchImpl: typeof fetch) {
+  const overpass = createOverpassClient({ fetch: fetchImpl });
+  const bucket = findBinding<StreetBucket>("CITY_STREETS");
+  return bucket ? withStreetCells(overpass, createStreetCellStore(bucket)) : overpass;
+}
+
 function buildServices(database: Database) {
   const env = getServerEnv();
   const now = () => new Date();
@@ -76,7 +84,7 @@ function buildServices(database: Database) {
   const userCities = createUserCityRepository(database);
   const importQueue = createCityImportQueueRepository(database);
   const nominatim = createNominatimClient({ fetch: countedFetch });
-  const overpass = createOverpassClient({ fetch: countedFetch });
+  const overpass = createStreetSource(countedFetch);
   const strava = createStravaClient({
     clientId: env.STRAVA_CLIENT_ID,
     clientSecret: env.STRAVA_CLIENT_SECRET,
