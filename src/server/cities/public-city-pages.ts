@@ -17,13 +17,21 @@ import type {
   RouteStart,
 } from "@/server/repositories/public-city-repository";
 import type { PublicCityBoard } from "@/server/services/conquest-service";
+import { findBinding } from "@/server/hosts/cloudflare";
 import { getServices } from "@/server/services";
+import type { StreetBucket } from "@/server/streets/bound-city-street-files";
 
+import { createBucketCache } from "./bucket-cache";
 import { readCityGuide } from "./city-guides";
 
 /** City pages change when runners run: a day is fresh enough, and keeps public traffic off the database. */
 const ONE_DAY_SECONDS = 86_400;
-const CACHE = { revalidate: ONE_DAY_SECONDS, tags: ["public-cities"] };
+/** In the Worker's bucket, past deploys (ADR 0088); in Next's own cache elsewhere. */
+const cached = createBucketCache({
+  findBucket: () => findBinding<StreetBucket>("CITY_STREETS"),
+  fallback: (compute, name, maxAgeSeconds) =>
+    unstable_cache(compute, [name], { revalidate: maxAgeSeconds, tags: ["public-cities"] }),
+});
 /** A newcomer's loop only changes when the city's streets are re-imported: a week keeps crawlers from replanning it daily (ADR 0056). */
 export const ROUTE_REVALIDATE_SECONDS = 7 * ONE_DAY_SECONDS;
 const STREETS_SHOWN = 10;
@@ -58,14 +66,14 @@ const toListing = (city: PublicCity): CityListing => ({
 });
 
 /** Every city with a page. */
-export const listCityPages = unstable_cache(
-  async (): Promise<CityListing[]> => (await getServices().publicCities.listCities()).map(toListing),
-  ["city-pages"],
-  CACHE,
+export const listCityPages = cached("city-pages", ONE_DAY_SECONDS, async (): Promise<CityListing[]> =>
+  (await getServices().publicCities.listCities()).map(toListing),
 );
 
 /** The database part of a city page, cached a day. */
-export const loadCityFigures = unstable_cache(
+export const loadCityFigures = cached(
+  "city-page",
+  ONE_DAY_SECONDS,
   async (slug: string): Promise<Omit<CityPageData, "guide"> | null> => {
     const { publicCities, cityPlaces, conquest } = getServices();
     const city = await publicCities.findBySlug(slug);
@@ -88,8 +96,6 @@ export const loadCityFigures = unstable_cache(
       places: placesToShow(places),
     };
   },
-  ["city-page"],
-  CACHE,
 );
 
 /**
@@ -102,10 +108,10 @@ export async function loadCityPage(slug: string): Promise<CityPageData | null> {
 }
 
 /** The city's streets as an SVG path, for its map image. */
-export const loadCityStreetMap = unstable_cache(
+export const loadCityStreetMap = cached(
+  "city-street-map",
+  ONE_DAY_SECONDS,
   async (areaId: number): Promise<CityStreetMap | null> => getServices().publicCities.streetMap(areaId),
-  ["city-street-map"],
-  CACHE,
 );
 
 export type CityRouteData = { city: CityListing; kilometres: RouteKilometres; start: RouteStart; loop: NewcomerLoop };
@@ -115,7 +121,9 @@ export type CityRouteData = { city: CityListing; kilometres: RouteKilometres; st
  * the city is unknown, not indexable (no loop is planned for a page no search result points to) or has no street
  * to start from.
  */
-export const loadCityRoute = unstable_cache(
+export const loadCityRoute = cached(
+  "city-route",
+  ROUTE_REVALIDATE_SECONDS,
   async (slug: string, kilometres: RouteKilometres): Promise<CityRouteData | null> => {
     const { publicCities } = getServices();
     const found = await publicCities.findBySlug(slug);
@@ -125,8 +133,6 @@ export const loadCityRoute = unstable_cache(
     const loop = await publicCities.planNewcomerLoop(city.areaId, kilometres * 1000, start);
     return loop ? { city: toListing(city), kilometres, start, loop } : null;
   },
-  ["city-route"],
-  { ...CACHE, revalidate: ROUTE_REVALIDATE_SECONDS },
 );
 
 const RANKING_ROWS = 20;
@@ -134,13 +140,9 @@ const RANKING_ROWS = 20;
 export type CityRankingsData = CityRankings<CityListing> & { asOf: string };
 
 /** The city rankings page: computed once a day from every indexed city. */
-export const loadCityRankings = unstable_cache(
-  async (): Promise<CityRankingsData> => {
-    const cities = (await getServices().publicCities.listCities()).map(toListing).filter((city) => city.indexable);
-    const covered = await getServices().publicCities.communityCoveredMetersByCity(cities.map((city) => city.areaId));
-    const bySlug = new Map(cities.map((city) => [city.slug, covered.get(city.areaId) ?? 0]));
-    return { ...buildCityRankings(cities, bySlug, RANKING_ROWS), asOf: new Date().toISOString() };
-  },
-  ["city-rankings"],
-  CACHE,
-);
+export const loadCityRankings = cached("city-rankings", ONE_DAY_SECONDS, async (): Promise<CityRankingsData> => {
+  const cities = (await getServices().publicCities.listCities()).map(toListing).filter((city) => city.indexable);
+  const covered = await getServices().publicCities.communityCoveredMetersByCity(cities.map((city) => city.areaId));
+  const bySlug = new Map(cities.map((city) => [city.slug, covered.get(city.areaId) ?? 0]));
+  return { ...buildCityRankings(cities, bySlug, RANKING_ROWS), asOf: new Date().toISOString() };
+});
