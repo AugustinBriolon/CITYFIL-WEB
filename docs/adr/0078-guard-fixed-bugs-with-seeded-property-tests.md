@@ -47,5 +47,10 @@ Cheaper to write, but each example only covers the shape its author thought of.
   planned at that budget sometimes stopped short (seed 82; about 1 loop in 40 once Regenerate changed the salt): the
   estimate measured the loop planner at the longest budget, a walk `planOuting` never tried. `planOuting` now falls
   back to that exact walk when its own plans do not finish and the budget covers it.
+- Implicit planner invariants were probed the same way. Hold: a budget that finishes keeps finishing as it grows; a
+  finish estimate is never below the unfinished metres; an unfinished outing from 1 km stays within 1.2 times the ask.
+  Broken and fixed: the one-way finish estimate exceeded the finishing loop in 52 cities of 400, although a loop is a
+  one-way walk too; it now takes the shorter. Broken and pinned (`it.fails`): a longer budget can conquer fewer new
+  metres (6 cities in 400). Host redirects are proven loop-free by exhaustion over every host, page and setting.
 - Server rules that depend on the database or concurrency (limits under parallel saves, token refresh races) are not
   covered: they need integration tests.
