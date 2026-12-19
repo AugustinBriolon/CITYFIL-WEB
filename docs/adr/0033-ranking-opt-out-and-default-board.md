@@ -4,7 +4,8 @@ Date: 2026-12-02
 
 ## Status
 
-Accepted.
+Accepted. Amended by [ADR 0081](0081-ask-overpass-only-for-the-city-and-pair-twins-without-a-nested-loop.md): a cell
+asks only for the part of it inside the city, and one import holds two requests at most.
 
 ## Context
 
