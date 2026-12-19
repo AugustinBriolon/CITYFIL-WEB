@@ -121,7 +121,8 @@ function offStreetSteps(route: RunPlanRoute, streets: PlanSegment[], anchored: b
 
 const RUNS = 120;
 
-describe("run planner properties", () => {
+// Each property plans a hundred cities: 1 to 2 s here, three times that on a CI runner, past vitest's 5 s default.
+describe("run planner properties", { timeout: 30_000 }, () => {
   // bd7bc32 (no straight link to the city), cba9503 (junctions only where streets meet), 9059d94 (GPS approach),
   // 913f7ff (start and finish on the street), 2eefb7a (gaps kept), c86a88d (reach the city along streets).
   it("walks only along streets, plus at most a short link from the athlete", () => {
