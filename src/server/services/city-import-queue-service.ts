@@ -3,7 +3,7 @@ import type { CityImportQueueRepository } from "@/server/repositories/city-impor
 import type { OverpassClient } from "@/server/osm/overpass-client";
 import type { CoverageRepository } from "@/server/repositories/coverage-repository";
 
-import { createCityTileImportService } from "./city-tile-import-service";
+import { createCityTileImportService, MATCH_BATCHES_AFTER_IMPORT } from "./city-tile-import-service";
 
 export type CityImportQueueResult = {
   /** The city is complete (false while a large city is still partly imported). */
@@ -56,43 +56,67 @@ export function createCityImportQueueService({
 }: Dependencies): CityImportQueueService {
   const tileImport = createCityTileImportService({ areas, overpass, coverage, now });
 
+  async function matchRuns(batches: number) {
+    for (let batch = 0; batch < batches; batch++) {
+      const matched = await coverage.matchPendingActivities().catch((error: unknown) => {
+        console.error(error);
+        return 0;
+      });
+      if (matched === 0) break;
+    }
+  }
+
+  /** One queued city. `matchAfterCity` false leaves its runs pending for the caller to match. */
+  async function importNext(matchAfterCity: boolean): Promise<CityImportQueueResult> {
+    const job = await importQueue.claimNext();
+    if (!job) return { imported: false, cityName: null, hasMore: false };
+
+    try {
+      // Another athlete (or a previous job) may already have filled the shared street cache.
+      if (await areas.hasStreetsImported(job.osmRelationId)) {
+        await importQueue.complete(job.osmRelationId);
+        await coverage.matchPendingActivities().catch((error: unknown) => console.error(error));
+        return { imported: false, cityName: job.name, hasMore: await importQueue.hasWork() };
+      }
+
+      const deadline = now() + budgetMs;
+      const progress = await tileImport.advance(
+        job.osmRelationId,
+        () => now() >= deadline || isLowOnCalls(),
+        matchAfterCity,
+      );
+      if (!progress.done) {
+        await importQueue.release(job.osmRelationId);
+        return { imported: false, cityName: job.name, hasMore: true };
+      }
+      await importQueue.complete(job.osmRelationId);
+      return { imported: true, cityName: job.name, hasMore: await importQueue.hasWork() };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      console.error(`Failed to import city ${job.osmRelationId} (${job.name}):`, error);
+      await importQueue.fail(job.osmRelationId, message);
+      return { imported: false, cityName: job.name, hasMore: await importQueue.hasWork() };
+    }
+  }
+
   const service: CityImportQueueService = {
     async drain(shouldStop) {
       for (let claimed = 0; ;) {
-        const result = await service.processNext();
+        const result = await importNext(false);
         if (result.cityName !== null) claimed += 1;
-        if (!result.hasMore || shouldStop() || isLowOnCalls()) return { ...result, claimed };
+        if (!result.hasMore || shouldStop() || isLowOnCalls()) {
+          // Once for all the cities of this drain: a run through three neighbouring towns is matched one time,
+          // not three. As many batches as each city would have had; the rest continue via the city pipeline.
+          await matchRuns(claimed * MATCH_BATCHES_AFTER_IMPORT);
+          return { ...result, claimed };
+        }
       }
     },
     async hasWork() {
       return importQueue.hasWork();
     },
     async processNext() {
-      const job = await importQueue.claimNext();
-      if (!job) return { imported: false, cityName: null, hasMore: false };
-
-      try {
-        // Another athlete (or a previous job) may already have filled the shared street cache.
-        if (await areas.hasStreetsImported(job.osmRelationId)) {
-          await importQueue.complete(job.osmRelationId);
-          await coverage.matchPendingActivities().catch((error: unknown) => console.error(error));
-          return { imported: false, cityName: job.name, hasMore: await importQueue.hasWork() };
-        }
-
-        const deadline = now() + budgetMs;
-        const progress = await tileImport.advance(job.osmRelationId, () => now() >= deadline || isLowOnCalls());
-        if (!progress.done) {
-          await importQueue.release(job.osmRelationId);
-          return { imported: false, cityName: job.name, hasMore: true };
-        }
-        await importQueue.complete(job.osmRelationId);
-        return { imported: true, cityName: job.name, hasMore: await importQueue.hasWork() };
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        console.error(`Failed to import city ${job.osmRelationId} (${job.name}):`, error);
-        await importQueue.fail(job.osmRelationId, message);
-        return { imported: false, cityName: job.name, hasMore: await importQueue.hasWork() };
-      }
+      return importNext(true);
     },
     async hasWorkForUser(userId) {
       return importQueue.hasWorkForUser(userId);

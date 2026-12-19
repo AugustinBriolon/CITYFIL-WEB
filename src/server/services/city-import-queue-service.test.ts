@@ -153,6 +153,32 @@ describe("createCityImportQueueService", () => {
     expect(importQueue.claimNext).toHaveBeenCalledTimes(3);
   });
 
+  it("matches runs once for all the cities of a drain, after the last one", async () => {
+    const { service, importQueue, areas, coverage } = harness({ tiles: [tile(0), tile(1)] });
+    // Two cities in the queue; no run crosses a cell on its own.
+    vi.mocked(importQueue.hasWork).mockResolvedValueOnce(true).mockResolvedValue(false);
+    vi.mocked(coverage.markActivitiesPendingInBox).mockResolvedValue(0);
+    vi.mocked(coverage.matchPendingActivities).mockResolvedValueOnce(32).mockResolvedValue(0);
+
+    expect(await service.drain(() => false)).toMatchObject({ claimed: 2 });
+
+    // One batch with runs, one empty: matched after each city, the second city would have asked a third time.
+    expect(coverage.matchPendingActivities).toHaveBeenCalledTimes(2);
+    const lastFinish = vi.mocked(areas.finishTiledImport).mock.invocationCallOrder.at(-1)!;
+    const firstMatch = vi.mocked(coverage.matchPendingActivities).mock.invocationCallOrder[0]!;
+    expect(areas.finishTiledImport).toHaveBeenCalledTimes(2);
+    expect(firstMatch).toBeGreaterThan(lastFinish);
+  });
+
+  it("matches a city's runs right away when it is imported on its own", async () => {
+    const { service, coverage } = harness({ tiles: [tile(0), tile(1)] });
+    vi.mocked(coverage.markActivitiesPendingInBox).mockResolvedValue(0);
+
+    await service.processNext();
+
+    expect(coverage.matchPendingActivities).toHaveBeenCalled();
+  });
+
   it("reports no claim when every waiting city is held back", async () => {
     const { service, importQueue } = harness({ tiles: [], imported: true });
     vi.mocked(importQueue.claimNext).mockResolvedValue(null);

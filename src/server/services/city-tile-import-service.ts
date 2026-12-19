@@ -18,12 +18,14 @@ export type CityTileImportService = {
   /**
    * Imports a city's streets one grid cell at a time until it is complete or `shouldStop` says the
    * invocation is out of time. Safe to call again: it resumes at the next cell.
+   * With `matchRuns` false, the runs through a finished city are left pending for the caller, who matches them
+   * once for every city it imports: neighbouring towns share most of their runs (ADR 0082).
    */
-  advance: (osmRelationId: number, shouldStop: () => boolean) => Promise<TileImportProgress>;
+  advance: (osmRelationId: number, shouldStop: () => boolean, matchRuns?: boolean) => Promise<TileImportProgress>;
 };
 
-/** Rematch batches after the last cell — leftover pending runs continue via the city pipeline. */
-const MATCH_BATCHES_AFTER_IMPORT = 4;
+/** Rematch batches after a city's last cell — leftover pending runs continue via the city pipeline. */
+export const MATCH_BATCHES_AFTER_IMPORT = 4;
 
 type Dependencies = {
   overpass: Pick<OverpassClient, "fetchBoundary" | "fetchStreetsInBox">;
@@ -52,7 +54,7 @@ export function createCityTileImportService({
   now = Date.now,
 }: Dependencies): CityTileImportService {
   return {
-    async advance(osmRelationId, shouldStop) {
+    async advance(osmRelationId, shouldStop, matchRuns = true) {
       if (!(await areas.hasImportTiles(osmRelationId))) {
         await areas.startTiledImport(await overpass.fetchBoundary(osmRelationId));
       }
@@ -88,17 +90,22 @@ export function createCityTileImportService({
         if (!sharesOneAnswer) answers.delete(key);
         await areas.importTile(osmRelationId, tile, streets, fetchMs);
         tilesImported += 1;
-        // Runs matched before this cell arrived found no street here.
-        const marked = await coverage.markActivitiesPendingInBox(osmRelationId, tile.box);
-        if (marked > 0) await coverage.matchPendingActivities();
+        // Runs matched before this cell arrived found no street here. Only those through the city's part of the
+        // cell: the rest of the cell is other towns, whose runs gain nothing from this one (ADR 0082).
+        const cityPart = extent ? boxWithin(tile.box, extent) : tile.box;
+        const marked = await coverage.markActivitiesPendingInBox(osmRelationId, cityPart);
+        // A small city's cells land together: its runs are matched once, after the last one. A large city's
+        // cells take their time: the runner sees each one's streets as it lands.
+        const stop = shouldStop();
+        if (marked > 0 && (!sharesOneAnswer || (stop && matchRuns))) await coverage.matchPendingActivities();
 
         // No pause before the next cell: public Overpass instances limit query slots, not rate (ADR 0033). One
         // import holds two at most: this cell's answer and the next one's (ADR 0081).
-        if (shouldStop()) return { done: false, tilesImported };
+        if (stop) return { done: false, tilesImported };
       }
 
       await areas.finishTiledImport(osmRelationId);
-      for (let batch = 0; batch < MATCH_BATCHES_AFTER_IMPORT; batch++) {
+      for (let batch = 0; matchRuns && batch < MATCH_BATCHES_AFTER_IMPORT; batch++) {
         if ((await coverage.matchPendingActivities()) === 0) break;
       }
       return { done: true, tilesImported };
