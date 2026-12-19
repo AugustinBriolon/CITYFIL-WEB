@@ -1,10 +1,10 @@
-import { gzipSync } from "node:zlib";
+import { gunzipSync, gzipSync } from "node:zlib";
 
 import { describe, expect, it, vi } from "vitest";
 
 import { forAll } from "@tests/property";
 
-import { tileBox, type TileBox } from "@/server/repositories/area-repository";
+import { tileBox, type AreaStreet, type TileBox } from "@/server/repositories/area-repository";
 
 import {
   cellsCovering,
@@ -48,17 +48,25 @@ describe("street cells", () => {
             random.int(-900_000_000, 900_000_000) / 1e7,
           ]),
         ]),
-      (rows) => expect(decodeStreetCell(encodeStreetCell(rows))).toEqual(rows),
+      (rows) => expect(decodeStreetCell(encodeStreetCell(rows))).toEqual([...rows].sort((a, b) => a[0] - b[0])),
     );
   });
 
   it("refuses a cell that is not what the builder writes", () => {
-    const encode = (value: unknown) => gzipSync(JSON.stringify(value));
-    expect(() => decodeStreetCell(encode({}))).toThrow();
-    expect(() => decodeStreetCell(encode([[1, null, "residential", [1, 2]]]))).toThrow();
-    expect(() => decodeStreetCell(encode([[1, null, "residential", [1, 2, "3", 4]]]))).toThrow();
-    expect(() => decodeStreetCell(encode([[1.5, null, "residential", [1, 2, 3, 4]]]))).toThrow();
-    expect(decodeStreetCell(encode([]))).toEqual([]);
+    const cell = gunzipSync(
+      encodeStreetCell([
+        way(1, [
+          [2.3, 48.8],
+          [2.31, 48.81],
+        ]),
+      ]),
+    );
+    const broken = (bytes: Uint8Array) => () => decodeStreetCell(gzipSync(bytes));
+    expect(broken(cell.subarray(0, cell.length - 1))).toThrow("Malformed");
+    expect(broken(Uint8Array.from([...cell, 0]))).toThrow("Malformed");
+    expect(broken(Uint8Array.from([0, 0, 255, 255, 255, 255, 15]))).toThrow("Malformed");
+    expect(broken(Uint8Array.from([255, 255, 255, 255, 255, 255, 255, 255, 1]))).toThrow("Malformed");
+    expect(decodeStreetCell(encodeStreetCell([]))).toEqual([]);
   });
 
   it("covers a box with the cells it reaches into, not the ones it only touches", () => {
@@ -111,8 +119,8 @@ describe("street cells", () => {
   });
 
   it("asks Overpass for a box the cells cannot answer, and only then", async () => {
-    const fromOverpass = [{ osmWayId: 9, name: null, highway: "residential", coordinates: [] }];
-    const overpass = { fetchStreetsInBox: vi.fn(async (_box: TileBox) => fromOverpass) };
+    const fromOverpass: AreaStreet[] = [{ osmWayId: 9, name: null, highway: "residential", coordinates: [] }];
+    const overpass = { fetchStreetsInBox: vi.fn<(box: TileBox) => Promise<AreaStreet[]>>(async () => fromOverpass) };
     const built = tileBox(23, 488, 0.1);
     const source = withStreetCells(overpass, {
       fetchStreetsInBox: async (box) => {

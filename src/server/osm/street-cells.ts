@@ -6,60 +6,112 @@ import type { OverpassClient } from "@/server/osm/overpass-client";
 import { IMPORT_TILE_DEGREES, type AreaStreet, type TileBox } from "@/server/repositories/area-repository";
 import type { StreetBucket } from "@/server/streets/bound-city-street-files";
 
+/** One way of a cell: OSM id, name, highway, [longitude, latitude] positions. */
+export type StreetCellRow = [osmWayId: number, name: string | null, highway: string, coordinates: [number, number][]];
+
 /**
  * The streets Overpass would answer for a 0.1° cell, built ahead from an OpenStreetMap extract and kept in the
  * bucket (ADR 0087): one object read instead of a question to a public instance that takes 4 to 45 s, or refuses.
  */
-/** One way of a cell: OSM id, name, highway, [longitude, latitude] positions. */
-export type StreetCellRow = [osmWayId: number, name: string | null, highway: string, coordinates: [number, number][]];
+export const streetCellKey = (x: number, y: number) => `osm-cells/${x}/${y}.bin.gz`;
 
-export const streetCellKey = (x: number, y: number) => `osm-cells/${x}/${y}.json.gz`;
+/** OSM stores positions to the 7th decimal: as integers they come back exactly. */
+export const POSITION_SCALE = 1e7;
 
-/** OSM stores positions to the 7th decimal: as integers, each one a step from the last, a cell reads 4× faster. */
-const SCALE = 1e7;
-
+/**
+ * A cell in bytes (ADR 0087): the names and highway types once each, then every way by id, as the step from the last
+ * id, the indexes of its name and type, and its positions as steps from the previous position, all as varints. A
+ * third lighter than the same steps in JSON, and read 2.5 times faster.
+ */
 export function encodeStreetCell(rows: readonly StreetCellRow[]): Uint8Array {
-  return gzipSync(
-    JSON.stringify(
-      rows.map(([osmWayId, name, highway, coordinates]) => {
-        const steps: number[] = [];
-        let [lastX, lastY] = [0, 0];
-        for (const [longitude, latitude] of coordinates) {
-          const [x, y] = [Math.round(longitude * SCALE), Math.round(latitude * SCALE)];
-          steps.push(x - lastX, y - lastY);
-          [lastX, lastY] = [x, y];
-        }
-        return [osmWayId, name, highway, steps];
-      }),
-    ),
-  );
+  const ways = [...rows].sort((a, b) => a[0] - b[0]);
+  const names = [...new Set(ways.flatMap(([, name]) => (name === null ? [] : [name])))];
+  const highways = [...new Set(ways.map(([, , highway]) => highway))];
+  const nameIndex = new Map(names.map((name, index) => [name, index + 1]));
+  const highwayIndex = new Map(highways.map((highway, index) => [highway, index]));
+  const bytes: number[] = [];
+  const unsigned = (value: number) => {
+    for (; value >= 128; value = Math.floor(value / 128)) bytes.push((value % 128) + 128);
+    bytes.push(value);
+  };
+  const signed = (value: number) => unsigned(value >= 0 ? value * 2 : -value * 2 - 1);
+  const text = (value: string) => {
+    const encoded = new TextEncoder().encode(value);
+    unsigned(encoded.length);
+    bytes.push(...encoded);
+  };
+  unsigned(names.length);
+  names.forEach(text);
+  unsigned(highways.length);
+  highways.forEach(text);
+  unsigned(ways.length);
+  let [lastId, lastX, lastY] = [0, 0, 0];
+  for (const [osmWayId, name, highway, coordinates] of ways) {
+    unsigned(osmWayId - lastId);
+    unsigned(name === null ? 0 : nameIndex.get(name)!);
+    unsigned(highwayIndex.get(highway)!);
+    unsigned(coordinates.length);
+    for (const [longitude, latitude] of coordinates) {
+      const [x, y] = [Math.round(longitude * POSITION_SCALE), Math.round(latitude * POSITION_SCALE)];
+      signed(x - lastX);
+      signed(y - lastY);
+      [lastX, lastY] = [x, y];
+    }
+    lastId = osmWayId;
+  }
+  return gzipSync(Uint8Array.from(bytes));
 }
 
-export function decodeStreetCell(bytes: Uint8Array): StreetCellRow[] {
-  const rows: unknown = JSON.parse(gunzipSync(bytes).toString("utf8"));
-  if (!Array.isArray(rows)) throw new Error("Street cell is not a list");
-  return rows.map((row: unknown) => {
-    const [osmWayId, name, highway, steps] = Array.isArray(row) ? row : [];
-    if (
-      !Number.isSafeInteger(osmWayId) ||
-      (name !== null && typeof name !== "string") ||
-      typeof highway !== "string" ||
-      !Array.isArray(steps) ||
-      steps.length < 4 ||
-      steps.length % 2 !== 0
-    )
-      throw new Error("Malformed street cell row");
-    const coordinates: [number, number][] = [];
-    let [x, y] = [0, 0];
-    for (let at = 0; at < steps.length; at += 2) {
-      const [stepX, stepY]: unknown[] = [steps[at], steps[at + 1]];
-      if (!Number.isSafeInteger(stepX) || !Number.isSafeInteger(stepY)) throw new Error("Malformed street cell step");
-      x += stepX as number;
-      y += stepY as number;
-      coordinates.push([x / SCALE, y / SCALE]);
+/** The ways of a cell, by id. Throws on bytes the builder could not have written. */
+export function decodeStreetCell(compressed: Uint8Array): StreetCellRow[] {
+  const bytes = gunzipSync(compressed);
+  let at = 0;
+  const unsigned = () => {
+    let value = 0;
+    for (let scale = 1; ; scale *= 128) {
+      if (at >= bytes.length || scale > 2 ** 49) throw new Error("Malformed street cell");
+      const byte = bytes[at++]!;
+      value += (byte & 127) * scale;
+      if (byte < 128) return value;
     }
-    return [osmWayId, name, highway, coordinates];
-  });
+  };
+  const signed = () => {
+    const value = unsigned();
+    return value % 2 === 1 ? -(value + 1) / 2 : value / 2;
+  };
+  /** A count can be no larger than the bytes left to hold what it counts. */
+  const count = () => {
+    const value = unsigned();
+    if (value > bytes.length - at) throw new Error("Malformed street cell");
+    return value;
+  };
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  const text = () => {
+    const length = count();
+    at += length;
+    return decoder.decode(bytes.subarray(at - length, at));
+  };
+  const table = (): string[] => Array.from({ length: count() }, text);
+  const names = table();
+  const highways = table();
+  const ways: StreetCellRow[] = new Array(count());
+  let [id, x, y] = [0, 0, 0];
+  for (let index = 0; index < ways.length; index++) {
+    id += unsigned();
+    const nameIndex = unsigned();
+    const highway = highways[unsigned()];
+    const length = count();
+    if (highway === undefined || nameIndex > names.length || length < 2) throw new Error("Malformed street cell");
+    const coordinates: [number, number][] = new Array(length);
+    for (let point = 0; point < length; point++) {
+      x += signed();
+      y += signed();
+      coordinates[point] = [x / POSITION_SCALE, y / POSITION_SCALE];
+    }
+    ways[index] = [id, nameIndex === 0 ? null : names[nameIndex - 1]!, highway, coordinates];
+  }
+  if (at !== bytes.length) throw new Error("Malformed street cell");
+  return ways;
 }
 
 /** Cells of the 0.1° grid a box reaches into. A box edge on a cell edge does not reach the cell beyond. */
