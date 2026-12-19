@@ -130,12 +130,19 @@ describe("street cells", () => {
       },
     });
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
 
     expect(await source.fetchStreetsInBox(built)).toEqual([]);
     expect(overpass.fetchStreetsInBox).not.toHaveBeenCalled();
     expect(await source.fetchStreetsInBox(tileBox(22, 488, 0.1))).toBe(fromOverpass);
     expect(await source.fetchStreetsInBox(tileBox(200, 488, 0.1))).toBe(fromOverpass);
     expect(overpass.fetchStreetsInBox).toHaveBeenCalledTimes(2);
+    expect(info.mock.calls.map(([line]) => String(line).slice(0, "Street cells read".length))).toEqual([
+      "Street cells read",
+      "Street cells miss",
+      "Street cells miss",
+    ]);
     warn.mockRestore();
+    info.mockRestore();
   });
 });

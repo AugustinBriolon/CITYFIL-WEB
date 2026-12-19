@@ -171,11 +171,19 @@ export function withStreetCells<T extends Pick<OverpassClient, "fetchStreetsInBo
   return {
     ...overpass,
     async fetchStreetsInBox(box: TileBox) {
+      const started = Date.now();
       const fromCells = await cells.fetchStreetsInBox(box).catch((error: unknown) => {
         console.warn("Street cells unreadable, asking Overpass", error);
         return null;
       });
-      return fromCells ?? overpass.fetchStreetsInBox(box);
+      // Which source answered, and how fast: the only trace of it once an import's cells are gone.
+      const where = JSON.stringify(box);
+      if (fromCells) {
+        console.info(`Street cells read: ${fromCells.length} ways in ${Date.now() - started} ms for ${where}`);
+        return fromCells;
+      }
+      console.info(`Street cells missing, asking Overpass for ${where}`);
+      return overpass.fetchStreetsInBox(box);
     },
   };
 }
