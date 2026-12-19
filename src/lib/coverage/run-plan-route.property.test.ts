@@ -232,6 +232,60 @@ describe("run planner properties", () => {
     });
   });
 
+  // Found by this suite: a one-way finish estimate longer than the loop that also finishes (52 cities in 400).
+  it("never estimates a one-way finish longer than a finishing loop", () => {
+    forAll(RUNS / 2, planCase, ({ streets, start }) => {
+      const oneWay = estimateFinishMeters(streets, start, false);
+      const loop = estimateFinishMeters(streets, start, true);
+      if (loop == null) return;
+      expect(oneWay).not.toBeNull();
+      expect(oneWay!).toBeLessThanOrEqual(loop + 1);
+    });
+  });
+
+  // Found by this suite: once a budget finishes the city, every larger budget does too.
+  it("keeps finishing the city as the budget grows", () => {
+    forAll(RUNS / 4, planCase, (input) => {
+      let finished = false;
+      for (const budgetMeters of [1_000, 2_000, 3_000, 5_000, 8_000, 12_000]) {
+        const { route } = planOuting(input.streets, { ...input, budgetMeters });
+        if (finished) expect(route.coversAll).toBe(true);
+        finished = route.coversAll;
+      }
+    });
+  });
+
+  // Counterexample found by this suite: a longer outing can conquer fewer new metres than a shorter one (seed 28:
+  // 702 m at 2 km, 602 m at 3 km; 6 cities in 400). The planner grows each budget on its own and steers home by
+  // budget. Flips to passing once a longer budget can never do worse.
+  it.fails("never conquers fewer new metres for a longer outing", () => {
+    forAll(RUNS * 4, planCase, (input) => {
+      const conquered = [1_000, 2_000, 3_000, 5_000, 8_000, 12_000].map(
+        (budgetMeters) => planOuting(input.streets, { ...input, budgetMeters }).route.uncoveredMeters,
+      );
+      for (let index = 1; index < conquered.length; index++) {
+        expect(conquered[index]!).toBeGreaterThanOrEqual(conquered[index - 1]! - 1);
+      }
+    });
+  });
+
+  // Budget respected: an outing that does not finish the city stays within a fifth of the length asked. Only from
+  // 1 km: the apps offer 2 to 30 km, and below a block's loop the shortest loop there is can be twice the ask.
+  it("keeps an unfinished outing near the length asked", () => {
+    forAll(RUNS, planCase, (input) => {
+      if (input.budgetMeters < 1_000) return;
+      const { route } = planOuting(input.streets, input);
+      if (!route.coversAll) expect(route.pathMeters).toBeLessThanOrEqual(input.budgetMeters * 1.2);
+    });
+  });
+
+  it("never estimates less than the unfinished metres it has to run", () => {
+    forAll(RUNS / 2, planCase, ({ streets, start, loop }) => {
+      const estimate = estimateFinishMeters(streets, start, loop);
+      if (estimate != null) expect(estimate).toBeGreaterThanOrEqual(unfinishedMeters(streets) - 1);
+    });
+  });
+
   // 24c39e5 (loops within seconds), 55ce553 (seed ranking quadratic): a block grid plans in well under a second.
   it("plans a grid quickly", () => {
     forAll(RUNS / 4, planCase, (input) => {

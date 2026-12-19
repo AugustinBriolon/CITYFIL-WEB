@@ -2549,12 +2549,19 @@ export function planOuting(city: readonly PlanSegment[], options: OutingOptions)
 
 /** The walk that finishes the city, as {@link estimateFinishMeters} measures it. */
 function finishingOuting(segments: readonly PlanStreet[], start: Position | undefined, loop: boolean): Outing {
-  if (loop) {
-    // The loop planner's own finishing loop, when it has one: the same loop any budget above it gets.
-    const outing = planFromStartOrCity(segments, { budgetMeters: MAX_FINISH_BUDGET_METERS, start, loop });
-    if (outing.route.coversAll) return outing;
-  }
-  return planFromStartOrCity(segments, { budgetMeters: MAX_FINISH_BUDGET_METERS, start, loop, ...finishingOptions });
+  // The loop planner's own finishing loop, when it has one: the same loop any budget above it gets.
+  const roundTrip = planFromStartOrCity(segments, { budgetMeters: MAX_FINISH_BUDGET_METERS, start, loop: true });
+  const finishesFirst = roundTrip.route.coversAll ? roundTrip : null;
+  if (loop && finishesFirst) return finishesFirst;
+  const walk = planFromStartOrCity(segments, {
+    budgetMeters: MAX_FINISH_BUDGET_METERS,
+    start,
+    loop,
+    ...finishingOptions,
+  });
+  // A loop is a one-way walk too: a runner who may end anywhere gets it when it finishes sooner.
+  const shorter = finishesFirst && (walk.route.completeAtMeters ?? Infinity) > finishesFirst.route.completeAtMeters!;
+  return shorter ? finishesFirst : walk;
 }
 
 /**
