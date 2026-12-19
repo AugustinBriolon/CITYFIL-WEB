@@ -17,7 +17,7 @@ import { toActivityRecord } from "@/server/strava/run-activity";
 import savedRouteFixture from "../fixtures/saved-route.json";
 import { buildStravaActivity } from "../fixtures/strava";
 
-import { createTestDatabase } from "./test-database";
+import { createTestDatabase, rowsHolding as rowsHoldingIn } from "./test-database";
 
 const testDatabase = createTestDatabase();
 const users = createUserRepository(testDatabase.database);
@@ -31,21 +31,7 @@ const runnerStats = createRunnerStatsRepository(testDatabase.database);
 const conquests = createConquestRepository(testDatabase.database);
 const usage = createUsageRepository(testDatabase.database);
 const newRoute = newSavedRouteSchema.parse(savedRouteFixture);
-
-/** Every row, in every table of the schema, with a uuid or text column equal to `value`: "table.column" per hit. */
-async function rowsHolding(value: string): Promise<string[]> {
-  const columns = await testDatabase.database.execute<{ table_name: string; column_name: string }>(sql`
-    SELECT table_name, column_name FROM information_schema.columns
-    WHERE table_schema = 'public' AND data_type IN ('uuid', 'text')`);
-  const hits: string[] = [];
-  for (const { table_name, column_name } of columns) {
-    const found = await testDatabase.database.execute(
-      sql`SELECT 1 FROM ${sql.identifier(table_name)} WHERE ${sql.identifier(column_name)}::text = ${value} LIMIT 1`,
-    );
-    if (found.length > 0) hits.push(`${table_name}.${column_name}`);
-  }
-  return hits;
-}
+const rowsHolding = (value: string) => rowsHoldingIn(testDatabase.database, value);
 
 const tokens = {
   accessTokenEncrypted: "encrypted-access",

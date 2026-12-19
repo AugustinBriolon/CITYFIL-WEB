@@ -35,11 +35,14 @@ export function seededRandom(seed: number): Random {
 const scale = Number(process.env.PROPERTY_RUNS ?? 1);
 const fixedSeed = process.env.PROPERTY_SEED == null ? null : Number(process.env.PROPERTY_SEED);
 
+/** The seeds a property runs: 1..runs, scaled by `PROPERTY_RUNS`, or the one `PROPERTY_SEED` names. */
+function seedsFor(runs: number): number[] {
+  return fixedSeed == null ? Array.from({ length: Math.ceil(runs * scale) }, (_, index) => index + 1) : [fixedSeed];
+}
+
 /** Runs `check` on `runs` cases drawn by `generate`; throws with the seed and the case on the first failure. */
 export function forAll<T>(runs: number, generate: (random: Random) => T, check: (value: T) => void): void {
-  const seeds =
-    fixedSeed == null ? Array.from({ length: Math.ceil(runs * scale) }, (_, index) => index + 1) : [fixedSeed];
-  for (const seed of seeds) {
+  for (const seed of seedsFor(runs)) {
     const value = generate(seededRandom(seed));
     try {
       check(value);
@@ -48,6 +51,27 @@ export function forAll<T>(runs: number, generate: (random: Random) => T, check: 
       throw new Error(
         `Property failed for PROPERTY_SEED=${seed}: ${(error as Error).message}\ncase: ${shown.slice(0, 2_000)}`,
         { cause: error },
+      );
+    }
+  }
+}
+
+/** {@link forAll} for checks that wait, such as a burst of requests against the test database. Cases run one by one. */
+export async function forAllAsync<T>(
+  runs: number,
+  generate: (random: Random) => T,
+  check: (value: T) => Promise<void>,
+): Promise<void> {
+  for (const seed of seedsFor(runs)) {
+    const value = generate(seededRandom(seed));
+    try {
+      await check(value);
+    } catch (error) {
+      throw new Error(
+        `Property failed for PROPERTY_SEED=${seed}: ${(error as Error).message}\ncase: ${JSON.stringify(value)}`,
+        {
+          cause: error,
+        },
       );
     }
   }
