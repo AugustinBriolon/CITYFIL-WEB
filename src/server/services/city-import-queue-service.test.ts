@@ -44,6 +44,8 @@ function harness({
   const areas: AreaRepository = {
     listAll: vi.fn(async () => []),
     hasStreetsImported: vi.fn(async () => imported),
+    listArchivableCities: vi.fn(async () => []),
+    archiveCityStreets: vi.fn(async () => false),
     findAreasContainingPoints: vi.fn(async () => []),
     filterPointsOutsideAreas: vi.fn(async (points) => points),
     rebuildTwins: vi.fn(async () => 0),
@@ -77,6 +79,7 @@ function harness({
   };
   let clock = 0;
   let lowOnCalls = false;
+  const onCityImported = vi.fn<(osmRelationId: number) => Promise<void>>(async () => {});
   const service = createCityImportQueueService({
     areas,
     importQueue,
@@ -85,9 +88,11 @@ function harness({
     budgetMs: 100,
     now: () => clock,
     isLowOnCalls: () => lowOnCalls,
+    onCityImported,
   });
   return {
     service,
+    onCityImported,
     importQueue,
     areas,
     overpass,
@@ -98,6 +103,16 @@ function harness({
 }
 
 describe("createCityImportQueueService", () => {
+  it("tells of a city whose import completed, so its kept pages go, and of no other", async () => {
+    const done = harness({ tiles: [] });
+    await done.service.processNext();
+    expect(done.onCityImported).toHaveBeenCalledWith(91738);
+
+    const skipped = harness({ tiles: [], imported: true });
+    await skipped.service.processNext();
+    expect(skipped.onCityImported).not.toHaveBeenCalled();
+  });
+
   it("skips Overpass when the shared street cache already has the city", async () => {
     const { service, importQueue, overpass } = harness({ tiles: [], imported: true });
 

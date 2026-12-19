@@ -43,6 +43,8 @@ type Dependencies = {
   budgetMs?: number;
   /** Whether the invocation may make few more outgoing calls: the city goes back in the queue. */
   isLowOnCalls?: () => boolean;
+  /** Told of every city whose import completed: its public pages, frozen if it was archived, are dropped (ADR 0089). */
+  onCityImported?: (osmRelationId: number) => Promise<void>;
   now?: () => number;
 };
 
@@ -53,6 +55,7 @@ export function createCityImportQueueService({
   coverage,
   budgetMs = IMPORT_BUDGET_MS,
   isLowOnCalls = () => false,
+  onCityImported = async () => {},
   now = Date.now,
 }: Dependencies): CityImportQueueService {
   const tileImport = createCityTileImportService({ areas, overpass, coverage, now });
@@ -92,6 +95,7 @@ export function createCityImportQueueService({
         return { imported: false, cityName: job.name, hasMore: true };
       }
       await importQueue.complete(job.osmRelationId);
+      await onCityImported(job.osmRelationId).catch((error: unknown) => console.error(error));
       return { imported: true, cityName: job.name, hasMore: await importQueue.hasWork() };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);

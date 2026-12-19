@@ -5,11 +5,23 @@ import type { StreetBucket } from "@/server/streets/bound-city-street-files";
  */
 export const PUBLIC_CACHE_VERSION = 1;
 
-type Stored<T> = { storedAt: number; value: T };
+/** `frozen`: kept until forgotten, for a city whose streets left the database (ADR 0089). */
+type Stored<T> = { storedAt: number; value: T; frozen?: true };
+
+/** What is used of the Worker's R2 binding. */
+export type CacheBucket = StreetBucket & { delete: (key: string) => Promise<unknown> };
+
+/** A cached loader, which can also keep its value for good, or drop it. */
+export type CachedLoader<A extends unknown[], R> = ((...args: A) => Promise<R>) & {
+  /** Computes the value now and keeps it until forgotten; false without a bucket to keep it in. */
+  freeze: (...args: A) => Promise<boolean>;
+  /** Drops the kept value, frozen or not, so the next read computes it. */
+  forget: (...args: A) => Promise<void>;
+};
 
 type Dependencies = {
   /** The bucket of this invocation, or none (local runs, tests): then values come from `fallback`. */
-  findBucket: () => StreetBucket | undefined;
+  findBucket: () => CacheBucket | undefined;
   /** The cache to use without a bucket: Next's own, which is enough where deploys do not reset it. */
   fallback: <A extends unknown[], R>(
     compute: (...args: A) => Promise<R>,
@@ -33,9 +45,14 @@ export function createBucketCache({ findBucket, fallback, now = Date.now }: Depe
     name: string,
     maxAgeSeconds: number,
     compute: (...args: A) => Promise<R>,
-  ): (...args: A) => Promise<R> {
+  ): CachedLoader<A, R> {
     const withoutBucket = fallback(compute, name, maxAgeSeconds);
-    return async (...args) => {
+
+    async function store(bucket: CacheBucket, key: string, stored: Stored<R>) {
+      await bucket.put(key, new TextEncoder().encode(JSON.stringify(stored)));
+    }
+
+    async function load(...args: A): Promise<R> {
       const bucket = findBucket();
       if (!bucket) return withoutBucket(...args);
       const key = bucketCacheKey(name, args);
@@ -48,13 +65,28 @@ export function createBucketCache({ findBucket, fallback, now = Date.now }: Depe
           console.warn(`Public cache unreadable: ${key}`, error);
           return null;
         });
-      if (stored && now() - stored.storedAt < maxAgeSeconds * 1000) return stored.value;
+      if (stored && (stored.frozen || now() - stored.storedAt < maxAgeSeconds * 1000)) return stored.value;
       const value = await compute(...args);
-      const written: Stored<R> = { storedAt: now(), value };
-      await bucket
-        .put(key, new TextEncoder().encode(JSON.stringify(written)))
-        .catch((error: unknown) => console.warn(`Public cache not written: ${key}`, error));
+      await store(bucket, key, { storedAt: now(), value }).catch((error: unknown) =>
+        console.warn(`Public cache not written: ${key}`, error),
+      );
       return value;
-    };
+    }
+
+    return Object.assign(load, {
+      async freeze(...args: A) {
+        const bucket = findBucket();
+        if (!bucket) return false;
+        await store(bucket, bucketCacheKey(name, args), {
+          storedAt: now(),
+          value: await compute(...args),
+          frozen: true,
+        });
+        return true;
+      },
+      async forget(...args: A) {
+        await findBucket()?.delete(bucketCacheKey(name, args));
+      },
+    });
   };
 }

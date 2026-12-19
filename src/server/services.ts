@@ -85,6 +85,13 @@ function buildServices(database: Database) {
   const importQueue = createCityImportQueueRepository(database);
   const nominatim = createNominatimClient({ fetch: countedFetch });
   const overpass = createStreetSource(countedFetch);
+  const publicCities = createPublicCityRepository(database, undefined, undefined, streetFiles);
+  /** A city imported again shows its new streets: what its pages kept, frozen or not, goes (ADR 0089). */
+  const forgetPublicPages = async (osmRelationId: number) => {
+    const slug = await publicCities.slugOf(osmRelationId);
+    // Loaded here: the pages module reads the services, which would otherwise load it back.
+    if (slug) await (await import("./cities/public-city-pages")).forgetCityPages(slug, osmRelationId);
+  };
   const strava = createStravaClient({
     clientId: env.STRAVA_CLIENT_ID,
     clientSecret: env.STRAVA_CLIENT_SECRET,
@@ -128,7 +135,7 @@ function buildServices(database: Database) {
     areas,
     catalog,
     coverage,
-    publicCities: createPublicCityRepository(database, undefined, undefined, streetFiles),
+    publicCities,
     cityPlaces: createCityPlaceRepository(database),
     overpass,
     userCities,
@@ -145,7 +152,14 @@ function buildServices(database: Database) {
       importQueue,
       nominatim,
     }),
-    cityImportQueue: createCityImportQueueService({ areas, importQueue, overpass, coverage, isLowOnCalls }),
+    cityImportQueue: createCityImportQueueService({
+      areas,
+      importQueue,
+      overpass,
+      coverage,
+      isLowOnCalls,
+      onCityImported: forgetPublicPages,
+    }),
     queueApproachStreets: (start: LngLat) => queueApproachStreets({ catalog, importQueue }, start),
     findCityAt: (position: LngLat) => findCityAt({ areas, catalog, nominatim }, position),
     linkCityHere: (userId: string, position: LngLat) =>

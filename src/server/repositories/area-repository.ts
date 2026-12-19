@@ -1,4 +1,4 @@
-import { sql } from "drizzle-orm";
+import { sql, type SQL } from "drizzle-orm";
 import type { Position } from "geojson";
 
 import { citySlugCandidates } from "@/lib/cities/city-slug";
@@ -89,6 +89,16 @@ export type AreaRepository = {
   listAll: () => Promise<Array<{ osmRelationId: number; name: string; adminLevel: number }>>;
   /** Returns whether street segments for this OSM relation are already imported (ready for %). */
   hasStreetsImported: (osmRelationId: number) => Promise<boolean>;
+  /**
+   * Cities whose streets may leave the database (ADR 0089): stored, and nobody has run there or linked them, nor
+   * waits for their import. Smallest first.
+   */
+  listArchivableCities: (limit: number) => Promise<{ osmRelationId: number; slug: string | null }[]>;
+  /**
+   * Drops a city's streets and marks it archived, in one transaction, if it is still archivable when asked: false
+   * when a runner arrived in between.
+   */
+  archiveCityStreets: (osmRelationId: number) => Promise<boolean>;
   /** Unique imported cities whose boundary contains at least one of the points, with hit counts. */
   findAreasContainingPoints: (
     points: LatLon[],
@@ -193,6 +203,23 @@ const streetsJson = (streets: AreaStreet[]) =>
 const tileEnvelopeSql = ({ west, south, east, north }: TileBox) =>
   sql`ST_MakeEnvelope(${west}::float8, ${south}::float8, ${east}::float8, ${north}::float8, 4326)`;
 
+/**
+ * Whether a city's streets may leave the database (ADR 0089): they are stored, no run was matched on them, no runner
+ * linked the city, and no import of it waits.
+ */
+function archivableSql(areaId: SQL) {
+  return sql`(
+    (SELECT street_length_meters > 0 AND streets_archived_at IS NULL FROM areas WHERE osm_relation_id = ${areaId})
+    AND NOT EXISTS (SELECT 1 FROM user_cities WHERE user_cities.osm_relation_id = ${areaId})
+    AND NOT EXISTS (SELECT 1 FROM city_import_queue WHERE city_import_queue.osm_relation_id = ${areaId})
+    AND NOT EXISTS (
+      SELECT 1 FROM street_segments AS segment
+      JOIN activity_street_segments AS matched ON matched.segment_id = segment.id
+      WHERE segment.area_id = ${areaId}
+    )
+  )`;
+}
+
 function upsertBoundarySql(area: AreaBoundary) {
   const boundaryLines = JSON.stringify(area.boundaryLines.map(toLineGeoJson));
   return sql`
@@ -202,7 +229,8 @@ function upsertBoundarySql(area: AreaBoundary) {
            0
     FROM jsonb_array_elements(${boundaryLines}::jsonb) AS line
     ON CONFLICT (osm_relation_id) DO UPDATE
-    SET name = excluded.name, admin_level = excluded.admin_level, boundary = excluded.boundary, updated_at = now()
+    SET name = excluded.name, admin_level = excluded.admin_level, boundary = excluded.boundary,
+        streets_archived_at = NULL, updated_at = now()
   `;
 }
 
@@ -334,10 +362,35 @@ export function createAreaRepository(
       const [row] = await database.execute<{ present: boolean }>(sql`
         SELECT EXISTS(
           SELECT 1 FROM areas
-          WHERE osm_relation_id = ${osmRelationId} AND street_length_meters > 0
+          WHERE osm_relation_id = ${osmRelationId} AND street_length_meters > 0 AND streets_archived_at IS NULL
         ) AS present
       `);
       return Boolean(row?.present);
+    },
+    async listArchivableCities(limit) {
+      const rows = await database.execute<{ osm_relation_id: string; slug: string | null }>(sql`
+        SELECT area.osm_relation_id, area.slug
+        FROM areas AS area
+        WHERE ${archivableSql(sql`area.osm_relation_id`)}
+        ORDER BY area.street_length_meters
+        LIMIT ${limit}
+      `);
+      return rows.map((row) => ({ osmRelationId: Number(row.osm_relation_id), slug: row.slug }));
+    },
+    async archiveCityStreets(osmRelationId) {
+      return database.transaction(async (transaction) => {
+        // The row first: a runner's import of this city waits for the archive, or the archive sees it.
+        const [area] = await transaction.execute<{ archivable: boolean }>(sql`
+          SELECT ${archivableSql(sql`area.osm_relation_id`)} AS archivable
+          FROM areas AS area WHERE area.osm_relation_id = ${osmRelationId} FOR UPDATE
+        `);
+        if (!area?.archivable) return false;
+        await transaction.execute(sql`DELETE FROM street_segments WHERE area_id = ${osmRelationId}`);
+        await transaction.execute(
+          sql`UPDATE areas SET streets_archived_at = now() WHERE osm_relation_id = ${osmRelationId}`,
+        );
+        return true;
+      });
     },
     async findAreasContainingPoints(points) {
       if (points.length === 0) return [];

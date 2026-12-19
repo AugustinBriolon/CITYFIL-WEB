@@ -172,6 +172,11 @@ export const areas = pgTable(
     countryCode: text(),
     /** When the city's parks and waterways were last read from OSM (ADR 0062); null until then. */
     placesImportedAt: timestamp({ withTimezone: true }),
+    /**
+     * When the city's streets left the database because nobody runs there (ADR 0089); null while they are stored.
+     * Its pages are kept frozen in the bucket, and a runner's arrival imports it again.
+     */
+    streetsArchivedAt: timestamp({ withTimezone: true }),
     ...timestamps,
   },
   (table) => [index().using("gist", table.boundary)],

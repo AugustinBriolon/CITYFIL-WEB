@@ -125,6 +125,7 @@ export function createCityImportQueueRepository(
           SELECT 1 FROM areas
           WHERE areas.osm_relation_id = (item->>'osmRelationId')::bigint
             AND areas.street_length_meters > 0
+            AND areas.streets_archived_at IS NULL
         )
         ORDER BY COALESCE((item->>'priority')::int, 0) DESC
         LIMIT ${limit ?? null}

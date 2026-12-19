@@ -7,7 +7,7 @@ import { communityShare, isCityIndexable, runsToFinish, streetListKind } from "@
 import type { CityGuide } from "@/lib/cities/city-guide";
 import { buildCityRankings, type CityRankings } from "@/lib/cities/city-rankings";
 import { departmentOf, type Department } from "@/lib/cities/departments";
-import type { RouteKilometres } from "@/lib/cities/city-routes";
+import { ROUTE_KILOMETRES, type RouteKilometres } from "@/lib/cities/city-routes";
 import type {
   CityNeighbour,
   CityStreetMap,
@@ -19,16 +19,15 @@ import type {
 import type { PublicCityBoard } from "@/server/services/conquest-service";
 import { findBinding } from "@/server/hosts/cloudflare";
 import { getServices } from "@/server/services";
-import type { StreetBucket } from "@/server/streets/bound-city-street-files";
 
-import { createBucketCache } from "./bucket-cache";
+import { createBucketCache, type CacheBucket } from "./bucket-cache";
 import { readCityGuide } from "./city-guides";
 
 /** City pages change when runners run: a day is fresh enough, and keeps public traffic off the database. */
 const ONE_DAY_SECONDS = 86_400;
 /** In the Worker's bucket, past deploys (ADR 0088); in Next's own cache elsewhere. */
 const cached = createBucketCache({
-  findBucket: () => findBinding<StreetBucket>("CITY_STREETS"),
+  findBucket: () => findBinding<CacheBucket>("CITY_STREETS"),
   fallback: (compute, name, maxAgeSeconds) =>
     unstable_cache(compute, [name], { revalidate: maxAgeSeconds, tags: ["public-cities"] }),
 });
@@ -146,3 +145,25 @@ export const loadCityRankings = cached("city-rankings", ONE_DAY_SECONDS, async (
   const bySlug = new Map(cities.map((city) => [city.slug, covered.get(city.areaId) ?? 0]));
   return { ...buildCityRankings(cities, bySlug, RANKING_ROWS), asOf: new Date().toISOString() };
 });
+
+/**
+ * Keeps everything a city's pages show for good, before its streets leave the database (ADR 0089). False when there
+ * is no bucket to keep it in: the streets must then stay.
+ */
+export async function freezeCityPages(slug: string, areaId: number): Promise<boolean> {
+  const frozen = await Promise.all([
+    loadCityFigures.freeze(slug),
+    loadCityStreetMap.freeze(areaId),
+    ...ROUTE_KILOMETRES.map((kilometres) => loadCityRoute.freeze(slug, kilometres)),
+  ]);
+  return frozen.every(Boolean);
+}
+
+/** Drops what a city's pages keep, once its streets are back: they are computed again on the next visit. */
+export async function forgetCityPages(slug: string, areaId: number): Promise<void> {
+  await Promise.all([
+    loadCityFigures.forget(slug),
+    loadCityStreetMap.forget(areaId),
+    ...ROUTE_KILOMETRES.map((kilometres) => loadCityRoute.forget(slug, kilometres)),
+  ]);
+}

@@ -13,6 +13,7 @@ function memoryBucket() {
     put: vi.fn(async (key: string, value: Uint8Array) => {
       files.set(key, value);
     }),
+    delete: vi.fn(async (key: string) => files.delete(key)),
   };
 }
 
@@ -94,5 +95,23 @@ describe("bucket cache", () => {
 
     expect(await load("paris")).toMatchObject({ slug: "paris" });
     expect(fellBack).toEqual([[compute, "city-page", 60]]);
+  });
+
+  it("keeps a frozen value past its age, until it is forgotten", async () => {
+    const { load, compute, tick } = setUp(memoryBucket());
+
+    expect(await load.freeze("paris")).toBe(true);
+    tick(365 * 24 * 60 * 60);
+    await load("paris");
+    expect(compute).toHaveBeenCalledTimes(1);
+
+    await load.forget("paris");
+    await load("paris");
+    expect(compute).toHaveBeenCalledTimes(2);
+  });
+
+  it("cannot freeze without a bucket", async () => {
+    const { load } = setUp(undefined);
+    expect(await load.freeze("paris")).toBe(false);
   });
 });

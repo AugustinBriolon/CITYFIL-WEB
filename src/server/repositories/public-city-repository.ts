@@ -54,6 +54,8 @@ export type PublicCityRepository = {
   /** Every city with a page: imported, with a slug. */
   listCities: () => Promise<PublicCity[]>;
   findBySlug: (slug: string) => Promise<PublicCity | null>;
+  /** The public address of a city, or null for one with no page. */
+  slugOf: (areaId: number) => Promise<string | null>;
   /** Street length run at least once by any runner of the city, counted like the city rankings. */
   communityCoveredMeters: (areaId: number) => Promise<number>;
   /** The same for several cities in one query; a city nobody has run is absent. */
@@ -163,6 +165,13 @@ export function createPublicCityRepository(
     async findBySlug(slug) {
       const [row] = await database.execute<CityRow>(citySelect(sql`area.slug = ${slug}`));
       return row ? toPublicCity(row) : null;
+    },
+
+    async slugOf(areaId) {
+      const [row] = await database.execute<{ slug: string | null }>(
+        sql`SELECT slug FROM areas WHERE osm_relation_id = ${areaId}`,
+      );
+      return row?.slug ?? null;
     },
 
     async communityCoveredMeters(areaId) {
