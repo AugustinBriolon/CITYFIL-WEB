@@ -2539,31 +2539,35 @@ export function planOuting(city: readonly PlanSegment[], options: OutingOptions)
   // Skip the second walk when this budget cannot finish anyway (the usual case on a big city).
   if (outing.route.coversAll || options.budgetMeters < unfinishedMeters(segments)) return outing;
   const finishing = planFromStartOrCity(segments, { ...options, ...finishingOptions });
-  return finishing.route.coversAll ? finishing : outing;
+  if (finishing.route.coversAll) return finishing;
+  // The walk the finish estimate measured: a budget at or above that estimate always gets it.
+  const estimated = finishingOuting(streetsAsRun(streets), options.start, options.loop === true);
+  const finishesWithin =
+    estimated.route.completeAtMeters != null && estimated.route.completeAtMeters <= options.budgetMeters;
+  return finishesWithin ? estimated : outing;
+}
+
+/** The walk that finishes the city, as {@link estimateFinishMeters} measures it. */
+function finishingOuting(segments: readonly PlanStreet[], start: Position | undefined, loop: boolean): Outing {
+  if (loop) {
+    // The loop planner's own finishing loop, when it has one: the same loop any budget above it gets.
+    const outing = planFromStartOrCity(segments, { budgetMeters: MAX_FINISH_BUDGET_METERS, start, loop });
+    if (outing.route.coversAll) return outing;
+  }
+  return planFromStartOrCity(segments, { budgetMeters: MAX_FINISH_BUDGET_METERS, start, loop, ...finishingOptions });
 }
 
 /**
  * Outing length that runs every unfinished street of the city from this start; 0 when nothing is left,
  * null when it takes more than {@link MAX_FINISH_BUDGET_METERS} or some streets are unreachable on foot.
- * Uses the same walk as {@link planOuting}'s finishing fallback, so any budget at or above it finishes.
+ * {@link planOuting} falls back to this same walk, so any budget at or above it finishes.
  */
 export function estimateFinishMeters(streets: readonly PlanSegment[], start?: Position, loop = false): number | null {
   const segments = streetsAsRun(streets);
   const unfinished = unfinishedMeters(segments);
   if (unfinished === 0) return 0;
   if (unfinished > MAX_FINISH_BUDGET_METERS) return null;
-  if (loop) {
-    // The loop planner's own finishing loop, when it has one: the same loop any budget above it gets.
-    const { route } = planFromStartOrCity(segments, { budgetMeters: MAX_FINISH_BUDGET_METERS, start, loop });
-    if (route.coversAll) return route.completeAtMeters;
-  }
-  const { route } = planFromStartOrCity(segments, {
-    budgetMeters: MAX_FINISH_BUDGET_METERS,
-    start,
-    loop,
-    ...finishingOptions,
-  });
-  return route.completeAtMeters;
+  return finishingOuting(segments, start, loop).route.completeAtMeters;
 }
 
 export function runPlanRouteToGeoJson(

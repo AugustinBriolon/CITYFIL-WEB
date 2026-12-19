@@ -222,9 +222,8 @@ describe("run planner properties", () => {
     });
   });
 
-  // Counterexample found by this suite: a loop planned at its own finish estimate can stop short (seed 82 with
-  // salt 0; about 1 loop in 40 once Regenerate changes the salt). Flips to passing once the estimate keeps its word.
-  it.fails("finishes the city in a loop with the budget its own finish estimate gives", () => {
+  // A loop planned at its own finish estimate used to stop short (seed 82; about 1 loop in 40 after Regenerate).
+  it("finishes the city in a loop with the budget its own finish estimate gives", () => {
     forAll(RUNS, planCase, ({ streets, start, salt }) => {
       const estimate = estimateFinishMeters(streets, start, true);
       if (estimate == null || estimate === 0) return;
