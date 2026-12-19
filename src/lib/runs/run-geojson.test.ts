@@ -4,7 +4,6 @@ import { SAMPLE_POLYLINE } from "@tests/fixtures/strava";
 
 import {
   clipTracesToBounds,
-  filterTracesByBounds,
   getPrimaryCountryBounds,
   getTracesBounds,
   toDensityTraces,
@@ -131,33 +130,6 @@ function traceAt(id: string, ...coordinates: [number, number][]): RunTraces["fea
     },
   };
 }
-
-describe("filterTracesByBounds", () => {
-  it("keeps only traces that intersect the city bounds", () => {
-    const traces: RunTraces = {
-      type: "FeatureCollection",
-      features: [traceAt("1", [2.25, 48.92], [2.26, 48.93]), traceAt("2", [2.5, 48.7], [2.51, 48.71])],
-    };
-    const filtered = filterTracesByBounds(traces, [
-      [2.2, 48.9],
-      [2.3, 48.95],
-    ]);
-    expect(filtered.features.map((feature) => feature.id)).toEqual(["1"]);
-  });
-
-  it("returns an empty collection when nothing intersects", () => {
-    const traces: RunTraces = {
-      type: "FeatureCollection",
-      features: [traceAt("1", [1, 1], [1.1, 1.1])],
-    };
-    expect(
-      filterTracesByBounds(traces, [
-        [2.2, 48.9],
-        [2.3, 48.95],
-      ]).features,
-    ).toEqual([]);
-  });
-});
 
 describe("clipTracesToBounds", () => {
   const cityBounds: [[number, number], [number, number]] = [

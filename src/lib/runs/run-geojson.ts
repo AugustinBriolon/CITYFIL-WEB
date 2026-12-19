@@ -289,19 +289,6 @@ export function clipTracesToBounds(traces: RunTraces, bounds: LngLatBounds): Run
 }
 
 /**
- * Keeps runs that intersect the given bounds (any vertex inside).
- * Prefer {@link clipTracesToBounds} when the map must stay inside a city.
- */
-export function filterTracesByBounds(traces: RunTraces, bounds: LngLatBounds): RunTraces {
-  return {
-    type: "FeatureCollection",
-    features: traces.features.filter((trace) =>
-      trace.geometry.coordinates.some((coordinate) => positionInBounds(coordinate, bounds)),
-    ),
-  };
-}
-
-/**
  * Bounds of the traces starting in whichever country has the most runs — a default entrance view
  * that isn't dragged out to a global bbox by the odd trip abroad. Falls back to null when no
  * trace's start point resolves to a country (e.g. an empty history).

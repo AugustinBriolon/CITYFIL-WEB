@@ -39,21 +39,6 @@ export const PLAUSIBLE_RUN = { maxSpeedMps: 7, maxMeters: 200_000 } as const;
  */
 export const STREET_OFFSET = { nearMeters: 30, minPoints: 20 } as const;
 
-/**
- * Soft credit for a touched share of a segment, in [0, 1].
- * Linear between `softCreditFloor` and `minCoveredShare`, then clamped at 1.
- */
-export function softCoverageCredit(
-  touchedShare: number,
-  rules: Pick<CoverageRules, "minCoveredShare" | "softCreditFloor"> = COVERAGE_RULES,
-): number {
-  if (!(touchedShare >= rules.softCreditFloor)) return 0;
-  if (touchedShare >= rules.minCoveredShare) return 1;
-  const span = rules.minCoveredShare - rules.softCreditFloor;
-  if (span <= 0) return touchedShare >= rules.minCoveredShare ? 1 : 0;
-  return (touchedShare - rules.softCreditFloor) / span;
-}
-
 /** OpenStreetMap `highway` values counted toward city coverage %. */
 export const RUNNABLE_HIGHWAY_TYPES = [
   "primary",

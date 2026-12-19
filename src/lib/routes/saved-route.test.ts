@@ -14,7 +14,6 @@ function emptyRouteWith(coordinates: [number, number][]): RunPlanRoute {
     start: coordinates[0]!,
     jumpCount: 0,
     jumpMeters: 0,
-    legs: [],
     coversAll: false,
     completeAtMeters: null,
     maneuvers: [],

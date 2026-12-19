@@ -17,13 +17,6 @@ export type RunPlanManeuver = {
   index: number;
 };
 
-export type PlanLegKind = "conquest" | "bridge" | "connector" | "jump";
-
-export type RunPlanLeg = {
-  coordinates: Position[];
-  kind: PlanLegKind;
-};
-
 export type RunPlanRoute = {
   /** Continuous path the athlete can follow. */
   coordinates: Position[];
@@ -38,8 +31,6 @@ export type RunPlanRoute = {
    */
   jumpCount: number;
   jumpMeters: number;
-  /** Styled legs for the map (gold conquest vs gray connectors). */
-  legs: RunPlanLeg[];
   /** Every unfinished street reachable from the start is on the route. */
   coversAll: boolean;
   /** Path length at the moment the last unfinished street was added; null when the route stops short. */
@@ -135,15 +126,6 @@ export function bridgeBudgetMeters(budgetMeters: number, override?: number): num
   return Math.min(4_500, Math.max(480, budgetMeters * 0.4));
 }
 
-/**
- * Degrees to expand the uncovered-street envelope when fetching the plan graph.
- * Longer outings need a wider street pocket so the walk can keep growing.
- */
-export function planPocketExpandDegrees(budgetMeters: number): number {
-  const radiusMeters = Math.min(14_000, Math.max(800, budgetMeters * 0.9));
-  return radiusMeters / 111_320;
-}
-
 function midpoint(street: PlanStreet): Position {
   return street.pointAt(Math.floor(street.pointCount / 2));
 }
@@ -156,16 +138,6 @@ function centroidOf(positions: Position[]): Position {
 
 function endsOf(street: PlanStreet): { start: Position; end: Position } {
   return { start: street.pointAt(0), end: street.pointAt(street.pointCount - 1) };
-}
-
-function dedupe(path: Position[]): Position[] {
-  const coordinates: Position[] = [];
-  for (const point of path) {
-    const last = coordinates[coordinates.length - 1];
-    if (last && last[0] === point[0] && last[1] === point[1]) continue;
-    coordinates.push(point);
-  }
-  return coordinates;
 }
 
 function isCoverageSegment(street: PlanStreet): boolean {
@@ -191,11 +163,6 @@ function pointKeys(streets: readonly PlanStreet[]): (street: PlanStreet, index: 
   const originY = origin ? Math.round(origin.latAt(0) * 1e6) : 0;
   return (street, index) =>
     gridKey(Math.round(street.lngAt(index) * 1e6) - originX, Math.round(street.latAt(index) * 1e6) - originY);
-}
-
-function legKindForEdge(edge: { covered: boolean; countsForCoverage: boolean }): PlanLegKind {
-  if (!edge.countsForCoverage) return "connector";
-  return edge.covered ? "bridge" : "conquest";
 }
 
 type NodeId = number;
@@ -1069,12 +1036,9 @@ function maneuversAlong(
  * Counts the way from the end of a loop back to the athlete's exact position; returns the metres added. The line
  * drawn stops on the street: a straight one to a position inside a block would put the finish in a building.
  */
-function closeOnAnchor(coordinates: Position[], legs: RunPlanLeg[], anchor: Position): number {
-  const networkExit = coordinates[coordinates.length - 1]!;
-  const meters = distanceMeters(networkExit, anchor);
-  if (meters < ANCHOR_JUMP_MIN_METERS) return 0;
-  legs.push({ coordinates: [networkExit, anchor], kind: "jump" });
-  return meters;
+function closeOnAnchor(coordinates: Position[], anchor: Position): number {
+  const meters = distanceMeters(coordinates[coordinates.length - 1]!, anchor);
+  return meters < ANCHOR_JUMP_MIN_METERS ? 0 : meters;
 }
 
 /** Nodes left once dead-end branches are peeled off: every one of them has a way on that is not the way in. */
@@ -2017,21 +1981,13 @@ function routeFromLoop(
 ): RunPlanRoute | null {
   const coordinates: Position[] = [];
   const keptIndex: number[] = [];
-  const legs: RunPlanLeg[] = [];
-  const credited = new Set<number>();
   walked.forEach((edge, index) => {
     const piece = index === 0 ? edge.coordinates : edge.coordinates.slice(1);
-    const tip = coordinates[coordinates.length - 1];
     for (const point of piece) {
       const last = coordinates[coordinates.length - 1];
       if (!last || last[0] !== point[0] || last[1] !== point[1]) coordinates.push(point);
       keptIndex.push(coordinates.length - 1);
     }
-    const kind = isConquestEdge(edge) && credited.has(edge.segmentId) ? "bridge" : legKindForEdge(edge);
-    credited.add(edge.segmentId);
-    const previous = legs[legs.length - 1];
-    if (previous?.kind === kind) previous.coordinates.push(...piece);
-    else legs.push({ coordinates: tip ? [tip, ...piece] : [...piece], kind });
   });
   if (coordinates.length < 2) return null;
 
@@ -2042,9 +1998,8 @@ function routeFromLoop(
     const networkEntry = coordinates[0]!;
     const approachMeters = distanceMeters(anchor, networkEntry);
     if (approachMeters >= ANCHOR_JUMP_MIN_METERS && approachMeters <= MAX_STRAIGHT_LINK_METERS) {
-      legs.unshift({ coordinates: [anchor, networkEntry], kind: "jump" });
       jumpCount = 1;
-      jumpMeters = approachMeters + closeOnAnchor(coordinates, legs, anchor);
+      jumpMeters = approachMeters + closeOnAnchor(coordinates, anchor);
     }
   }
   const pathMeters = meters + jumpMeters;
@@ -2055,7 +2010,6 @@ function routeFromLoop(
     start: jumpCount > 0 ? anchor! : coordinates[0]!,
     jumpCount,
     jumpMeters,
-    legs,
     coversAll,
     completeAtMeters: coversAll ? pathMeters : null,
     maneuvers,
@@ -2070,7 +2024,6 @@ function emptyRoute(): RunPlanRoute {
     start: null,
     jumpCount: 0,
     jumpMeters: 0,
-    legs: [],
     coversAll: false,
     completeAtMeters: null,
     maneuvers: [],
@@ -2187,22 +2140,10 @@ function walkPlan(
   const coords: Position[] = [];
   /** Edges in route order: `coords` is the first one's vertices, then each next one's minus its first. */
   const walked: DirectedEdge[] = [];
-  const legs: RunPlanLeg[] = [];
   let uncoveredMeters = 0;
   let pathMeters = 0;
   let head = 0;
   let tail = 0;
-
-  function pushLeg(coordinates: Position[], kind: PlanLegKind) {
-    const clean = dedupe(coordinates);
-    if (clean.length < 2) return;
-    const last = legs[legs.length - 1];
-    if (last && last.kind === kind) {
-      last.coordinates = dedupe([...last.coordinates, ...clean]);
-      return;
-    }
-    legs.push({ coordinates: clean, kind });
-  }
 
   let creditedWalkable = 0;
   let completeAtMeters: number | null = null;
@@ -2235,11 +2176,8 @@ function walkPlan(
       if (isConquestEdge(edge)) creditUncovered(edge.segmentId, edge.lengthMeters);
       if (index === 0 && coords.length === 0) {
         coords.push(...edge.coordinates);
-        pushLeg(edge.coordinates, legKindForEdge(edge));
       } else {
-        const pieceStart = coords[coords.length - 1]!;
         coords.push(...edge.coordinates.slice(1));
-        pushLeg([pieceStart, ...edge.coordinates.slice(1)], legKindForEdge(edge));
       }
     }
   }
@@ -2276,10 +2214,8 @@ function walkPlan(
         return false;
       }
       coords.push(...seedCoords.slice(1));
-      pushLeg([seedLegStart, ...seedCoords.slice(1)], "conquest");
     } else {
       coords.push(...seedCoords);
-      pushLeg(seedCoords, "conquest");
     }
     return true;
   }
@@ -2310,24 +2246,15 @@ function walkPlan(
   }
 
   function appendEdge(edge: DirectedEdge, end: "head" | "tail") {
-    // Running back along a street already taken this outing conquers nothing new.
-    const kind = isConquestEdge(edge) && creditedUncovered.has(edge.segmentId) ? "bridge" : legKindForEdge(edge);
     used.add(edge.segmentId);
     pathMeters += edge.lengthMeters;
     if (isConquestEdge(edge)) creditUncovered(edge.segmentId, edge.lengthMeters);
     if (end === "head") {
-      const tip = coords[coords.length - 1]!;
       coords.push(...edge.coordinates.slice(1));
-      pushLeg([tip, ...edge.coordinates.slice(1)], kind);
       head = edge.to;
       walked.push(edge);
     } else {
-      const tip = coords[0]!;
       coords.unshift(...edge.coordinates.slice(1).reverse());
-      pushLeg([...edge.coordinates.slice(1).reverse(), tip], kind);
-      // Prepended legs stay readable if we keep them in path order at the front.
-      const prepended = legs.pop()!;
-      legs.unshift(prepended);
       tail = edge.to;
       // The route runs this street the other way round.
       walked.unshift(graph.edge(edge.index ^ 1));
@@ -2438,11 +2365,10 @@ function walkPlan(
     const networkEntry = coordinates[0]!;
     const approachMeters = distanceMeters(anchor, networkEntry);
     if (approachMeters >= ANCHOR_JUMP_MIN_METERS && approachMeters <= MAX_STRAIGHT_LINK_METERS) {
-      legs.unshift({ coordinates: [anchor, networkEntry], kind: "jump" });
       jumpCount = 1;
       jumpMeters = approachMeters;
       start = anchor;
-      if (loop) jumpMeters += closeOnAnchor(coordinates, legs, anchor);
+      if (loop) jumpMeters += closeOnAnchor(coordinates, anchor);
     }
   }
 
@@ -2453,7 +2379,6 @@ function walkPlan(
     start,
     jumpCount,
     jumpMeters,
-    legs,
     coversAll: completeAtMeters != null,
     completeAtMeters: completeAtMeters == null ? null : completeAtMeters + jumpMeters,
     maneuvers,
@@ -2580,8 +2505,7 @@ export function estimateFinishMeters(streets: readonly PlanSegment[], start?: Po
 export function runPlanRouteToGeoJson(
   route: RunPlanRoute,
   areaId: number,
-): FeatureCollection<LineString, { areaId: number; kind: PlanLegKind | "route" }> {
-  // Prefer one continuous LineString — fragmented legs made the map look broken.
+): FeatureCollection<LineString, { areaId: number; kind: "route" }> {
   if (route.coordinates.length >= 2) {
     const feature: Feature<LineString, { areaId: number; kind: "route" }> = {
       type: "Feature",

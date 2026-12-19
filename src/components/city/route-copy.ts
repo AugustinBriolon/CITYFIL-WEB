@@ -49,5 +49,3 @@ export function routeCopy({ city, kilometres: distance, start, loop }: CityRoute
       "Rues : © contributeurs OpenStreetMap (ODbL). Vérifie toujours l'accès, la sécurité et la circulation sur place.",
   });
 }
-
-export type RouteCopy = ReturnType<typeof routeCopy>;

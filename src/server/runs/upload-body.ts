@@ -44,5 +44,3 @@ export const runUploadBodySchema = z
     return count >= 2 && count <= MAX_UPLOAD_POINTS;
   }, "segments must hold between 2 and 40000 points")
   .refine(({ segments }) => hasBelievableTimes(segments), "times must not be in the future nor span days");
-
-export type RunUploadBody = z.infer<typeof runUploadBodySchema>;

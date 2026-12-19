@@ -8,7 +8,6 @@ import {
   MAX_ANCHOR_SNAP_METERS,
   MAX_STRAIGHT_LINK_METERS,
   planOuting,
-  planPocketExpandDegrees,
   runPlanRouteToGeoJson,
   turnType,
   waysRoundAndBack,
@@ -88,14 +87,6 @@ describe("bridgeBudgetMeters", () => {
     expect(bridgeBudgetMeters(12_000)).toBe(4_500);
     expect(bridgeBudgetMeters(500)).toBe(480);
     expect(bridgeBudgetMeters(5_000, 90)).toBe(90);
-  });
-});
-
-describe("planPocketExpandDegrees", () => {
-  it("widens the fetch envelope for longer outings", () => {
-    expect(planPocketExpandDegrees(5_000)).toBeGreaterThan(planPocketExpandDegrees(800));
-    expect(planPocketExpandDegrees(12_000)).toBeGreaterThan(planPocketExpandDegrees(5_000));
-    expect(planPocketExpandDegrees(40_000)).toBeCloseTo(14_000 / 111_320, 6);
   });
 });
 
@@ -198,8 +189,10 @@ describe("buildRunPlanRoute", () => {
     const route = buildRunPlanRoute([left, connector, right], { budgetMeters: 250 });
 
     expect(route.uncoveredMeters).toBeGreaterThanOrEqual(150);
-    expect(route.legs.some((leg) => leg.kind === "connector")).toBe(true);
-    expect(route.legs.some((leg) => leg.kind === "jump")).toBe(false);
+    // Crosses the footway between the two unfinished streets.
+    expect(route.coordinates).toContainEqual([2.001, 48.0]);
+    expect(route.coordinates).toContainEqual([2.0015, 48.0]);
+    expect(route.jumpCount).toBe(0);
   });
 
   it("ends the outing rather than padding it once no new street is in reach", () => {
@@ -290,7 +283,7 @@ describe("buildRunPlanRoute", () => {
     expect(route.start).toEqual(athlete);
     expect(route.jumpCount).toBe(1);
     expect(route.jumpMeters).toBeGreaterThan(40);
-    expect(route.legs[0]?.kind).toBe("jump");
+    expect(route.jumpCount).toBe(1);
     // A straight line to a position inside a block would put the start in a building.
     expect(route.coordinates[0]).toEqual([2.0, 48.0]);
     expect(pathFollowsSegments(route.coordinates as [number, number][], pieces)).toBe(true);
@@ -307,7 +300,7 @@ describe("buildRunPlanRoute", () => {
       const { route, startsFromPosition } = planOuting(pieces, { budgetMeters: 1_000, start: athlete, loop });
       expect(startsFromPosition).toBe(false);
       expect(route.jumpCount).toBe(0);
-      expect(route.legs.some((leg) => leg.kind === "jump")).toBe(false);
+      expect(route.jumpCount).toBe(0);
       expect(pathFollowsSegments(route.coordinates as [number, number][], pieces)).toBe(true);
     }
   });
@@ -376,7 +369,7 @@ describe("buildRunPlanRoute", () => {
 
     expect(route.jumpCount).toBe(0);
     expect(route.jumpMeters).toBe(0);
-    expect(route.legs.some((leg) => leg.kind === "jump")).toBe(false);
+    expect(route.jumpCount).toBe(0);
     // Only one pocket is reachable on the graph — uncovered stays within that pocket.
     expect(route.uncoveredMeters).toBeLessThanOrEqual(320);
     expect(pathFollowsSegments(route.coordinates as [number, number][], [...west, ...east])).toBe(true);
@@ -389,7 +382,7 @@ describe("buildRunPlanRoute", () => {
     const route = buildRunPlanRoute([...west, ...east], { budgetMeters: 2_000, salt: 0 });
 
     expect(route.jumpCount).toBe(0);
-    expect(route.legs.some((leg) => leg.kind === "jump")).toBe(false);
+    expect(route.jumpCount).toBe(0);
     expect(pathFollowsSegments(route.coordinates as [number, number][], [...west, ...east])).toBe(true);
   });
 
@@ -1130,7 +1123,6 @@ describe("runPlanRouteToGeoJson", () => {
         start: [2, 48],
         jumpCount: 0,
         jumpMeters: 0,
-        legs: [],
         coversAll: false,
         completeAtMeters: null,
         maneuvers: [],
