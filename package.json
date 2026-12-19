@@ -28,6 +28,7 @@
     "osm:import-places": "tsx --env-file=.env.local scripts/import-city-places.ts",
     "osm:import-queue": "tsx --env-file=.env.local scripts/drain-city-import-queue.ts",
     "osm:build-street-cells": "tsx scripts/build-street-cells.ts",
+    "osm:upload-street-cells": "tsx scripts/upload-street-cells.ts",
     "coverage:rematch": "tsx --env-file=.env.local scripts/rematch-coverage.ts",
     "coverage:backfill-full-traces": "tsx --env-file=.env.local scripts/backfill-full-traces.ts",
     "coverage:backfill-street-offsets": "tsx --env-file=.env.local scripts/backfill-street-offsets.ts",
