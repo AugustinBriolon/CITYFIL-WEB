@@ -166,8 +166,9 @@ describe("tiled city import", () => {
     const service = queueService(overpass, clock, 0);
 
     expect(await service.processNext()).toEqual({ imported: false, cityName: "Tileville", hasMore: true });
+    // A town smaller than a cell is asked for whole (ADR 0081); the runner's cell is still the first one stored.
     expect(boxes).toHaveLength(1);
-    expect(boxes[0]!.west).toBeCloseTo(2.02, 9);
+    expect(boxes[0]!.west).toBeCloseTo(2, 9);
 
     const [city] = await coverage.listCityCoverage(runner.id);
     // Streets the runner covered are known already; the percentage waits for the whole city.

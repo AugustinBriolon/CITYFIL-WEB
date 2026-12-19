@@ -111,6 +111,7 @@ describe("createCityDetectionService", () => {
       replaceArea: vi.fn(),
       hasImportTiles: vi.fn(async () => false),
       startTiledImport: vi.fn(async () => 0),
+      importExtent: vi.fn(async () => null),
       nextImportTile: vi.fn(async () => null),
       importTile: vi.fn(async () => 0),
       finishTiledImport: vi.fn(async () => ({ segmentCount: 0, streetLengthMeters: 0 })),

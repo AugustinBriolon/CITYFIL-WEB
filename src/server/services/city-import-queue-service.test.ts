@@ -52,6 +52,7 @@ function harness({
       hasTiles = true;
       return pending.length;
     }),
+    importExtent: vi.fn(async () => null),
     nextImportTile: vi.fn(async () => pending[0] ?? null),
     importTile: vi.fn(async () => {
       pending.shift();

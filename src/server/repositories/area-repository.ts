@@ -44,6 +44,21 @@ export function tileBox(x: number, y: number, degrees: number): TileBox {
   return { west: x * degrees, south: y * degrees, east: (x + 1) * degrees, north: (y + 1) * degrees };
 }
 
+/** The part of a box inside another: what to ask of a cell when the city only reaches into a corner of it. */
+export function boxWithin(box: TileBox, extent: TileBox): TileBox {
+  return {
+    west: Math.max(box.west, extent.west),
+    south: Math.max(box.south, extent.south),
+    east: Math.min(box.east, extent.east),
+    north: Math.min(box.north, extent.north),
+  };
+}
+
+/** Whether a box is no larger than one import cell, so one request for it asks no more than a cell would. */
+export function fitsOneCell(box: TileBox, degrees: number = IMPORT_TILE_DEGREES): boolean {
+  return box.east - box.west <= degrees && box.north - box.south <= degrees;
+}
+
 export type AreaImportResult = { segmentCount: number; streetLengthMeters: number };
 
 export type LatLon = { lat: number; lon: number };
@@ -59,8 +74,13 @@ export type AreaRepository = {
    * runners linked to the city get a priority, so their streets come first. Returns the cell count.
    */
   startTiledImport: (boundary: AreaBoundary) => Promise<number>;
-  /** The next cell to import (runners' cells first), or null when every cell is done. */
-  nextImportTile: (osmRelationId: number) => Promise<ImportTile | null>;
+  /** The box around the city's boundary: no street of the city lies outside it. Null for an unknown city. */
+  importExtent: (osmRelationId: number) => Promise<TileBox | null>;
+  /**
+   * The next cell to import (runners' cells first), or null when every cell is done. `ahead` skips that many
+   * cells: 1 is the cell that comes after the next one.
+   */
+  nextImportTile: (osmRelationId: number, ahead?: number) => Promise<ImportTile | null>;
   /** Clips the streets to the cell and the boundary, splits them, and marks the cell done; all or nothing. */
   importTile: (osmRelationId: number, tile: ImportTile, streets: AreaStreet[], fetchMs?: number) => Promise<number>;
   /** Pairs twin carriageways, stores the city's street length (it becomes "ready") and drops the grid. */
@@ -113,6 +133,22 @@ function insertTwinsSql(osmRelationId: number) {
       AND abs(gap.apart * cos(gap.heading)) <= greatest(line.half, other.half)
     ON CONFLICT DO NOTHING
   `;
+}
+
+type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
+
+/** Replaces a city's stored twins; returns how many pairings were written. */
+async function pairTwins(transaction: Transaction, osmRelationId: number): Promise<number> {
+  await transaction.execute(sql`
+    DELETE FROM street_segment_twins
+    WHERE segment_id IN (SELECT id FROM street_segments WHERE area_id = ${osmRelationId})
+  `);
+  // The streets were written a moment ago, so the planner has no figures on them and pairs every named piece
+  // with every other one by one: 28 s for Lyon, against 0.7 s once it may not (ADR 0081).
+  await transaction.execute(sql`SET LOCAL enable_nestloop = off`);
+  const rows = await transaction.execute(sql`${insertTwinsSql(osmRelationId)} RETURNING segment_id`);
+  await transaction.execute(sql`SET LOCAL enable_nestloop = on`);
+  return rows.length;
 }
 
 const streetsJson = (streets: AreaStreet[]) =>
@@ -308,14 +344,7 @@ export function createAreaRepository(
       return rows.map((row) => ({ lat: row.lat, lon: row.lon }));
     },
     async rebuildTwins(osmRelationId) {
-      return database.transaction(async (transaction) => {
-        await transaction.execute(sql`
-          DELETE FROM street_segment_twins
-          WHERE segment_id IN (SELECT id FROM street_segments WHERE area_id = ${osmRelationId})
-        `);
-        const rows = await transaction.execute(sql`${insertTwinsSql(osmRelationId)} RETURNING segment_id`);
-        return rows.length;
-      });
+      return database.transaction((transaction) => pairTwins(transaction, osmRelationId));
     },
 
     async replaceArea(area) {
@@ -332,7 +361,7 @@ export function createAreaRepository(
             rules.maxSegmentMeters,
           ),
         );
-        await transaction.execute(insertTwinsSql(area.osmRelationId));
+        await pairTwins(transaction, area.osmRelationId);
         const [totals] = await transaction.execute<Totals>(storeStreetLengthSql(area.osmRelationId));
         return { segmentCount: totals!.segment_count, streetLengthMeters: totals!.street_length_meters };
       });
@@ -388,7 +417,15 @@ export function createAreaRepository(
         return tiles.length;
       });
     },
-    async nextImportTile(osmRelationId) {
+    async importExtent(osmRelationId) {
+      const [row] = await database.execute<TileBox>(sql`
+        SELECT ST_XMin(boundary)::float8 AS west, ST_YMin(boundary)::float8 AS south,
+               ST_XMax(boundary)::float8 AS east, ST_YMax(boundary)::float8 AS north
+        FROM areas WHERE osm_relation_id = ${osmRelationId}
+      `);
+      return row ?? null;
+    },
+    async nextImportTile(osmRelationId, ahead = 0) {
       const [row] = await database.execute<{
         tile_x: number;
         tile_y: number;
@@ -398,7 +435,7 @@ export function createAreaRepository(
         SELECT tile_x, tile_y, priority, tile_degrees FROM city_import_tiles
         WHERE osm_relation_id = ${osmRelationId} AND status = 'pending'
         ORDER BY priority DESC, tile_y, tile_x
-        LIMIT 1
+        LIMIT 1 OFFSET ${ahead}
       `);
       if (!row) return null;
       return {
@@ -433,11 +470,7 @@ export function createAreaRepository(
     },
     async finishTiledImport(osmRelationId) {
       return database.transaction(async (transaction) => {
-        await transaction.execute(sql`
-          DELETE FROM street_segment_twins
-          WHERE segment_id IN (SELECT id FROM street_segments WHERE area_id = ${osmRelationId})
-        `);
-        await transaction.execute(insertTwinsSql(osmRelationId));
+        await pairTwins(transaction, osmRelationId);
         const [totals] = await transaction.execute<Totals>(storeStreetLengthSql(osmRelationId));
         await transaction.execute(sql`DELETE FROM city_import_tiles WHERE osm_relation_id = ${osmRelationId}`);
         return { segmentCount: totals!.segment_count, streetLengthMeters: totals!.street_length_meters };
