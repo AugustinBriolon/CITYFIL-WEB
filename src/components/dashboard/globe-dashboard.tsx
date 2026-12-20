@@ -7,14 +7,16 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 
 import { getUncoveredStreetsAction } from "@/app/(en)/globe/uncovered-streets-action";
-import { CoveredStreetsLayer } from "@/components/globe/covered-streets-layer";
-import { FlyToBounds } from "@/components/globe/fly-to-bounds";
-import { GlobeAutoRotate } from "@/components/globe/globe-auto-rotate";
-import { PlannedRouteLayer } from "@/components/globe/planned-route-layer";
-import { RunGlobe } from "@/components/globe/run-globe";
-import { RunHeatmapLayer } from "@/components/globe/run-heatmap-layer";
-import { RunTracesLayer } from "@/components/globe/run-traces-layer";
-import { UncoveredStreetsLayer } from "@/components/globe/uncovered-streets-layer";
+import {
+  CoveredStreetsLayer,
+  FlyToBounds,
+  GlobeAutoRotate,
+  PlannedRouteLayer,
+  RunGlobe,
+  RunHeatmapLayer,
+  RunTracesLayer,
+  UncoveredStreetsLayer,
+} from "@/components/globe/lazy-globe";
 import { CityfilLogo } from "@/components/brand/cityfil-logo";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useRunSync } from "@/hooks/use-run-sync";

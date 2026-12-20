@@ -110,7 +110,8 @@ so a refresh can't silently drop it. That file is copied from `node_modules/mapl
 `maplibre:workers` postinstall script and gitignored; run `pnpm maplibre:workers` if `public/maplibre/` is
 missing (e.g. after `.gitignore` was pulled without a fresh `pnpm install`). Cityfil behaviors are
 separate children of `<Map>` using `useMap()` (`RunTracesLayer`, `CoveredStreetsLayer`, `GlobeAutoRotate`,
-`FlyToBounds`, `FitGlobeToContainer` in `src/components/globe/`). `CoveredStreetsLayer` only draws above zoom
+`FlyToBounds`, `FitGlobeToContainer` in `src/components/globe/`). Pages import them through `lazy-globe.tsx` (`next/dynamic`, `ssr: false`): rendered on the server,
+MapLibre put the Worker's startup past Cloudflare's CPU limit. `CoveredStreetsLayer` only draws above zoom
 12 to stay legible; the interactive globe carries OpenStreetMap attribution alongside CARTO's. WebGL colors live in `globe-palette.ts` as hex, kept in sync
 with the `--ember` token in `globals.css`. The app is dark-only (`dark` class on `<html>`, which mapcn also reads).
 Presentational components take props only; the stateful container is `GlobeDashboard`, which receives Server
