@@ -15,8 +15,12 @@ export function createInMemoryRunnerStatsRepository(): RunnerStatsRepository & {
     badges,
     seasonResults,
     async upsertStats(row) {
-      const createdAt = stats.get(row.userId)?.createdAt ?? new Date();
-      stats.set(row.userId, { ...row, createdAt, updatedAt: new Date() });
+      const { createdAt = new Date(), streakWeeks = 0, streakLastWeek = null } = stats.get(row.userId) ?? {};
+      stats.set(row.userId, { ...row, streakWeeks, streakLastWeek, createdAt, updatedAt: new Date() });
+    },
+    async saveStreak(userId, { weeks, lastWeek }) {
+      const row = stats.get(userId);
+      if (row) stats.set(userId, { ...row, streakWeeks: weeks, streakLastWeek: lastWeek });
     },
     async findStats(userId) {
       return stats.get(userId);

@@ -1,0 +1,207 @@
+import polyline from "@mapbox/polyline";
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
+
+import { createActivityRepository } from "@/server/repositories/activity-repository";
+import { createAppleAccountRepository } from "@/server/repositories/apple-account-repository";
+import { createAreaRepository, type AreaImport } from "@/server/repositories/area-repository";
+import { createConquestRepository } from "@/server/repositories/conquest-repository";
+import { createCoverageRepository } from "@/server/repositories/coverage-repository";
+import { createRunnerStatsRepository } from "@/server/repositories/runner-stats-repository";
+import { createUserRepository } from "@/server/repositories/user-repository";
+import { createZoneRepository } from "@/server/repositories/zone-repository";
+import { createZoneService } from "@/server/services/zone-service";
+
+import { createTestDatabase } from "./test-database";
+
+const testDatabase = createTestDatabase();
+const { database } = testDatabase;
+const activities = createActivityRepository(database);
+const areas = createAreaRepository(database);
+const coverage = createCoverageRepository(database);
+const runnerStats = createRunnerStatsRepository(database);
+const users = createUserRepository(database);
+const zones = createZoneRepository(database);
+const NOW = new Date("2026-12-22T10:00:00Z");
+const service = createZoneService({
+  zones,
+  users,
+  conquests: createConquestRepository(database),
+  runnerStats,
+  now: () => NOW,
+});
+
+const SOUTH = 48;
+const WEST = 2;
+const ROW_DEGREES = 0.002;
+const LAST_COLUMN = 0.05;
+
+/** `rows` parallel streets of about 3.7 km, 220 m apart, in a rectangle that hugs them. */
+function city(osmRelationId: number, rows: number, south = SOUTH): AreaImport {
+  const north = south + rows * ROW_DEGREES;
+  const latitudeOf = (row: number) => south + (row + 0.5) * ROW_DEGREES;
+  return {
+    osmRelationId,
+    name: `City ${osmRelationId}`,
+    adminLevel: 8,
+    boundaryLines: [
+      [
+        [WEST, south],
+        [WEST + LAST_COLUMN, south],
+        [WEST + LAST_COLUMN, north],
+        [WEST, north],
+        [WEST, south],
+      ],
+    ],
+    streets: Array.from({ length: rows }, (_, row) => ({
+      osmWayId: osmRelationId * 100 + row,
+      name: `Street ${row}`,
+      highway: "residential",
+      coordinates: [
+        [WEST, latitudeOf(row)],
+        [WEST + LAST_COLUMN, latitudeOf(row)],
+      ] as [number, number][],
+    })),
+  };
+}
+
+let runNumber = 0;
+/** A run along whole streets of the city, from `from` to `to` of their width. */
+async function runStreets(
+  userId: string,
+  rows: number[],
+  { source = "cityfil", from = 0, to = 1, at = NOW }: { source?: string; from?: number; to?: number; at?: Date } = {},
+) {
+  runNumber += 1;
+  for (const row of rows) {
+    const latitude = SOUTH + (row + 0.5) * ROW_DEGREES;
+    const trace = polyline.encode([
+      [latitude, WEST + from * LAST_COLUMN],
+      [latitude, WEST + to * LAST_COLUMN],
+    ]);
+    const run = {
+      userId,
+      name: "Run",
+      sportType: "Run",
+      startDate: new Date(at.getTime() - row * 3_600_000),
+      distanceMeters: 3_700,
+      movingTimeSeconds: 1_300,
+      elevationGainMeters: 0,
+      summaryPolyline: trace,
+      fullPolyline: trace,
+    };
+    if (source === "strava") await activities.upsertMany([{ ...run, stravaActivityId: `${runNumber}0${row}` }]);
+    else await activities.insertRecorded({ ...run, externalId: `planet-run-${runNumber}-${row}-00000000` });
+  }
+  await coverage.matchPendingActivities({ userId });
+}
+
+const apple = createAppleAccountRepository(database);
+async function runner(name: string) {
+  const userId = await apple.createWithUser(
+    { displayName: name, avatarUrl: null },
+    { subject: name, refreshTokenEncrypted: null },
+  );
+  await runnerStats.upsertStats({
+    userId,
+    uniqueMeters: 0,
+    communesExplored: 0,
+    citiesCompleted: 0,
+    seasonId: "2026-12",
+    seasonMeters: 0,
+  });
+  return userId;
+}
+
+const allRows = Array.from({ length: 8 }, (_, row) => row);
+
+describe("neighbourhoods", () => {
+  beforeEach(testDatabase.reset);
+  afterAll(testDatabase.close);
+
+  it("cover every street of a city once, tile its outline, and stay when its streets are imported again", async () => {
+    // 8 streets of 3.7 km: about 30 km, so three neighbourhoods.
+    await areas.replaceArea(city(1, 8));
+    const ada = await runner("Ada");
+
+    const { zones: first } = await service.getCityZones(ada, 1);
+    expect(first).toHaveLength(3);
+    expect(new Set(first.map((zone) => zone.name)).size).toBe(3);
+    const total = first.reduce((sum, zone) => sum + zone.totalMeters, 0);
+    // Every street, 8 of about 3,725 m each.
+    expect(total).toBeGreaterThan(29_600);
+    expect(total).toBeLessThan(30_000);
+    expect(first.every((zone) => zone.outline && zone.totalMeters > 5_000)).toBe(true);
+    expect(await zones.listBorders(first.map((zone) => zone.id))).not.toHaveLength(0);
+
+    await areas.replaceArea(city(1, 8));
+    const { zones: again } = await service.getCityZones(ada, 1);
+    expect(again.map(({ id, name }) => [id, name])).toEqual(first.map(({ id, name }) => [id, name]));
+    expect(again.reduce((sum, zone) => sum + zone.totalMeters, 0)).toBeCloseTo(total, 0);
+  });
+
+  it("make one of a small city, named after it", async () => {
+    await areas.replaceArea(city(2, 3));
+
+    const { zones: only } = await service.getCityZones(await runner("Ada"), 2);
+    expect(only.map((zone) => zone.name)).toEqual(["City 2"]);
+  });
+
+  it("are conquered once, told once, and join into a territory", async () => {
+    await areas.replaceArea(city(1, 8));
+    const ada = await runner("Ada");
+    await runStreets(ada, allRows);
+
+    const { newZones } = await service.refreshForUser(ada);
+    expect(newZones).toHaveLength(3);
+    expect((await service.refreshForUser(ada)).newZones).toEqual([]);
+
+    const { zones: mine, territory } = await service.getCityZones(ada, 1);
+    expect(mine.every((zone) => zone.conqueredAt === NOW.toISOString() && zone.remainingMeters === 0)).toBe(true);
+    expect(territory.zones).toBe(3);
+    expect(territory.meters).toBeCloseTo(
+      mine.reduce((sum, zone) => sum + zone.totalMeters, 0),
+      0,
+    );
+    expect((await service.getHome(ada)).latestZone).toMatchObject({ cityName: "City 1" });
+  });
+
+  it("give titles from Cityfil's own runs only, to runners in the rankings, unnamed when private", async () => {
+    await areas.replaceArea(city(2, 3));
+    const [ada, bob, cleo] = [await runner("Ada"), await runner("Bob"), await runner("Cleo")];
+    await runStreets(ada, [0, 1, 2], { source: "strava" });
+    await service.refreshForUser(ada);
+
+    // Ada's comes from Strava: hers to see, no title for anyone to read.
+    expect((await service.getCityZones(ada, 2)).zones[0]).toMatchObject({ share: 1, founder: null, keeper: null });
+    expect((await service.getCityZones(bob, 2)).zones[0]).toMatchObject({ founder: null, keeper: null });
+
+    await runStreets(bob, [0, 1, 2]);
+    await service.refreshForUser(bob);
+    await runStreets(cleo, [0]);
+    expect((await service.getCityZones(cleo, 2)).zones[0]).toMatchObject({
+      founder: { isYou: false, displayName: null },
+      keeper: { isYou: false, displayName: null },
+    });
+    await users.updateVisibility(bob, "public");
+    expect((await service.getCityZones(cleo, 2)).zones[0]!.founder).toEqual({ isYou: false, displayName: "Bob" });
+
+    await users.updateRankingPreferences(bob, { appearInRankings: false });
+    expect((await service.getCityZones(cleo, 2)).zones[0]).toMatchObject({
+      founder: null,
+      keeper: { isYou: true, displayName: "Cleo" },
+    });
+  });
+
+  it("count the weeks with a new street, not those that only repeat one", async () => {
+    await areas.replaceArea(city(2, 3));
+    const ada = await runner("Ada");
+    const weeksAgo = (weeks: number) => new Date(NOW.getTime() - weeks * 7 * 86_400_000);
+    await runStreets(ada, [0], { at: weeksAgo(2), to: 0.5 });
+    await runStreets(ada, [0], { at: weeksAgo(1), from: 0.5 });
+    // The same street again this week: nothing new.
+    await runStreets(ada, [0], { at: NOW });
+
+    await service.refreshForUser(ada);
+    expect((await service.getHome(ada)).streak).toEqual({ weeks: 2, doneThisWeek: false });
+  });
+});

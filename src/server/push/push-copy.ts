@@ -83,6 +83,16 @@ export function passedCopy(pass: { name: string | null; city: string; rank: numb
       };
 }
 
+/** A neighbourhood taken, and how many more came with it in the same refresh. */
+export function zoneConqueredCopy(zone: { name: string; cityName: string }, others: number, locale: string): PushCopy {
+  const fr = isFrench(locale);
+  const more =
+    others === 0 ? "" : fr ? ` Et ${others} autre${others > 1 ? "s" : ""} avec.` : ` And ${others} more with it.`;
+  return fr
+    ? { title: `🏁 ${zone.name}, c'est chez toi`, body: `Un quartier de ${zone.cityName} conquis.${more} Le suivant ?` }
+    : { title: `🏁 ${zone.name} is yours`, body: `You conquered a part of ${zone.cityName}.${more} Next one?` };
+}
+
 /** The badge a notification leads with: its family, the figure struck on it, and its city for a Conquest badge. */
 export type HeadlineBadge =
   { family: "explorer" | "season" | "communes"; figure: number } | { family: "conquest"; cityName: string | null };

@@ -1,5 +1,7 @@
 import { asc, desc, eq } from "drizzle-orm";
 
+import type { StoredStreak } from "@/lib/conquest/streak";
+
 import type { Database } from "@/server/db/client";
 import {
   runnerBadges,
@@ -10,10 +12,12 @@ import {
   type RunnerStats,
 } from "@/server/db/schema";
 
-export type RunnerStatsRow = Omit<RunnerStats, "createdAt" | "updatedAt">;
+export type RunnerStatsRow = Omit<RunnerStats, "createdAt" | "updatedAt" | "streakWeeks" | "streakLastWeek">;
 
 export type RunnerStatsRepository = {
   upsertStats: (row: RunnerStatsRow) => Promise<void>;
+  /** Nothing to do before the runner's first figures are stored. */
+  saveStreak: (userId: string, streak: StoredStreak) => Promise<void>;
   findStats: (userId: string) => Promise<RunnerStats | undefined>;
   /** Every runner's row: the board sorts a few hundred rows in memory (ADR 0044). */
   listStats: () => Promise<RunnerStats[]>;
@@ -37,6 +41,12 @@ export function createRunnerStatsRepository(database: Database): RunnerStatsRepo
         .insert(runnerStats)
         .values(row)
         .onConflictDoUpdate({ target: runnerStats.userId, set: { ...row, updatedAt: new Date() } });
+    },
+    async saveStreak(userId, { weeks, lastWeek }) {
+      await database
+        .update(runnerStats)
+        .set({ streakWeeks: weeks, streakLastWeek: lastWeek })
+        .where(eq(runnerStats.userId, userId));
     },
     async findStats(userId) {
       return database.query.runnerStats.findFirst({ where: eq(runnerStats.userId, userId) });

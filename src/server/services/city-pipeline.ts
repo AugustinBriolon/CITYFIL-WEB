@@ -133,6 +133,9 @@ async function runStep(hop: PipelineHop, next: (kind: PipelineHop["kind"]) => vo
       const conquest = await attempt("conquest", () => services.conquest.refreshForUser(hop.userId));
       if (conquest?.newBadges.length)
         await attempt("badges", () => services.runNotify.announceBadges(hop.userId, conquest.newBadges));
+      const zones = await attempt("zones", () => services.zones.refreshForUser(hop.userId));
+      if (zones?.newZones.length)
+        await attempt("zone push", () => services.runNotify.announceZones(hop.userId, zones.newZones));
       const [stillMatching, importWaiting, importRunning, importSlotFree] = await Promise.all([
         coverage.hasPendingMatch({ userId: hop.userId }),
         cityImportQueue.hasWorkForUser(hop.userId),

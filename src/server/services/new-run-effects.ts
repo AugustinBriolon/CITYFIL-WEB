@@ -2,13 +2,16 @@ import type { CoverageRepository } from "@/server/repositories/coverage-reposito
 
 import type { ConquestService } from "./conquest-service";
 import type { RunNotifyService } from "./run-notify-service";
+import type { ZoneService } from "./zone-service";
 
 export type NewRunEffectsDependencies = {
   coverage: Pick<CoverageRepository, "matchPendingActivities" | "listCityCoverage">;
   /** Absent: runs are stored without telling the runner what they conquered. */
-  runNotify?: Pick<RunNotifyService, "announceRun" | "announceBadges">;
+  runNotify?: Pick<RunNotifyService, "announceRun" | "announceBadges" | "announceZones">;
   /** Absent: badges wait for the next pipeline run. */
   conquest?: Pick<ConquestService, "refreshForUser">;
+  /** Absent: neighbourhoods wait for the next pipeline run. */
+  zones?: Pick<ZoneService, "refreshForUser">;
 };
 
 /**
@@ -17,7 +20,7 @@ export type NewRunEffectsDependencies = {
  * best effort, so a failure there never loses the run.
  */
 export async function storeAndAnnounceRun(
-  { coverage, runNotify, conquest }: NewRunEffectsDependencies,
+  { coverage, runNotify, conquest, zones }: NewRunEffectsDependencies,
   userId: string,
   store: () => Promise<void>,
 ): Promise<void> {
@@ -44,5 +47,12 @@ export async function storeAndAnnounceRun(
       .refreshForUser(userId)
       .then(({ newBadges }) => (newBadges.length ? runNotify?.announceBadges(userId, newBadges) : null))
       .catch((error: unknown) => console.error("Badge refresh failed", error));
+  }
+  // After the stats: the streak is written on the row they create.
+  if (zones) {
+    await zones
+      .refreshForUser(userId)
+      .then(({ newZones }) => runNotify?.announceZones(userId, newZones))
+      .catch((error: unknown) => console.error("Neighbourhood refresh failed", error));
   }
 }

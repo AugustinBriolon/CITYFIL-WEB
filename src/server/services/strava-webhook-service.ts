@@ -11,6 +11,7 @@ import type { ConquestService } from "./conquest-service";
 import { storeAndAnnounceRun } from "./new-run-effects";
 import type { RunNotifyService } from "./run-notify-service";
 import type { StravaTokenService } from "./strava-token-service";
+import type { ZoneService } from "./zone-service";
 
 export type StravaWebhookService = {
   handleEvent: (event: StravaWebhookEvent) => Promise<void>;
@@ -27,12 +28,14 @@ type Dependencies = {
   tokens: StravaTokenService;
   coverage: Pick<CoverageRepository, "matchPendingActivities" | "listCityCoverage" | "refreshCityCoverage">;
   /** Absent: runs are imported without telling the runner what they conquered. */
-  runNotify?: Pick<RunNotifyService, "announceRun" | "announceBadges">;
+  runNotify?: Pick<RunNotifyService, "announceRun" | "announceBadges" | "announceZones">;
   /**
    * Absent: badges wait for the next pipeline run. A run from a watch only arrives here, so without it a badge it
    * earned would stay unannounced until the runner next syncs by hand.
    */
   conquest?: Pick<ConquestService, "refreshForUser">;
+  /** Absent: neighbourhoods wait for the next pipeline run. */
+  zones?: Pick<ZoneService, "refreshForUser">;
 };
 
 /**
@@ -57,6 +60,7 @@ export function createStravaWebhookService({
   coverage,
   runNotify,
   conquest,
+  zones,
 }: Dependencies): StravaWebhookService {
   async function handleDeauthorization(athleteId: StravaId) {
     const account = await accounts.findByAthleteId(athleteId);
@@ -85,7 +89,7 @@ export function createStravaWebhookService({
       // Public activities of other athletes are readable too: never import them.
       if (activity.athlete.id !== athleteId) return;
       if (isMappableRun(activity)) {
-        await storeAndAnnounceRun({ coverage, runNotify, conquest }, account.userId, () =>
+        await storeAndAnnounceRun({ coverage, runNotify, conquest, zones }, account.userId, () =>
           activities.upsertMany([toActivityRecord(activity, account.userId)]),
         );
       } else {

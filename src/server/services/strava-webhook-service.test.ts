@@ -56,7 +56,7 @@ describe("createStravaWebhookService", () => {
     const announceRun = vi.fn(async () => ({ gain: null, passes: [] }));
     service = createStravaWebhookService({
       ...harness,
-      runNotify: { announceRun, announceBadges: vi.fn(async () => null) },
+      runNotify: { announceRun, announceBadges: vi.fn(async () => null), announceZones: vi.fn(async () => {}) },
     });
     harness.strava.getActivity.mockResolvedValueOnce(harness.buildOwnedActivity({ id: "1001" }));
 
@@ -68,11 +68,12 @@ describe("createStravaWebhookService", () => {
   it("refreshes badges after a matched run and announces the ones it unlocked", async () => {
     const announceRun = vi.fn(async () => ({ gain: null, passes: [] }));
     const announceBadges = vi.fn(async () => null);
+    const announceZones = vi.fn(async () => {});
     const newBadges = [{ id: "explorer:10", cityName: null }];
     const refreshForUser = vi.fn(async () => ({ newBadges }));
     service = createStravaWebhookService({
       ...harness,
-      runNotify: { announceRun, announceBadges },
+      runNotify: { announceRun, announceBadges, announceZones },
       conquest: { refreshForUser },
     });
     harness.strava.getActivity.mockResolvedValueOnce(harness.buildOwnedActivity({ id: "1001" }));
@@ -87,7 +88,7 @@ describe("createStravaWebhookService", () => {
     const announceRun = vi.fn(async () => ({ gain: null, passes: [] }));
     service = createStravaWebhookService({
       ...harness,
-      runNotify: { announceRun, announceBadges: vi.fn(async () => null) },
+      runNotify: { announceRun, announceBadges: vi.fn(async () => null), announceZones: vi.fn(async () => {}) },
     });
     harness.strava.getActivity.mockResolvedValueOnce(harness.buildOwnedActivity({ id: "1001" }));
     vi.spyOn(harness.coverage, "matchPendingActivities").mockRejectedValueOnce(new Error("postgis down"));

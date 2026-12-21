@@ -13,13 +13,14 @@ export async function GET(request: Request) {
   if (isNextResponse(userOrError)) return userOrError;
 
   const services = getServices();
-  const [cities, account, appleAccount, rematchPending, runsImported, badges] = await Promise.all([
+  const [cities, account, appleAccount, rematchPending, runsImported, badges, home] = await Promise.all([
     services.coverage.listCityCoverage(userOrError.id),
     services.accounts.findByUserId(userOrError.id),
     services.appleAccounts.findByUserId(userOrError.id),
     services.coverage.hasPendingMatch({ userId: userOrError.id }),
     services.activities.countForUser(userOrError.id),
     services.runnerStats.listBadges(userOrError.id),
+    services.zones.getHome(userOrError.id),
   ]);
 
   // Read only: the app polls this every 2 s during an import, so it must never start work (ADR 0055). A chain
@@ -40,6 +41,8 @@ export async function GET(request: Request) {
     },
     // Oldest first: the last one is the newest. The app marks its profile button until the runner has seen it.
     latestBadgeAt: badges.at(-1)?.unlockedAt.toISOString() ?? null,
+    streak: home.streak,
+    latestZone: home.latestZone,
     cities: cities.map((city) => ({
       areaId: city.areaId,
       name: city.name,

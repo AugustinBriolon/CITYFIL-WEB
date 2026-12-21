@@ -247,6 +247,8 @@ export const streetSegments = pgTable(
     lengthMeters: doublePrecision().notNull(),
     /** False for pedestrian connectors used only to navigate run plans. */
     countsForCoverage: boolean("counts_for_coverage").notNull().default(true),
+    /** The neighbourhood it is in (`city_zones`); null until the city is split, and for connectors (ADR 0092). */
+    zoneId: bigint({ mode: "number" }),
   },
   (table) => [index().using("gist", table.path), index().on(table.areaId)],
 );
@@ -378,8 +380,49 @@ export const runnerStats = pgTable("runner_stats", {
   citiesCompleted: integer().notNull(),
   seasonId: text().notNull(),
   seasonMeters: doublePrecision().notNull(),
+  /** Weeks in a row with a new street, ending at `streakLastWeek`, a UTC Monday (`src/lib/conquest/streak.ts`). */
+  streakWeeks: integer().notNull().default(0),
+  streakLastWeek: text(),
   ...timestamps,
 });
+
+/**
+ * A city's neighbourhoods (ADR 0092): the streets nearest to one centre, about 10 km of them. Made once and kept when
+ * streets are imported again, so a conquest never changes shape.
+ */
+export const cityZones = pgTable(
+  "city_zones",
+  {
+    id: bigserial({ mode: "number" }).primaryKey(),
+    areaId: bigint({ mode: "number" })
+      .notNull()
+      .references(() => areas.osmRelationId, { onDelete: "cascade" }),
+    /** Its longest street. */
+    name: text().notNull(),
+    center: geometry({ type: "Point" }).notNull(),
+    boundary: geometry({ type: "MultiPolygon" }).notNull(),
+    streetLengthMeters: doublePrecision().notNull().default(0),
+    ...timestamps,
+  },
+  (table) => [index().on(table.areaId)],
+);
+
+/** A neighbourhood conquered, kept for good. */
+export const zoneConquests = pgTable(
+  "zone_conquests",
+  {
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    zoneId: bigint({ mode: "number" })
+      .notNull()
+      .references(() => cityZones.id, { onDelete: "cascade" }),
+    conqueredAt: timestamp({ withTimezone: true }).notNull(),
+    /** When runs Cityfil holds itself were enough: only then does it count for a title others see. */
+    ownConqueredAt: timestamp({ withTimezone: true }),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.zoneId] }), index().on(table.zoneId)],
+);
 
 /** A badge earned once and never taken back (ADR 0044); ids come from `earnedBadges`. */
 export const runnerBadges = pgTable(

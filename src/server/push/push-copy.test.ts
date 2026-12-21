@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { analysisCompleteCopy, passedCopy, runSyncedCopy } from "./push-copy";
+import { analysisCompleteCopy, passedCopy, runSyncedCopy, zoneConqueredCopy } from "./push-copy";
 
 const plain = (text: string) => text.replace(/[  ]/g, " ");
 
@@ -30,5 +30,16 @@ describe("push copy", () => {
       title: "😱 A runner just passed you in Trappes",
       body: "You drop to 3rd. Are you letting that slide? 👊",
     });
+  });
+});
+
+describe("zoneConqueredCopy", () => {
+  it("names the neighbourhood and counts those that came with it", () => {
+    const zone = { name: "Rue de Belleville", cityName: "Paris" };
+    expect(zoneConqueredCopy(zone, 0, "fr-FR").title).toBe("🏁 Rue de Belleville, c'est chez toi");
+    expect(zoneConqueredCopy(zone, 2, "fr-FR").body).toContain("Et 2 autres avec.");
+    expect(zoneConqueredCopy(zone, 1, "en-GB").body).toBe(
+      "You conquered a part of Paris. And 1 more with it. Next one?",
+    );
   });
 });

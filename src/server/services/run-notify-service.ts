@@ -8,13 +8,20 @@ import { toCoverageShare, type CityCoverage } from "@/lib/coverage/street-covera
 import type { ApnsSender } from "@/server/push/apns";
 import { notifyRunner } from "@/server/push/notify-runner";
 import { BADGE_TIERS, parseBadgeId, tierCount } from "@/lib/conquest/badges";
-import { badgeEarnedCopy, passedCopy, runSyncedCopy, type HeadlineBadge } from "@/server/push/push-copy";
+import {
+  badgeEarnedCopy,
+  passedCopy,
+  runSyncedCopy,
+  zoneConqueredCopy,
+  type HeadlineBadge,
+} from "@/server/push/push-copy";
 import type { ConquestRepository } from "@/server/repositories/conquest-repository";
 import type { CoverageRepository } from "@/server/repositories/coverage-repository";
 import type { PushDeviceRepository } from "@/server/repositories/push-device-repository";
 import type { UserRepository } from "@/server/repositories/user-repository";
 
 import type { NewBadge } from "./conquest-service";
+import type { ConqueredZone } from "./zone-service";
 
 /** Below this a run only grazed a street: not worth a notification. */
 export const MIN_ANNOUNCED_GAIN_METERS = 50;
@@ -38,6 +45,8 @@ export type RunNotifyService = {
    * unlocks a whole history at once, and the "map ready" push already speaks for it.
    */
   announceBadges: (userId: string, badges: readonly NewBadge[]) => Promise<HeadlineBadge | null>;
+  /** One push for the neighbourhoods a refresh conquered, silent during a first history import like badges. */
+  announceZones: (userId: string, zones: readonly ConqueredZone[]) => Promise<void>;
 };
 
 /** A finished city first, then the badge highest up its family's ladder. Null when no id is known. */
@@ -119,6 +128,17 @@ export function createRunNotifyService({ devices, apns, coverage, conquests, use
       const others = badges.length - 1;
       await notify(userId, (locale) => ({ ...badgeEarnedCopy(headline, others, locale), link: "cityfil://profile" }));
       return headline;
+    },
+
+    async announceZones(userId, zones) {
+      const [first] = zones;
+      if (!first) return;
+      const runner = await users.findById(userId);
+      if (!runner || runner.analysisNotifyPending) return;
+      await notify(userId, (locale) => ({
+        ...zoneConqueredCopy(first, zones.length - 1, locale),
+        link: `cityfil://city/${first.areaId}`,
+      }));
     },
 
     async announceRun(userId, before, after) {

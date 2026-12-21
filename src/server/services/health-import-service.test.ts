@@ -27,7 +27,7 @@ describe("createHealthImportService", () => {
     harness = await createServiceHarness();
     service = createHealthImportService({
       ...harness,
-      runNotify: { announceRun, announceBadges: vi.fn(async () => null) },
+      runNotify: { announceRun, announceBadges: vi.fn(async () => null), announceZones: vi.fn(async () => {}) },
     });
   });
 

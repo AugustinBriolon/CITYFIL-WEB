@@ -35,6 +35,7 @@ import { createStoreTapRepository } from "./repositories/store-tap-repository";
 import { createStravaAccountRepository } from "./repositories/strava-account-repository";
 import { createStreetReportRepository } from "./repositories/street-report-repository";
 import { createUserCityRepository } from "./repositories/user-city-repository";
+import { createZoneRepository } from "./repositories/zone-repository";
 import { createUserRepository } from "./repositories/user-repository";
 import { createBoundCityStreetFiles, type StreetBucket } from "./streets/bound-city-street-files";
 import type { CityStreetFiles } from "./streets/city-street-files";
@@ -54,6 +55,7 @@ import { createRunSyncService } from "./services/run-sync-service";
 import { createRunUploadService } from "./services/run-upload-service";
 import { createStravaTokenService } from "./services/strava-token-service";
 import { createStravaWebhookService } from "./services/strava-webhook-service";
+import { createZoneService } from "./services/zone-service";
 import { createHealthImportService } from "./services/health-import-service";
 import { createFullTraceService } from "./services/full-trace-service";
 import { createStreetReportService } from "./services/street-report-service";
@@ -121,6 +123,7 @@ function buildServices(database: Database) {
       : null;
   const runNotify = createRunNotifyService({ devices: pushDevices, apns, coverage, conquests, users });
   const conquest = createConquestService({ users, userCities, coverage, conquests, runnerStats });
+  const zones = createZoneService({ zones: createZoneRepository(database), users, conquests, runnerStats });
   const stravaWebhook = createStravaWebhookService({
     users,
     accounts,
@@ -131,6 +134,7 @@ function buildServices(database: Database) {
     coverage,
     runNotify,
     conquest,
+    zones,
   });
 
   return {
@@ -149,6 +153,7 @@ function buildServices(database: Database) {
     overpass,
     userCities,
     conquest,
+    zones,
     runNotify,
     runnerStats,
     runnerBoard: createRunnerBoardService({ users, conquests, coverage, runnerStats }),
@@ -205,12 +210,13 @@ function buildServices(database: Database) {
     }),
     stravaWebhook,
     fullTraces: createFullTraceService({ accounts, activities, strava, tokens }),
-    healthImport: createHealthImportService({ activities, users, coverage, runNotify, conquest }),
+    healthImport: createHealthImportService({ activities, users, coverage, runNotify, conquest, zones }),
     runUpload: createRunUploadService({
       activities,
       coverage,
       runNotify,
       conquest,
+      zones,
       accounts,
       strava,
       tokens,
