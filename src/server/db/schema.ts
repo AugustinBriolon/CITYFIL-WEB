@@ -92,6 +92,19 @@ export const stravaAccounts = pgTable("strava_accounts", {
   ...timestamps,
 });
 
+/** One Apple account is bound to exactly one user and vice versa, like a Strava athlete. */
+export const appleAccounts = pgTable("apple_accounts", {
+  /** Apple's stable id of the account for this app. */
+  subject: text().primaryKey(),
+  userId: uuid()
+    .notNull()
+    .unique()
+    .references(() => users.id, { onDelete: "cascade" }),
+  /** Only kept to revoke the sign-in when the account is deleted, as Apple requires; null when not obtained. */
+  refreshTokenEncrypted: text(),
+  ...timestamps,
+});
+
 export const activities = pgTable(
   "activities",
   {
@@ -606,6 +619,7 @@ export const runnerCityCoverage = pgTable(
 
 export type User = typeof users.$inferSelect;
 export type StravaAccount = typeof stravaAccounts.$inferSelect;
+export type AppleAccount = typeof appleAccounts.$inferSelect;
 export type Activity = typeof activities.$inferSelect;
 export type NewActivity = typeof activities.$inferInsert;
 export type UserCity = typeof userCities.$inferSelect;

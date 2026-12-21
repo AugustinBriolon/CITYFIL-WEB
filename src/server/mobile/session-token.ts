@@ -6,6 +6,7 @@ const MOBILE_TOKEN_TYP = "cityfil-mobile";
 const MOBILE_TOKEN_TTL = "30d";
 const OAUTH_STATE_TYP = "cityfil-mobile-oauth";
 const HANDOFF_TYP = "cityfil-mobile-handoff";
+const STRAVA_LINK_TYP = "cityfil-mobile-strava-link";
 
 export type MobileSessionClaims = {
   /** Internal Cityfil user id. */
@@ -52,9 +53,12 @@ export function codeChallengeFor(codeVerifier: string): string {
   return createHash("sha256").update(codeVerifier).digest("base64url");
 }
 
-/** Short-lived state for the Strava → mobile OAuth round-trip, carrying the app's PKCE challenge. */
-export async function signMobileOAuthState(authSecret: string, codeChallenge: string): Promise<string> {
-  return new SignJWT({ typ: OAUTH_STATE_TYP, codeChallenge })
+/**
+ * Short-lived state for the Strava → mobile OAuth round-trip, carrying the app's PKCE challenge, and whether a
+ * signed-in runner is adding Strava to their account rather than signing in with it.
+ */
+export async function signMobileOAuthState(authSecret: string, codeChallenge: string, link = false): Promise<string> {
+  return new SignJWT({ typ: OAUTH_STATE_TYP, codeChallenge, link })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime("10m")
@@ -64,11 +68,13 @@ export async function signMobileOAuthState(authSecret: string, codeChallenge: st
 export async function verifyMobileOAuthState(
   state: string,
   authSecret: string,
-): Promise<{ codeChallenge: string } | null> {
+): Promise<{ codeChallenge: string; link: boolean } | null> {
   try {
     const { payload } = await jwtVerify(state, secretKey(authSecret), { algorithms: ["HS256"] });
     if (payload.typ !== OAUTH_STATE_TYP || typeof payload.codeChallenge !== "string") return null;
-    return CODE_CHALLENGE_PATTERN.test(payload.codeChallenge) ? { codeChallenge: payload.codeChallenge } : null;
+    return CODE_CHALLENGE_PATTERN.test(payload.codeChallenge)
+      ? { codeChallenge: payload.codeChallenge, link: payload.link === true }
+      : null;
   } catch {
     return null;
   }
@@ -91,6 +97,12 @@ export async function signMobileHandoffCode(
     .sign(secretKey(authSecret));
 }
 
+function matchesChallenge(codeChallenge: string, codeVerifier: string): boolean {
+  const expected = Buffer.from(codeChallenge);
+  const actual = Buffer.from(codeChallengeFor(codeVerifier));
+  return expected.length === actual.length && timingSafeEqual(expected, actual);
+}
+
 /** Returns the user id when the code is fresh and the verifier matches its challenge. */
 export async function redeemMobileHandoffCode(
   code: string,
@@ -102,9 +114,45 @@ export async function redeemMobileHandoffCode(
     if (payload.typ !== HANDOFF_TYP || typeof payload.sub !== "string" || typeof payload.codeChallenge !== "string") {
       return null;
     }
-    const expected = Buffer.from(payload.codeChallenge);
-    const actual = Buffer.from(codeChallengeFor(codeVerifier));
-    return expected.length === actual.length && timingSafeEqual(expected, actual) ? payload.sub : null;
+    return matchesChallenge(payload.codeChallenge, codeVerifier) ? payload.sub : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Wraps Strava's own authorization code, still unused, for the app that started the link. Nothing is linked in the
+ * browser: a link prepared by someone else and opened by a runner would otherwise add that runner's Strava to the
+ * other person's account. Only the app holding both the verifier and the session finishes it.
+ */
+export async function signStravaLinkCode(
+  stravaCode: string,
+  codeChallenge: string,
+  authSecret: string,
+): Promise<string> {
+  return new SignJWT({ typ: STRAVA_LINK_TYP, codeChallenge, stravaCode })
+    .setProtectedHeader({ alg: "HS256" })
+    .setIssuedAt()
+    .setExpirationTime("2m")
+    .sign(secretKey(authSecret));
+}
+
+/** Returns Strava's authorization code when the wrapper is fresh and the verifier matches its challenge. */
+export async function redeemStravaLinkCode(
+  code: string,
+  codeVerifier: string,
+  authSecret: string,
+): Promise<string | null> {
+  try {
+    const { payload } = await jwtVerify(code, secretKey(authSecret), { algorithms: ["HS256"] });
+    if (
+      payload.typ !== STRAVA_LINK_TYP ||
+      typeof payload.stravaCode !== "string" ||
+      typeof payload.codeChallenge !== "string"
+    ) {
+      return null;
+    }
+    return matchesChallenge(payload.codeChallenge, codeVerifier) ? payload.stravaCode : null;
   } catch {
     return null;
   }

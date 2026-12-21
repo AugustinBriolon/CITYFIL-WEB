@@ -151,7 +151,8 @@ async function runStep(hop: PipelineHop, next: (kind: PipelineHop["kind"]) => vo
       if (plan.startImport) next("import");
       if (plan.notify) {
         const account = await accounts.findByUserId(hop.userId);
-        if (account?.lastSyncedAt) await analysisNotify.notifyIfPending(hop.userId);
+        // Without Strava the runs came from Apple Health, all of them stored before the wait began.
+        if (!account || account.lastSyncedAt) await analysisNotify.notifyIfPending(hop.userId);
       }
       // Once the runner has their map: a signal only the admin reads (ADR 0084). What is left, the watchdog measures.
       await attempt("street offsets", () =>

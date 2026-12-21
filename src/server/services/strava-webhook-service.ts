@@ -1,3 +1,4 @@
+import type { AppleAccountRepository } from "@/server/repositories/apple-account-repository";
 import type { ActivityRepository } from "@/server/repositories/activity-repository";
 import type { CoverageRepository } from "@/server/repositories/coverage-repository";
 import type { StravaAccountRepository } from "@/server/repositories/strava-account-repository";
@@ -20,6 +21,7 @@ export type StravaWebhookService = {
 type Dependencies = {
   users: UserRepository;
   accounts: StravaAccountRepository;
+  appleAccounts: Pick<AppleAccountRepository, "findByUserId">;
   activities: ActivityRepository;
   strava: StravaClient;
   tokens: StravaTokenService;
@@ -48,6 +50,7 @@ export function isFromSubscription(event: Pick<StravaWebhookEvent, "subscription
 export function createStravaWebhookService({
   users,
   accounts,
+  appleAccounts,
   activities,
   strava,
   tokens,
@@ -58,9 +61,12 @@ export function createStravaWebhookService({
   async function handleDeauthorization(athleteId: StravaId) {
     const account = await accounts.findByAthleteId(athleteId);
     if (!account) return;
-    if (await tokens.isAuthorizationRevoked(account)) {
-      await users.delete(account.userId);
-    }
+    if (!(await tokens.isAuthorizationRevoked(account))) return;
+    if (!(await appleAccounts.findByUserId(account.userId))) return users.delete(account.userId);
+    // Still a runner through Apple: only what came from Strava goes.
+    await accounts.unlink(athleteId);
+    await coverage.refreshCityCoverage({ userId: account.userId });
+    await conquest?.refreshForUser(account.userId);
   }
 
   /** Deletes a run, then recounts what its runner covers: its matched streets went with it. */

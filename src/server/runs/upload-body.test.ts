@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { runUploadBodySchema } from "./upload-body";
+import { healthImportBodySchema, MAX_HEALTH_RUNS, runUploadBodySchema } from "./upload-body";
 
 const validPoint = { lat: 48.9, lng: 2.25, time: 1_700_000_000_000, altitude: 40 };
 
@@ -69,5 +69,28 @@ describe("runUploadBodySchema", () => {
     expect(runUploadBodySchema.safeParse(body(now + 2 * 3_600_000, now + 3 * 3_600_000)).success).toBe(true);
     expect(runUploadBodySchema.safeParse(body(now + 2 * day, now + 2 * day + 3_600_000)).success).toBe(false);
     expect(runUploadBodySchema.safeParse(body(now - 3 * day, now)).success).toBe(false);
+  });
+});
+
+describe("healthImportBodySchema", () => {
+  const time = Date.now() - 86_400_000;
+  const workout = (points = 2) => ({
+    workoutId: crypto.randomUUID().toUpperCase(),
+    name: "Running",
+    device: null,
+    segments: [Array.from({ length: points }, (_, index) => ({ lat: 48.9, lng: 2.25, time: time + index * 1000 }))],
+  });
+  const accepts = (runs: unknown[], kind = "history") => healthImportBodySchema.safeParse({ kind, runs }).success;
+
+  it("takes a batch, and an empty one that only closes the history", () => {
+    expect(accepts([workout(), workout()])).toBe(true);
+    expect(accepts([], "history-end")).toBe(true);
+  });
+
+  it("refuses too many runs or points, a run of one point and an unknown kind", () => {
+    expect(accepts(Array.from({ length: MAX_HEALTH_RUNS + 1 }, () => workout()))).toBe(false);
+    expect(accepts([workout(20_001), workout(20_000)])).toBe(false);
+    expect(accepts([workout(1)])).toBe(false);
+    expect(accepts([workout()], "other")).toBe(false);
   });
 });

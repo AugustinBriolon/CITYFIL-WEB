@@ -11,9 +11,14 @@ export type StravaSignIn = {
   tokens: PlainStravaTokens;
 };
 
+/** Why a Strava athlete could not join an account: they have their own, or the account has another athlete. */
+export type StravaLinkOutcome = "linked" | "taken";
+
 export type AccountLinkingService = {
   /** Returns the internal user id bound to the Strava athlete, creating it on first sign-in. */
   linkStravaAthlete: (signIn: StravaSignIn) => Promise<string>;
+  /** Adds Strava to an account opened with Apple. Never moves an athlete from one account to another. */
+  linkStravaToUser: (userId: string, signIn: StravaSignIn) => Promise<StravaLinkOutcome>;
 };
 
 type Dependencies = {
@@ -37,6 +42,17 @@ export function createAccountLinkingService({ users, accounts, tokens }: Depende
 
       const user = await accounts.createWithUser(profile, { athleteId, ...encryptedTokens });
       return user.id;
+    },
+
+    async linkStravaToUser(userId, { athleteId, tokens: plainTokens }) {
+      const encryptedTokens = tokens.encrypt(plainTokens);
+      const existingAccount = await accounts.findByAthleteId(athleteId);
+      if (existingAccount) {
+        if (existingAccount.userId !== userId) return "taken";
+        await accounts.updateTokens(athleteId, encryptedTokens);
+        return "linked";
+      }
+      return (await accounts.createForUser(userId, { athleteId, ...encryptedTokens })) ? "linked" : "taken";
     },
   };
 }

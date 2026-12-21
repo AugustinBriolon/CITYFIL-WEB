@@ -4,9 +4,11 @@ import { describe, expect, it } from "vitest";
 import {
   codeChallengeFor,
   redeemMobileHandoffCode,
+  redeemStravaLinkCode,
   signMobileHandoffCode,
   signMobileOAuthState,
   signMobileSessionToken,
+  signStravaLinkCode,
   verifyMobileOAuthState,
   isSessionRevoked,
   verifyMobileSessionToken,
@@ -57,7 +59,12 @@ describe("mobile oauth state", () => {
 
   it("carries the app's challenge through a fresh state", async () => {
     const state = await signMobileOAuthState(SECRET, CHALLENGE);
-    await expect(verifyMobileOAuthState(state, SECRET)).resolves.toEqual({ codeChallenge: CHALLENGE });
+    await expect(verifyMobileOAuthState(state, SECRET)).resolves.toEqual({ codeChallenge: CHALLENGE, link: false });
+  });
+
+  it("remembers that a signed-in runner is adding Strava", async () => {
+    const state = await signMobileOAuthState(SECRET, CHALLENGE, true);
+    await expect(verifyMobileOAuthState(state, SECRET)).resolves.toEqual({ codeChallenge: CHALLENGE, link: true });
   });
 
   it("rejects an invalid state", async () => {
@@ -89,5 +96,20 @@ describe("mobile handoff code", () => {
   it("does not accept a handoff code as a session", async () => {
     const code = await signMobileHandoffCode("user-42", CHALLENGE, SECRET);
     await expect(verifyMobileSessionToken(code, SECRET)).resolves.toBeNull();
+  });
+});
+
+describe("strava link code", () => {
+  it("gives Strava's code back only to the app that holds the verifier", async () => {
+    const code = await signStravaLinkCode("strava-code", CHALLENGE, SECRET);
+    await expect(redeemStravaLinkCode(code, VERIFIER, SECRET)).resolves.toBe("strava-code");
+    await expect(redeemStravaLinkCode(code, `${VERIFIER}x`, SECRET)).resolves.toBeNull();
+  });
+
+  it("never opens a session, nor does a sign-in code link an account", async () => {
+    const link = await signStravaLinkCode("strava-code", CHALLENGE, SECRET);
+    const signIn = await signMobileHandoffCode("user-42", CHALLENGE, SECRET);
+    await expect(redeemMobileHandoffCode(link, VERIFIER, SECRET)).resolves.toBeNull();
+    await expect(redeemStravaLinkCode(signIn, VERIFIER, SECRET)).resolves.toBeNull();
   });
 });

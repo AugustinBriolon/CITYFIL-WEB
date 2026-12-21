@@ -152,6 +152,23 @@ describe("createStravaWebhookService", () => {
     expect(await harness.accounts.findByAthleteId(HARNESS_ATHLETE_ID)).toBeUndefined();
   });
 
+  it("keeps a runner who also signs in with Apple, and only forgets what came from Strava", async () => {
+    await harness.appleAccounts.link(harness.user.id, { subject: "apple-1", refreshTokenEncrypted: null });
+    harness.strava.getActivity.mockResolvedValueOnce(harness.buildOwnedActivity({ id: "1001" }));
+    await service.handleEvent(activityEvent());
+    const imported = harness.activityRows.get("1001")!;
+    harness.activityRows.set("-1", { ...imported, stravaActivityId: "-1", source: "cityfil" });
+    harness.strava.refreshAccessToken.mockRejectedValueOnce(new StravaApiError(401, "Unauthorized"));
+
+    await service.handleEvent(
+      activityEvent({ object_type: "athlete", aspect_type: "update", updates: { authorized: "false" } }),
+    );
+
+    expect(await harness.users.findById(harness.user.id)).toBeDefined();
+    expect(await harness.accounts.findByAthleteId(HARNESS_ATHLETE_ID)).toBeUndefined();
+    expect([...harness.activityRows.keys()]).toEqual(["-1"]);
+  });
+
   it("keeps the user when concurrent forged deauthorizations race the refresh-token rotation", async () => {
     // Strava-like rotation: each refresh token works once, then is rejected.
     const spent = new Set<string>();

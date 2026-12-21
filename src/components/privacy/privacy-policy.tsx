@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-export const PRIVACY_LAST_UPDATED = "December 16, 2026";
+export const PRIVACY_LAST_UPDATED = "December 22, 2026";
 export const PRIVACY_CONTACT_EMAIL = "contact@cityfil.run";
 
 const INLINE_LINK_CLASS =
@@ -34,11 +34,16 @@ export function PrivacyPolicy({ compact = false }: { compact?: boolean }) {
 
       <PolicySection title="What we store" compact={compact}>
         <ul className="list-disc space-y-2 pl-5">
-          <li>Your Strava athlete ID, first and last name, and profile photo link.</li>
           <li>
-            For your outdoor runs and trail runs only: name, start date, distance, moving time, elevation gain and the
-            route Strava provides, the parts inside your Strava privacy zones included. Those parts only count your own
-            streets and are never shown to anyone else.
+            If you sign in with Apple: the identifier Apple gives Cityfil for you, and your name if you share it. We do
+            not ask for your email.
+          </li>
+          <li>If you connect Strava: your Strava athlete ID, first and last name, and profile photo link.</li>
+          <li>If you allow the iOS app to read Apple Health: your outdoor runs with a route, as described below.</li>
+          <li>
+            From Strava, for your outdoor runs and trail runs only: name, start date, distance, moving time, elevation
+            gain and the route Strava provides, the parts inside your Strava privacy zones included. Those parts only
+            count your own streets and are never shown to anyone else.
           </li>
           <li>The access tokens Strava issues to Cityfil, encrypted with AES-256-GCM.</li>
           <li>Routes you save in the iOS app to run later: the streets of the route, its city, name and length.</li>
@@ -70,6 +75,16 @@ export function PrivacyPolicy({ compact = false }: { compact?: boolean }) {
           points, time, distance and climb. If your Strava account allows uploads, a copy is also sent to it; Cityfil
           does not import that copy back, so the run counts once. A run recorded in Cityfil stays in Cityfil when you
           delete it on Strava, and is deleted with your account.
+        </p>
+      </PolicySection>
+
+      <PolicySection title="Apple Health" compact={compact}>
+        <p>
+          Reading Apple Health is optional. If you allow it, the iOS app reads your running workouts and their routes,
+          and sends Cityfil each run&apos;s points, time, altitude and the name of the device that recorded it, to fill
+          your map. It reads nothing else, no heart rate or other health measure, and writes nothing to Apple Health.
+          Runs Strava put in Apple Health are left out. This data is never used for advertising nor given to anyone. You
+          can stop at any time in the Health app; runs already sent stay until you delete your account.
         </p>
       </PolicySection>
 
@@ -106,7 +121,8 @@ export function PrivacyPolicy({ compact = false }: { compact?: boolean }) {
           Showing your runs, coverage, rankings, badges and saved routes is the service you sign up for: we process that
           data to provide it (performance of a contract). Daily caps, security checks and server logs rely on our
           legitimate interest in keeping Cityfil available and safe. Notifications, location in the app and a public
-          profile rely on your consent, which you can withdraw at any time in the app or in your phone&apos;s settings.
+          profile, and reading Apple Health, rely on your consent, which you can withdraw at any time in the app or in
+          your phone&apos;s settings.
         </p>
       </PolicySection>
 
@@ -126,7 +142,8 @@ export function PrivacyPolicy({ compact = false }: { compact?: boolean }) {
       <PolicySection title="How long we keep it" compact={compact}>
         <p>
           Until you delete it. If you revoke Cityfil from your Strava settings, Strava notifies us and your data is
-          deleted automatically. Records of capped actions are erased after two days.
+          deleted automatically; if you also sign in with Apple, your account stays and only what came from Strava is
+          deleted. Records of capped actions are erased after two days.
         </p>
         <p>
           Two copies outlive a deletion for a short time. Our database provider keeps a seven-day history to recover

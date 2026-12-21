@@ -12,7 +12,10 @@ runs; this package is the web globe plus the mobile API.
 
 **What it does:**
 
-- Signs runners in with Strava only (no account to create) and binds each Strava athlete to one internal user.
+- Signs runners in with Strava, or with Apple in the iOS app ([ADR 0090](docs/adr/0090-sign-in-with-apple-beside-strava.md)),
+  and binds each Strava athlete and Apple account to one internal user. The website signs in with Strava only.
+- Stores runs the iOS app reads from Apple Health (`POST /api/mobile/runs/health`), once whatever other source also has
+  them ([ADR 0091](docs/adr/0091-import-runs-from-apple-health.md)).
 - Imports `Run` and `TrailRun` activities with a GPS trace from the Strava API, on first sign-in and on demand.
 - Keeps runs up to date through Strava push webhooks (create, update, delete, deauthorization).
 - Renders traces on a globe with totals (runs, distance, time, countries).

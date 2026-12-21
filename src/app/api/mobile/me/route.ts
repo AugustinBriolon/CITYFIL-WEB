@@ -13,9 +13,10 @@ export async function GET(request: Request) {
   if (isNextResponse(userOrError)) return userOrError;
 
   const services = getServices();
-  const [cities, account, rematchPending, runsImported, badges] = await Promise.all([
+  const [cities, account, appleAccount, rematchPending, runsImported, badges] = await Promise.all([
     services.coverage.listCityCoverage(userOrError.id),
     services.accounts.findByUserId(userOrError.id),
+    services.appleAccounts.findByUserId(userOrError.id),
     services.coverage.hasPendingMatch({ userId: userOrError.id }),
     services.activities.countForUser(userOrError.id),
     services.runnerStats.listBadges(userOrError.id),
@@ -32,6 +33,7 @@ export async function GET(request: Request) {
       appearInRankings: userOrError.appearInRankings,
       rankingScope: parseRankingScope(userOrError.rankingScope) ?? DEFAULT_RANKING_SCOPE,
     },
+    connections: { strava: Boolean(account), apple: Boolean(appleAccount) },
     sync: {
       ...mobileSyncState(account, userOrError, rematchPending),
       progress: mobileSyncProgress(runsImported, cities),

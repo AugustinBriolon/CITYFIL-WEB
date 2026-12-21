@@ -14,6 +14,7 @@ const MOBILE_STRAVA_SCOPE = "read,activity:read_all,activity:write";
  * turn the callback's handoff code into a session (POST /api/mobile/auth/token).
  * `?reauth=1` forces the consent screen: with `approval_prompt=auto` Strava silently reuses an older,
  * narrower grant, so athletes who signed in before `activity:write` could never add it.
+ * `?link=1` adds Strava to the account the app is signed in to (POST /api/mobile/auth/strava/link).
  */
 export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
@@ -24,7 +25,7 @@ export async function GET(request: Request) {
 
   const env = getServerEnv();
   const redirectUri = `${publicApiOrigin(request)}/api/mobile/auth/callback`;
-  const state = await signMobileOAuthState(env.AUTH_SECRET, codeChallenge);
+  const state = await signMobileOAuthState(env.AUTH_SECRET, codeChallenge, params.get("link") === "1");
 
   const authorize = new URL("https://www.strava.com/oauth/authorize");
   authorize.searchParams.set("client_id", env.STRAVA_CLIENT_ID);

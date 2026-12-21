@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 
 import { MOBILE_APP_OAUTH_REDIRECT } from "@/server/mobile/request-auth";
 import { getServerEnv } from "@/server/env";
-import { signMobileHandoffCode, verifyMobileOAuthState } from "@/server/mobile/session-token";
+import { signMobileHandoffCode, signStravaLinkCode, verifyMobileOAuthState } from "@/server/mobile/session-token";
 import { linkMobileStravaAthlete } from "@/server/mobile/strava-sign-in";
 
 /**
@@ -28,6 +28,11 @@ export async function GET(request: Request) {
 
   if (!code) {
     return NextResponse.redirect(`${MOBILE_APP_OAUTH_REDIRECT}?error=missing_code`);
+  }
+
+  if (verified.link) {
+    const linkCode = await signStravaLinkCode(code, verified.codeChallenge, env.AUTH_SECRET);
+    return NextResponse.redirect(`${MOBILE_APP_OAUTH_REDIRECT}?code=${encodeURIComponent(linkCode)}`);
   }
 
   try {

@@ -68,4 +68,28 @@ describe("createAccountLinkingService", () => {
     const graceId = await service.linkStravaAthlete({ ...signIn, athleteId: "7", displayName: "Grace Hopper" });
     expect(graceId).not.toBe(adaId);
   });
+
+  it("adds Strava to an account opened with Apple, once", async () => {
+    const userId = await repositories.appleAccounts.createWithUser(
+      { displayName: "Ada", avatarUrl: null },
+      { subject: "apple-1", refreshTokenEncrypted: null },
+    );
+
+    expect(await service.linkStravaToUser(userId, signIn)).toBe("linked");
+    expect(await service.linkStravaToUser(userId, signIn)).toBe("linked");
+    expect(await repositories.accounts.findByAthleteId("42")).toMatchObject({ userId });
+    expect(repositories.userRows.size).toBe(1);
+  });
+
+  it("never moves an athlete who has their own account, nor a second athlete into one", async () => {
+    const owner = await service.linkStravaAthlete(signIn);
+    const other = await repositories.appleAccounts.createWithUser(
+      { displayName: "Bo", avatarUrl: null },
+      { subject: "apple-2", refreshTokenEncrypted: null },
+    );
+
+    expect(await service.linkStravaToUser(other, signIn)).toBe("taken");
+    expect(await service.linkStravaToUser(owner, { ...signIn, athleteId: "43" })).toBe("taken");
+    expect(await repositories.accounts.findByAthleteId("42")).toMatchObject({ userId: owner });
+  });
 });

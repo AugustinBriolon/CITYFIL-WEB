@@ -42,6 +42,16 @@ const serverEnvSchema = z.object({
     .includes("BEGIN PRIVATE KEY")
     .transform((pem) => pem.replaceAll("\\n", "\n"))
     .optional(),
+  /**
+   * Sign in with Apple key, both or none, with APNS_TEAM_ID: only used to revoke a deleted account's sign-in.
+   * Absent → signing in works and the revocation is skipped.
+   */
+  APPLE_SIGN_IN_KEY_ID: z.string().trim().length(10).optional(),
+  APPLE_SIGN_IN_PRIVATE_KEY: z
+    .string()
+    .includes("BEGIN PRIVATE KEY")
+    .transform((pem) => pem.replaceAll("\\n", "\n"))
+    .optional(),
   /** Absent → the admin console is disabled. Generate with `pnpm admin:hash-password`. */
   ADMIN_PASSWORD_HASH: z
     .string()

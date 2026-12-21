@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
 
 import type { Database } from "@/server/db/client";
 import { activities, stravaAccounts, type Activity, type NewActivity } from "@/server/db/schema";
@@ -19,7 +19,7 @@ export type ActivityRepository = {
   countForUser: (userId: string) => Promise<number>;
   /**
    * Imports Strava activities. The Strava copy of a run recorded in the app is skipped: Cityfil already stores that
-   * run, and keeping both would count it twice.
+   * run, and keeping both would count it twice. So is the Strava side of a run read from Apple Health.
    */
   upsertMany: (records: NewActivity[]) => Promise<void>;
   /**
@@ -27,6 +27,12 @@ export type ActivityRepository = {
    * a retried upload answers the id already given.
    */
   insertRecorded: (record: RecordedActivity) => Promise<StravaId>;
+  /**
+   * Stores runs read from Apple Health; returns how many were new. One already held by Cityfil (sent before, or
+   * recorded in the app at the same time) is skipped. One imported from Strava is replaced, keeping its name: the same
+   * run, from a source Cityfil may show to others.
+   */
+  insertFromHealth: (userId: string, records: readonly RecordedActivity[]) => Promise<number>;
   deleteForUser: (userId: string, stravaActivityId: StravaId) => Promise<void>;
   /**
    * Runs whose details were never read, oldest first: their full trace is still to fetch (ADR 0052). Only runners
@@ -37,7 +43,50 @@ export type ActivityRepository = {
   setFullTrace: (stravaActivityId: StravaId, fullPolyline: string) => Promise<void>;
 };
 
+type RunTimes = Pick<NewActivity, "startDate" | "movingTimeSeconds">;
+
+const endOf = (run: RunTimes) => run.startDate.getTime() + run.movingTimeSeconds * 1000;
+
+/** The same run seen by two sources: they start seconds apart and pause differently, but share most of their time. */
+export function isSameRun(one: RunTimes, other: RunTimes): boolean {
+  const shared = Math.min(endOf(one), endOf(other)) - Math.max(one.startDate.getTime(), other.startDate.getTime());
+  return shared > 0 && shared >= 500 * Math.min(one.movingTimeSeconds, other.movingTimeSeconds);
+}
+
+/** No run lasts longer: bounds the runs read to look for the same one (upload bodies refuse a longer one). */
+const LONGEST_RUN_MS = 2 * 24 * 60 * 60 * 1000;
+
 export function createActivityRepository(database: Database): ActivityRepository {
+  /** The runner's stored runs that could overlap any of `records`. */
+  async function listAround(executor: Pick<Database, "select">, userId: string, records: readonly RunTimes[]) {
+    const starts = records.map((record) => record.startDate.getTime());
+    return executor
+      .select({
+        id: activities.stravaActivityId,
+        source: activities.source,
+        name: activities.name,
+        externalId: activities.externalId,
+        startDate: activities.startDate,
+        movingTimeSeconds: activities.movingTimeSeconds,
+      })
+      .from(activities)
+      .where(
+        and(
+          eq(activities.userId, userId),
+          gte(activities.startDate, new Date(Math.min(...starts) - LONGEST_RUN_MS)),
+          lte(activities.startDate, new Date(Math.max(...starts) + LONGEST_RUN_MS)),
+        ),
+      );
+  }
+
+  /** Leaves out Strava runs Cityfil holds from Apple Health. A batch from Strava is one runner's; others pass. */
+  async function withoutHealthRuns(records: NewActivity[]): Promise<NewActivity[]> {
+    if (records.length === 0) return records;
+    const { userId } = records[0]!;
+    const own = (await listAround(database, userId, records)).filter((run) => run.source === "cityfil");
+    return records.filter((record) => record.userId !== userId || !own.some((run) => isSameRun(run, record)));
+  }
+
   async function withoutRecordedCopies(records: NewActivity[]): Promise<NewActivity[]> {
     const recordedIds = records.flatMap((record) => recordedRunExternalIdIn(record.externalId) ?? []);
     if (recordedIds.length === 0) return records;
@@ -63,7 +112,7 @@ export function createActivityRepository(database: Database): ActivityRepository
       return database.$count(activities, eq(activities.userId, userId));
     },
     async upsertMany(incoming) {
-      const records = await withoutRecordedCopies(incoming);
+      const records = await withoutHealthRuns(await withoutRecordedCopies(incoming));
       if (records.length === 0) return;
       await database
         .insert(activities)
@@ -115,6 +164,39 @@ export function createActivityRepository(database: Database): ActivityRepository
           ),
         );
       return existing!.id;
+    },
+    async insertFromHealth(userId, records) {
+      if (records.length === 0) return 0;
+      return database.transaction(async (transaction) => {
+        // Two batches sent together must not each miss the other's runs.
+        await transaction.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${userId}, 66))`);
+        const stored = await listAround(transaction, userId, records);
+        const own = stored.filter((run) => run.source === "cityfil");
+        const imported = stored.filter((run) => run.source === "strava");
+        const kept: RecordedActivity[] = [];
+        const replaced = new Set<StravaId>();
+        for (const record of records) {
+          if (own.some((run) => run.externalId === record.externalId || isSameRun(run, record))) continue;
+          if (kept.some((run) => isSameRun(run, record))) continue;
+          const copies = imported.filter((run) => isSameRun(run, record));
+          copies.forEach((run) => replaced.add(run.id));
+          kept.push({ ...record, name: copies[0]?.name ?? record.name });
+        }
+        if (kept.length === 0) return 0;
+        await transaction.insert(activities).values(
+          kept.map((record) => ({
+            ...record,
+            source: "cityfil" as const,
+            stravaActivityId: sql`nextval('recorded_run_ids')`,
+          })),
+        );
+        if (replaced.size > 0) {
+          await transaction
+            .delete(activities)
+            .where(and(eq(activities.userId, userId), inArray(activities.stravaActivityId, [...replaced])));
+        }
+        return kept.length;
+      });
     },
     async deleteForUser(userId, stravaActivityId) {
       await database

@@ -8,6 +8,8 @@ const DAY_MS = 24 * HOUR_MS;
 export const USAGE_LIMITS = {
   // The app re-sends every waiting run when it opens, so one run stuck in the queue uses several a day.
   runUpload: { max: 30, windowMs: DAY_MS },
+  // Batches of up to 20 runs: ten years of daily running is under 200 of them.
+  healthImport: { max: 300, windowMs: DAY_MS },
   cityLink: { max: 5, windowMs: DAY_MS },
   manualSync: { max: 5, windowMs: 15 * MINUTE_MS },
   adminSignIn: { max: 5, windowMs: 15 * MINUTE_MS },

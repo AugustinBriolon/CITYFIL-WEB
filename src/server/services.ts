@@ -2,6 +2,7 @@ import "server-only";
 
 import type { LngLat } from "@/lib/coverage/plan-start";
 
+import { createAppleIdentity } from "./apple/apple-identity";
 import { createTokenCipher } from "./crypto/token-cipher";
 import { createDatabase, type Database } from "./db/client";
 import { getServerEnv } from "./env";
@@ -12,6 +13,7 @@ import { createOverpassClient } from "./osm/overpass-client";
 import { createStreetCellStore, withStreetCells } from "./osm/street-cells";
 import { createAccountSummaryRepository } from "./repositories/account-summary-repository";
 import { createActivityRepository } from "./repositories/activity-repository";
+import { createAppleAccountRepository } from "./repositories/apple-account-repository";
 import { createAreaRepository } from "./repositories/area-repository";
 import { createCityCatalogRepository } from "./repositories/city-catalog-repository";
 import { createApnsSender, fetchTransport } from "./push/apns";
@@ -40,6 +42,7 @@ import { queueApproachStreets } from "./services/approach-streets";
 import { findCityAt, linkCityHere } from "./services/city-here";
 import { createAnalysisNotifyService } from "./services/analysis-notify-service";
 import { createAccountDeletionService } from "./services/account-deletion-service";
+import { createAppleSignInService } from "./services/apple-sign-in-service";
 import { createAccountLinkingService } from "./services/account-linking-service";
 import { createCityDetectionService } from "./services/city-detection-service";
 import { createCityImportQueueService } from "./services/city-import-queue-service";
@@ -51,6 +54,7 @@ import { createRunSyncService } from "./services/run-sync-service";
 import { createRunUploadService } from "./services/run-upload-service";
 import { createStravaTokenService } from "./services/strava-token-service";
 import { createStravaWebhookService } from "./services/strava-webhook-service";
+import { createHealthImportService } from "./services/health-import-service";
 import { createFullTraceService } from "./services/full-trace-service";
 import { createStreetReportService } from "./services/street-report-service";
 import { createStravaClient } from "./strava/strava-client";
@@ -97,11 +101,15 @@ function buildServices(database: Database) {
     clientSecret: env.STRAVA_CLIENT_SECRET,
     fetch: countedFetch,
   });
-  const tokens = createStravaTokenService({
-    accounts,
-    strava,
-    cipher: createTokenCipher(env.TOKEN_ENCRYPTION_KEY),
-    now,
+  const cipher = createTokenCipher(env.TOKEN_ENCRYPTION_KEY);
+  const tokens = createStravaTokenService({ accounts, strava, cipher, now });
+  const appleAccounts = createAppleAccountRepository(database);
+  const apple = createAppleIdentity({
+    fetch: countedFetch,
+    credentials:
+      env.APPLE_SIGN_IN_KEY_ID && env.APNS_TEAM_ID && env.APPLE_SIGN_IN_PRIVATE_KEY
+        ? { keyId: env.APPLE_SIGN_IN_KEY_ID, teamId: env.APNS_TEAM_ID, privateKey: env.APPLE_SIGN_IN_PRIVATE_KEY }
+        : undefined,
   });
   const pushDevices = createPushDeviceRepository(database);
   const apns =
@@ -116,6 +124,7 @@ function buildServices(database: Database) {
   const stravaWebhook = createStravaWebhookService({
     users,
     accounts,
+    appleAccounts,
     activities,
     strava,
     tokens,
@@ -173,7 +182,18 @@ function buildServices(database: Database) {
     analysisNotify: createAnalysisNotifyService({ users, devices: pushDevices, apns }),
     quietRunners: createQuietRunnerService({ users, coverage, devices: pushDevices, apns, now }),
     accountLinking: createAccountLinkingService({ users, accounts, tokens }),
-    accountDeletion: createAccountDeletionService({ users, accounts, strava, tokens, reportError: console.error }),
+    appleAccounts,
+    appleSignIn: createAppleSignInService({ apple, appleAccounts, cipher }),
+    accountDeletion: createAccountDeletionService({
+      users,
+      accounts,
+      appleAccounts,
+      apple,
+      cipher,
+      strava,
+      tokens,
+      reportError: console.error,
+    }),
     runSync: createRunSyncService({
       accounts,
       activities,
@@ -185,6 +205,7 @@ function buildServices(database: Database) {
     }),
     stravaWebhook,
     fullTraces: createFullTraceService({ accounts, activities, strava, tokens }),
+    healthImport: createHealthImportService({ activities, users, coverage, runNotify, conquest }),
     runUpload: createRunUploadService({
       activities,
       coverage,

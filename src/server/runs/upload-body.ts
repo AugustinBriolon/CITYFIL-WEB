@@ -44,3 +44,33 @@ export const runUploadBodySchema = z
     return count >= 2 && count <= MAX_UPLOAD_POINTS;
   }, "segments must hold between 2 and 40000 points")
   .refine(({ segments }) => hasBelievableTimes(segments), "times must not be in the future nor span days");
+
+/** Runs of one Apple Health batch: with the point cap, a request stays near a megabyte. */
+export const MAX_HEALTH_RUNS = 20;
+
+export const healthImportBodySchema = z
+  .object({
+    kind: z.enum(["new", "history", "history-end"]),
+    runs: z
+      .array(
+        z
+          .object({
+            workoutId: z.uuid(),
+            name: z.string().trim().min(1).max(120),
+            device: z
+              .string()
+              .trim()
+              .max(80)
+              .nullish()
+              .transform((device) => device || null),
+            segments: z.array(z.array(runUploadPointSchema)).min(1),
+          })
+          .refine(({ segments }) => segments.flat().length >= 2, "a run holds at least 2 points")
+          .refine(({ segments }) => hasBelievableTimes(segments), "times must not be in the future nor span days"),
+      )
+      .max(MAX_HEALTH_RUNS),
+  })
+  .refine(
+    ({ runs }) => runs.reduce((total, { segments }) => total + segments.flat().length, 0) <= MAX_UPLOAD_POINTS,
+    "a batch holds at most 40000 points",
+  );

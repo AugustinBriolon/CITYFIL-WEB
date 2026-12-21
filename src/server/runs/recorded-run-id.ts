@@ -10,3 +10,8 @@ export function recordedRunExternalId(clientRunId: string): string {
 export function recordedRunExternalIdIn(stravaExternalId: string | null | undefined): string | null {
   return stravaExternalId?.match(/^planet-run-[A-Za-z0-9-]{8,64}/)?.[0] ?? null;
 }
+
+/** The external id of a run read from Apple Health; never sent to Strava. */
+export function healthRunExternalId(workoutId: string): string {
+  return `health-${workoutId.toLowerCase()}`;
+}

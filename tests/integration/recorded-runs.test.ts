@@ -54,11 +54,52 @@ describe("runs recorded in the app", () => {
 
     await activities.upsertMany([
       { ...run(ada.id, "planet-run-3f1c9a2b-0d4e.gpx"), stravaActivityId: "16000000001" },
-      { ...run(ada.id, "garmin_push_1"), stravaActivityId: "16000000002" },
+      { ...run(ada.id, "garmin_push_1"), stravaActivityId: "16000000002", startDate: new Date("2026-12-15T07:00:00Z") },
     ]);
 
     expect((await activities.listByUser(ada.id)).map((row) => row.stravaActivityId).sort()).toEqual(
       [recorded, "16000000002"].sort(),
     );
+  });
+
+  const at = (time: string) => new Date(`2026-12-14T${time}Z`);
+  const workout = (userId: string, id: string, startDate: Date) => ({
+    ...run(userId, `health-${id}`),
+    name: "Running",
+    startDate,
+    deviceName: "Apple Watch",
+  });
+
+  it("read from Apple Health replace their Strava copy, keep its name, and stay out of its next import", async () => {
+    const ada = await accounts.createWithUser({ displayName: "Ada", avatarUrl: null }, { athleteId: "81", ...tokens });
+    const strava = { ...run(ada.id, "garmin_push_1"), stravaActivityId: "16000000002" };
+    const evening = { ...run(ada.id, "garmin_push_2"), stravaActivityId: "16000000003", startDate: at("18:00:00") };
+    await activities.upsertMany([strava, evening]);
+
+    // The watch started 20 s before Strava's trimmed version.
+    expect(await activities.insertFromHealth(ada.id, [workout(ada.id, "a", at("06:59:40"))])).toBe(1);
+    await activities.upsertMany([strava, evening]);
+
+    const stored = await activities.listByUser(ada.id);
+    expect(stored.map((row) => [row.source, row.name, row.externalId])).toEqual([
+      ["cityfil", "Morning run", "health-a"],
+      ["strava", "Morning run", "garmin_push_2"],
+    ]);
+  });
+
+  it("read from Apple Health count once, whoever recorded them and however often they are sent", async () => {
+    const ada = await accounts.createWithUser({ displayName: "Ada", avatarUrl: null }, { athleteId: "81", ...tokens });
+    const bob = await accounts.createWithUser({ displayName: "Bob", avatarUrl: null }, { athleteId: "82", ...tokens });
+    await activities.insertRecorded(run(ada.id));
+    const batch = [workout(ada.id, "a", at("07:00:10")), workout(ada.id, "b", at("12:00:00"))];
+
+    const counts = await Promise.all([
+      activities.insertFromHealth(ada.id, batch),
+      activities.insertFromHealth(ada.id, batch),
+    ]);
+
+    expect(counts.sort()).toEqual([0, 1]);
+    expect(await activities.countForUser(ada.id)).toBe(2);
+    expect(await activities.insertFromHealth(bob.id, [workout(bob.id, "a", at("07:00:10"))])).toBe(1);
   });
 });

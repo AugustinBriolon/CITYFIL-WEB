@@ -96,6 +96,7 @@ describe("createCityDetectionService", () => {
       listByUser: vi.fn(async () => activityRows),
       countForUser: vi.fn(async () => activityRows.length),
       upsertMany: vi.fn(),
+      insertFromHealth: vi.fn(),
       insertRecorded: vi.fn(),
       deleteForUser: vi.fn(),
       listWithoutFullTrace: vi.fn(),

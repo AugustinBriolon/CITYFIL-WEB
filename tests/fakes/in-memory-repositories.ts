@@ -1,5 +1,7 @@
-import type { Activity, NewActivity, StravaAccount, User } from "@/server/db/schema";
+import type { Activity, AppleAccount, NewActivity, StravaAccount, User } from "@/server/db/schema";
+import type { AppleAccountRepository } from "@/server/repositories/apple-account-repository";
 import type { ActivityRepository } from "@/server/repositories/activity-repository";
+import { isSameRun } from "@/server/repositories/activity-repository";
 import { recordedRunExternalIdIn } from "@/server/runs/recorded-run-id";
 import type { StravaAccountRepository } from "@/server/repositories/strava-account-repository";
 import type { UserRepository } from "@/server/repositories/user-repository";
@@ -8,6 +10,7 @@ import type { UserRepository } from "@/server/repositories/user-repository";
 export function createInMemoryRepositories() {
   const userRows = new Map<string, User>();
   const accountRows = new Map<string, StravaAccount>();
+  const appleRows = new Map<string, AppleAccount>();
   const activityRows = new Map<string, Activity>();
   let nextUserNumber = 1;
   // Mirrors the row lock of rotateTokens: one rotation per athlete at a time.
@@ -87,7 +90,55 @@ export function createInMemoryRepositories() {
     async delete(userId) {
       userRows.delete(userId);
       for (const [athleteId, account] of accountRows) if (account.userId === userId) accountRows.delete(athleteId);
+      for (const [subject, account] of appleRows) if (account.userId === userId) appleRows.delete(subject);
       for (const [id, activity] of activityRows) if (activity.userId === userId) activityRows.delete(id);
+    },
+  };
+
+  function insertUser(profile: Pick<User, "displayName" | "avatarUrl">): User {
+    const now = new Date();
+    const user: User = {
+      id: `user-${nextUserNumber++}`,
+      ...profile,
+      profileVisibility: "private",
+      appearInRankings: true,
+      rankingScope: "everyone",
+      rankingStatus: "ranked",
+      rankingStatusChangedAt: null,
+      sessionsValidFrom: null,
+      expoPushToken: null,
+      analysisNotifyPending: false,
+      nudgedAt: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+    userRows.set(user.id, user);
+    return user;
+  }
+
+  const appleAccounts: AppleAccountRepository = {
+    async findBySubject(subject) {
+      return appleRows.get(subject);
+    },
+    async findByUserId(userId) {
+      return [...appleRows.values()].find((account) => account.userId === userId);
+    },
+    async createWithUser(profile, account) {
+      const existing = appleRows.get(account.subject);
+      if (existing) return existing.userId;
+      const user = insertUser(profile);
+      await appleAccounts.link(user.id, account);
+      return user.id;
+    },
+    async link(userId, account) {
+      if (appleRows.has(account.subject) || (await appleAccounts.findByUserId(userId))) return false;
+      const now = new Date();
+      appleRows.set(account.subject, { ...account, userId, createdAt: now, updatedAt: now });
+      return true;
+    },
+    async updateRefreshToken(subject, refreshTokenEncrypted) {
+      const account = appleRows.get(subject);
+      if (account) appleRows.set(subject, { ...account, refreshTokenEncrypted });
     },
   };
 
@@ -99,33 +150,31 @@ export function createInMemoryRepositories() {
       return [...accountRows.values()].find((account) => account.userId === userId);
     },
     async createWithUser(profile, account) {
+      const user = insertUser(profile);
+      await accounts.createForUser(user.id, account);
+      return user;
+    },
+    async createForUser(userId, account) {
+      if (accountRows.has(account.athleteId) || (await accounts.findByUserId(userId))) return false;
       const now = new Date();
-      const user: User = {
-        id: `user-${nextUserNumber++}`,
-        ...profile,
-        profileVisibility: "private",
-        appearInRankings: true,
-        rankingScope: "everyone",
-        rankingStatus: "ranked",
-        rankingStatusChangedAt: null,
-        sessionsValidFrom: null,
-        expoPushToken: null,
-        analysisNotifyPending: false,
-        nudgedAt: null,
-        createdAt: now,
-        updatedAt: now,
-      };
-      userRows.set(user.id, user);
       accountRows.set(account.athleteId, {
         ...account,
-        userId: user.id,
+        userId,
         lastSyncedAt: null,
         historySyncPage: null,
         activityAccessDeniedAt: null,
         createdAt: now,
         updatedAt: now,
       });
-      return user;
+      return true;
+    },
+    async unlink(athleteId) {
+      const account = accountRows.get(athleteId);
+      if (!account) return;
+      accountRows.delete(athleteId);
+      for (const [id, run] of activityRows) {
+        if (run.userId === account.userId && run.source === "strava") activityRows.delete(id);
+      }
     },
     async updateTokens(athleteId, tokens) {
       const account = accountRows.get(athleteId);
@@ -191,6 +240,7 @@ export function createInMemoryRepositories() {
         activityRows.set(record.stravaActivityId, {
           createdAt: now,
           updatedAt: now,
+          source: "strava",
           ...existing,
           ...record,
           // Like the SQL upsert: a payload without provenance keeps what an earlier one gave.
@@ -203,6 +253,17 @@ export function createInMemoryRepositories() {
           coverageMatchedAt: traceUnchanged ? existing.coverageMatchedAt : null,
         } as Activity);
       }
+    },
+    async insertFromHealth(userId, records) {
+      let stored = 0;
+      for (const record of records) {
+        const same = [...activityRows.values()].filter((row) => row.userId === userId && isSameRun(row, record));
+        if (same.some((row) => row.source === "cityfil")) continue;
+        same.forEach((row) => activityRows.delete(row.stravaActivityId));
+        await activities.insertRecorded({ ...record, name: same[0]?.name ?? record.name });
+        stored += 1;
+      }
+      return stored;
     },
     async insertRecorded(record) {
       const stored = [...activityRows.values()].find(
@@ -243,5 +304,5 @@ export function createInMemoryRepositories() {
     },
   };
 
-  return { users, accounts, activities, userRows, accountRows, activityRows };
+  return { users, accounts, appleAccounts, activities, userRows, accountRows, activityRows };
 }

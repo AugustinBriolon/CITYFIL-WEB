@@ -1,7 +1,7 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 
 import type { Database } from "@/server/db/client";
-import { stravaAccounts, users, type StravaAccount, type User } from "@/server/db/schema";
+import { activities, stravaAccounts, users, type StravaAccount, type User } from "@/server/db/schema";
 import type { StravaId } from "@/server/strava/strava-types";
 
 export type StravaTokens = Pick<StravaAccount, "accessTokenEncrypted" | "refreshTokenEncrypted" | "tokenExpiresAt">;
@@ -13,6 +13,10 @@ export type StravaAccountRepository = {
     profile: Pick<User, "displayName" | "avatarUrl">,
     account: Pick<StravaAccount, "athleteId"> & StravaTokens,
   ) => Promise<User>;
+  /** Binds an athlete to a runner who already has an account; false when either side is already bound. */
+  createForUser: (userId: string, account: Pick<StravaAccount, "athleteId"> & StravaTokens) => Promise<boolean>;
+  /** Forgets the athlete and every run imported from Strava; runs Cityfil holds itself stay. */
+  unlink: (athleteId: StravaId) => Promise<void>;
   /** Stores the tokens of a fresh Strava consent, which also lifts any earlier refusal of activity access. */
   updateTokens: (athleteId: StravaId, tokens: StravaTokens) => Promise<void>;
   /**
@@ -38,6 +42,26 @@ export function createStravaAccountRepository(database: Database): StravaAccount
         const [user] = await transaction.insert(users).values(profile).returning();
         await transaction.insert(stravaAccounts).values({ ...account, userId: user!.id });
         return user!;
+      });
+    },
+    async createForUser(userId, account) {
+      const rows = await database
+        .insert(stravaAccounts)
+        .values({ ...account, userId })
+        .onConflictDoNothing()
+        .returning({ userId: stravaAccounts.userId });
+      return rows.length > 0;
+    },
+    async unlink(athleteId) {
+      await database.transaction(async (transaction) => {
+        const [account] = await transaction
+          .delete(stravaAccounts)
+          .where(eq(stravaAccounts.athleteId, athleteId))
+          .returning({ userId: stravaAccounts.userId });
+        if (!account) return;
+        await transaction
+          .delete(activities)
+          .where(and(eq(activities.userId, account.userId), eq(activities.source, "strava")));
       });
     },
     async updateTokens(athleteId, tokens) {
