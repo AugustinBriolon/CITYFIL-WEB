@@ -14,8 +14,18 @@ export async function GET(request: Request) {
 
   const deadline = Date.now() + DRAIN_BUDGET_MS;
   const more = await withCallBudget(async () => {
-    const { users, accounts, cityImportQueue, fullTraces, coverage, conquest, cityPlaces, overpass, queryStats } =
-      getServices();
+    const {
+      users,
+      accounts,
+      cityImportQueue,
+      fullTraces,
+      coverage,
+      conquest,
+      cityPlaces,
+      overpass,
+      queryStats,
+      zones,
+    } = getServices();
     // What the database ran since it woke is lost when it sleeps (ADR 0065). Before the work, in case the tick is cut
     // short; after it, because a tick that woke the database has nothing to keep yet but its own queries.
     const keepQueryStats = () =>
@@ -32,6 +42,7 @@ export async function GET(request: Request) {
         conquest,
         cityPlaces,
         overpass,
+        zones,
       },
       () => Date.now() >= deadline || isLowOnCalls(),
     ).catch((error: unknown) => {

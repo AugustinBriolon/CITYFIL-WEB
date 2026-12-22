@@ -30,10 +30,14 @@ export type ZoneRepository = {
   ensureZones: (areaId: number) => Promise<void>;
   /** Cities where the runner covered streets that have no neighbourhood yet, most covered first. */
   listAreasToZone: (userId: string, limit: number) => Promise<number[]>;
-  /** The runner's neighbourhoods: all of one city's, or, without `areaId`, those they covered a street of anywhere. */
-  listCoverage: (userId: string, areaId?: number) => Promise<ZoneCoverage[]>;
-  /** Outline of each neighbourhood of the city, as GeoJSON. */
-  listOutlines: (areaId: number) => Promise<Map<number, GeoJSON.MultiPolygon | GeoJSON.Polygon>>;
+  /** The runner's cities already cut into neighbourhoods. */
+  listCutCities: (userId: string) => Promise<number[]>;
+  /** Cities of any runner still to cut, so that nobody waits for it when opening one. */
+  listCitiesToCut: (limit: number) => Promise<number[]>;
+  /** The runner's neighbourhoods: all of these cities', or, without `areaIds`, those they covered a street of. */
+  listCoverage: (userId: string, areaIds?: readonly number[]) => Promise<ZoneCoverage[]>;
+  /** Outline of each neighbourhood of these cities, as GeoJSON. */
+  listOutlines: (areaIds: readonly number[]) => Promise<Map<number, GeoJSON.MultiPolygon | GeoJSON.Polygon>>;
   /** Records conquests, keeping the first date of each kind; returns the zones conquered for the first time. */
   recordConquests: (
     userId: string,
@@ -42,7 +46,7 @@ export type ZoneRepository = {
   ) => Promise<number[]>;
   /** When the runs that conquered these neighbourhoods took place, however late Cityfil learnt of them. */
   listConquestDates: (userId: string, zoneIds: readonly number[]) => Promise<Map<number, Date>>;
-  listConquests: (scope: { userId: string } | { areaId: number }) => Promise<ZoneConquest[]>;
+  listConquests: (scope: { userId: string } | { areaIds: readonly number[] }) => Promise<ZoneConquest[]>;
   findLatestConquest: (
     userId: string,
   ) => Promise<{ id: number; areaId: number; name: string; cityName: string; conqueredAt: Date } | null>;
@@ -50,7 +54,7 @@ export type ZoneRepository = {
   listBorders: (zoneIds: readonly number[]) => Promise<[number, number][]>;
   /** Distinct street metres each runner ran in each neighbourhood during [from, to), from Cityfil's own runs only. */
   listSeasonMeters: (
-    areaId: number,
+    areaIds: readonly number[],
     from: Date,
     to: Date,
   ) => Promise<{ zoneId: number; userId: string; meters: number }[]>;
@@ -160,7 +164,28 @@ export function createZoneRepository(database: Database, rules: CoverageRules = 
       return rows.map((row) => Number(row.area_id));
     },
 
-    async listCoverage(userId, areaId) {
+    async listCutCities(userId) {
+      const rows = await database.execute<{ id: string }>(sql`
+        SELECT linked.osm_relation_id AS id FROM user_cities AS linked
+        WHERE linked.user_id = ${userId}
+          AND EXISTS (SELECT 1 FROM city_zones WHERE city_zones.area_id = linked.osm_relation_id)
+        ORDER BY 1
+      `);
+      return rows.map((row) => Number(row.id));
+    },
+
+    async listCitiesToCut(limit) {
+      const rows = await database.execute<{ id: string }>(sql`
+        SELECT area.osm_relation_id AS id FROM areas AS area
+        WHERE area.street_length_meters > 0 AND area.streets_archived_at IS NULL
+          AND EXISTS (SELECT 1 FROM user_cities WHERE user_cities.osm_relation_id = area.osm_relation_id)
+          AND NOT EXISTS (SELECT 1 FROM city_zones WHERE city_zones.area_id = area.osm_relation_id)
+        ORDER BY area.street_length_meters LIMIT ${limit}
+      `);
+      return rows.map((row) => Number(row.id));
+    },
+
+    async listCoverage(userId, areaIds) {
       const rows = await database.execute<{
         id: string;
         area_id: string;
@@ -188,7 +213,7 @@ export function createZoneRepository(database: Database, rules: CoverageRules = 
                  sum(street.length_meters) FILTER (WHERE best.own_share >= ${rules.minCoveredShare}::float8) AS own_strict
           FROM best JOIN street_segments AS street ON street.id = best.segment_id
           WHERE street.counts_for_coverage AND street.zone_id IS NOT NULL
-            ${areaId == null ? sql`` : sql`AND street.area_id = ${areaId}`}
+            ${areaIds ? sql`AND street.area_id = ANY(${idArray(areaIds)})` : sql``}
           GROUP BY street.zone_id
         )
         SELECT zone.id, zone.area_id, area.name AS city_name, zone.name, zone.street_length_meters AS total,
@@ -198,8 +223,8 @@ export function createZoneRepository(database: Database, rules: CoverageRules = 
                ST_XMax(zone.boundary)::float8 AS east, ST_YMax(zone.boundary)::float8 AS north
         FROM city_zones AS zone
         JOIN areas AS area ON area.osm_relation_id = zone.area_id
-        ${areaId == null ? sql`JOIN` : sql`LEFT JOIN`} covered ON covered.zone_id = zone.id
-        WHERE zone.street_length_meters > 0 ${areaId == null ? sql`` : sql`AND zone.area_id = ${areaId}`}
+        ${areaIds ? sql`LEFT JOIN` : sql`JOIN`} covered ON covered.zone_id = zone.id
+        WHERE zone.street_length_meters > 0 ${areaIds ? sql`AND zone.area_id = ANY(${idArray(areaIds)})` : sql``}
         ORDER BY zone.id
       `);
       return rows.map((row) => ({
@@ -219,10 +244,10 @@ export function createZoneRepository(database: Database, rules: CoverageRules = 
       }));
     },
 
-    async listOutlines(areaId) {
+    async listOutlines(areaIds) {
       const rows = await database.execute<{ id: string; outline: string }>(sql`
         SELECT id, ST_AsGeoJSON(ST_SimplifyPreserveTopology(boundary, 0.00005), 5) AS outline
-        FROM city_zones WHERE area_id = ${areaId}
+        FROM city_zones WHERE area_id = ANY(${idArray(areaIds)})
       `);
       return new Map(rows.map((row) => [Number(row.id), JSON.parse(row.outline)]));
     },
@@ -281,7 +306,7 @@ export function createZoneRepository(database: Database, rules: CoverageRules = 
         ${
           "userId" in scope
             ? sql`WHERE held.user_id = ${scope.userId}`
-            : sql`JOIN city_zones AS zone ON zone.id = held.zone_id WHERE zone.area_id = ${scope.areaId}`
+            : sql`JOIN city_zones AS zone ON zone.id = held.zone_id WHERE zone.area_id = ANY(${idArray(scope.areaIds)})`
         }
         ORDER BY held.conquered_at, held.zone_id
       `);
@@ -329,7 +354,7 @@ export function createZoneRepository(database: Database, rules: CoverageRules = 
       return rows.map((row) => [Number(row.one), Number(row.other)]);
     },
 
-    async listSeasonMeters(areaId, from, to) {
+    async listSeasonMeters(areaIds, from, to) {
       const rows = await database.execute<{ zone_id: string; user_id: string; meters: number }>(sql`
         SELECT zone_id, user_id, sum(length_meters)::float8 AS meters
         FROM (
@@ -337,7 +362,7 @@ export function createZoneRepository(database: Database, rules: CoverageRules = 
           FROM street_segments AS street
           JOIN activity_street_segments AS matched ON matched.segment_id = street.id
           JOIN activities ON activities.strava_activity_id = matched.activity_id
-          WHERE street.area_id = ${areaId} AND street.counts_for_coverage AND street.zone_id IS NOT NULL
+          WHERE street.area_id = ANY(${idArray(areaIds)}) AND street.counts_for_coverage AND street.zone_id IS NOT NULL
             AND matched.covered_share >= ${rules.minCoveredShare}::float8
             AND activities.source = 'cityfil'
             AND activities.start_date >= ${from.toISOString()}::timestamptz

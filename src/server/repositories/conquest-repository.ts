@@ -19,6 +19,8 @@ export type ConquestRepository = {
   markInviteAccepted: (token: string, acceptedBy: string) => Promise<void>;
   insertRivalry: (areaId: number, userA: string, userB: string) => Promise<void>;
   listRivalIds: (userId: string, areaId: number) => Promise<string[]>;
+  /** Each rivalry of the runner, with the city it is on. */
+  listRivalries: (userId: string) => Promise<{ areaId: number; rivalId: string }[]>;
   /** Everyone the runner shares a rivalry with, on any city, each once. */
   listAllRivalIds: (userId: string) => Promise<string[]>;
 };
@@ -69,6 +71,13 @@ export function createConquestRepository(database: Database): ConquestRepository
         WHERE area_id = ${areaId} AND (user_low = ${userId} OR user_high = ${userId})
       `);
       return rows.map((row) => row.other_id);
+    },
+    async listRivalries(userId) {
+      const rows = await database.execute<{ area_id: string; rival_id: string }>(sql`
+        SELECT area_id, CASE WHEN user_low = ${userId} THEN user_high ELSE user_low END AS rival_id
+        FROM city_rivalries WHERE user_low = ${userId} OR user_high = ${userId}
+      `);
+      return rows.map((row) => ({ areaId: Number(row.area_id), rivalId: row.rival_id }));
     },
     async listAllRivalIds(userId) {
       const rows = await database.execute<{ other_id: string }>(sql`

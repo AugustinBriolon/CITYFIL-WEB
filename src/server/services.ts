@@ -173,7 +173,10 @@ function buildServices(database: Database) {
       overpass,
       coverage,
       isLowOnCalls,
-      onCityImported: forgetPublicPages,
+      onCityImported: async (osmRelationId) => {
+        await forgetPublicPages(osmRelationId);
+        await zones.cutCity(osmRelationId);
+      },
     }),
     queueApproachStreets: (start: LngLat) => queueApproachStreets({ catalog, importQueue }, start),
     findCityAt: (position: LngLat) => findCityAt({ areas, catalog, nominatim }, position),

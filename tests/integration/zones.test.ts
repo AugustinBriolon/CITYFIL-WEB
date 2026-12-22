@@ -9,6 +9,7 @@ import { createConquestRepository } from "@/server/repositories/conquest-reposit
 import { createCoverageRepository } from "@/server/repositories/coverage-repository";
 import { createRunnerStatsRepository } from "@/server/repositories/runner-stats-repository";
 import { createStravaAccountRepository } from "@/server/repositories/strava-account-repository";
+import { createUserCityRepository } from "@/server/repositories/user-city-repository";
 import { createUserRepository } from "@/server/repositories/user-repository";
 import { createZoneRepository } from "@/server/repositories/zone-repository";
 import { createZoneService } from "@/server/services/zone-service";
@@ -21,6 +22,7 @@ const activities = createActivityRepository(database);
 const areas = createAreaRepository(database);
 const coverage = createCoverageRepository(database);
 const runnerStats = createRunnerStatsRepository(database);
+const userCities = createUserCityRepository(database);
 const users = createUserRepository(database);
 const zones = createZoneRepository(database);
 const stravaAccounts = createStravaAccountRepository(database);
@@ -185,6 +187,35 @@ describe("neighbourhoods", () => {
 
     expect(known.map((zone) => zone.name)).toEqual(["Plaisance", "Vallées"]);
     expect(known.map((zone) => Math.round(zone.totalMeters / 1_000))).toEqual([15, 15]);
+  });
+
+  it("are cut ahead for runners' cities, then read all at once, the same as city by city", async () => {
+    await areas.replaceArea(city(1, 8));
+    await areas.replaceArea(city(2, 3, SOUTH + 1));
+    // Nobody runs here: not cut for nothing.
+    await areas.replaceArea(city(3, 3, SOUTH + 2));
+    const ada = await runner("Ada");
+    await userCities.upsertMany(ada, [
+      { osmRelationId: 1, name: "City 1" },
+      { osmRelationId: 2, name: "City 2" },
+    ]);
+    await runStreets(ada, allRows);
+    expect(await service.getRunnerZones(ada)).toEqual({ cities: [], territory: { zones: 0, meters: 0 } });
+
+    expect(await service.cutCitiesAhead(10, () => false)).toBe(2);
+    expect(await service.cutCitiesAhead(10, () => false)).toBe(0);
+
+    const { cities, territory } = await service.getRunnerZones(ada);
+    expect(cities.map((entry) => entry.areaId).sort()).toEqual([1, 2]);
+    // To the centimetre: sums of the same lengths in another order differ past the twelfth decimal.
+    const rounded = (value: unknown) =>
+      JSON.parse(JSON.stringify(value, (_, item) => (typeof item === "number" ? Math.round(item * 1e5) / 1e5 : item)));
+    for (const entry of cities) {
+      expect(rounded(await service.getCityZones(ada, entry.areaId))).toEqual(
+        rounded({ zones: entry.zones, territory }),
+      );
+    }
+    expect(territory.zones).toBe(3);
   });
 
   it("are cut again once dropped, every street in its new place", async () => {

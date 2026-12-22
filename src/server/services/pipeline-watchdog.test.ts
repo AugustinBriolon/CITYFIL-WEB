@@ -3,7 +3,12 @@ import { describe, expect, it, vi } from "vitest";
 import { STREET_OFFSET_BATCH_SIZE } from "@/server/repositories/coverage-repository";
 import type { PipelineHop } from "@/server/pipeline/pipeline-hop";
 
-import { FULL_TRACES_PER_TICK, PLACE_CITIES_PER_TICK, runPipelineWatchdog } from "./pipeline-watchdog";
+import {
+  CITIES_CUT_PER_TICK,
+  FULL_TRACES_PER_TICK,
+  PLACE_CITIES_PER_TICK,
+  runPipelineWatchdog,
+} from "./pipeline-watchdog";
 
 function harness({
   pending = [] as string[],
@@ -32,6 +37,7 @@ function harness({
     },
     conquest: { refreshForUser: vi.fn(async () => ({ newBadges: [] })) },
     cityPlaces: { listPending: vi.fn(async () => placeCities), replace: vi.fn(async () => {}) },
+    zones: { cutCitiesAhead: vi.fn(async () => 0) },
     overpass: {
       fetchPlaces: vi.fn(async (areaId: number) => [{ kind: "park" as const, name: `Park ${areaId}`, lines: [] }]),
     },
@@ -51,6 +57,16 @@ describe("runPipelineWatchdog", () => {
     await runPipelineWatchdog(none.dependencies, () => false);
     expect(none.dependencies.coverage.matchPendingActivities).not.toHaveBeenCalled();
     expect(none.dependencies.conquest.refreshForUser).not.toHaveBeenCalled();
+  });
+
+  it("cuts runners' cities ahead, and says there is more while a tick comes back full", async () => {
+    const quiet = harness();
+    expect(await runPipelineWatchdog(quiet.dependencies, () => false)).toBe(false);
+    expect(quiet.dependencies.zones.cutCitiesAhead).toHaveBeenCalledWith(CITIES_CUT_PER_TICK, expect.any(Function));
+
+    const full = harness();
+    full.dependencies.zones.cutCitiesAhead.mockResolvedValueOnce(CITIES_CUT_PER_TICK);
+    expect(await runPipelineWatchdog(full.dependencies, () => false)).toBe(true);
   });
 
   it("measures the street offsets matching left, and says there is more while a batch comes back full", async () => {

@@ -8,6 +8,7 @@ import type { UserRepository } from "@/server/repositories/user-repository";
 import type { CityImportQueueService } from "./city-import-queue-service";
 import type { ConquestService } from "./conquest-service";
 import type { FullTraceService } from "./full-trace-service";
+import type { ZoneService } from "./zone-service";
 
 /** Runners picked up per tick; the next tick, 30 minutes later (ADR 0057), takes the following ones. */
 export const MAX_RUNNERS_PER_TICK = 10;
@@ -23,6 +24,12 @@ export const FULL_TRACES_PER_TICK = 30;
  */
 export const PLACE_CITIES_PER_TICK = 3;
 
+/**
+ * Cities cut into neighbourhoods per tick (ADR 0094), before anyone opens them. A second each at most but for the very
+ * largest; a new city is cut as its import ends, so this only catches up.
+ */
+export const CITIES_CUT_PER_TICK = 100;
+
 type ImportQueue = Pick<CityImportQueueService, "drain" | "hasWork" | "hasImportSlot" | "reviveStalled">;
 
 type Dependencies = {
@@ -35,19 +42,31 @@ type Dependencies = {
   conquest: Pick<ConquestService, "refreshForUser">;
   cityPlaces: Pick<CityPlaceRepository, "listPending" | "replace">;
   overpass: Pick<OverpassClient, "fetchPlaces">;
+  zones: Pick<ZoneService, "cutCitiesAhead">;
 };
 
 /**
  * Restarts background work whose chain of hops died (a timeout, a refused hop) while the app is closed:
  * every runner still waiting for their analysis gets a hop, a few runs imported from Strava's list get their full
  * trace, imports whose hop died are put back in line, then the street queue is drained if a slot is free, and
- * cities without places get theirs with the time left.
+ * runners' cities are cut into neighbourhoods, and cities without places get theirs with the time left.
  *
  * Returns whether work is left for another tick soon. When none is, the job queue lets the database sleep for hours
  * instead of waking it every 30 minutes for nothing (ADR 0077).
  */
 export async function runPipelineWatchdog(
-  { users, accounts, cityImportQueue, runHop, fullTraces, coverage, conquest, cityPlaces, overpass }: Dependencies,
+  {
+    users,
+    accounts,
+    cityImportQueue,
+    runHop,
+    fullTraces,
+    coverage,
+    conquest,
+    cityPlaces,
+    overpass,
+    zones,
+  }: Dependencies,
   shouldStop: () => boolean,
 ): Promise<boolean> {
   let more = false;
@@ -82,6 +101,12 @@ export async function runPipelineWatchdog(
   if (!shouldStop() && (await cityImportQueue.hasWork()) && (await cityImportQueue.hasImportSlot())) {
     await cityImportQueue.drain(shouldStop);
   }
+  await zones
+    .cutCitiesAhead(CITIES_CUT_PER_TICK, shouldStop)
+    .then((cut) => {
+      more ||= cut >= CITIES_CUT_PER_TICK;
+    })
+    .catch((error: unknown) => console.error("Cities not cut", error));
   // shortcut: retries the largest pending cities first, so three that always fail would block the rest; none has.
   const placeCities = await cityPlaces.listPending(PLACE_CITIES_PER_TICK);
   more ||= placeCities.length >= PLACE_CITIES_PER_TICK;

@@ -27,6 +27,11 @@ streets run long ago.
   runner opens the city. A title's date (`own_conquered_at`) stays the day Cityfil held the runs.
 - **Only news is told**: the full-screen page and the notification are for a conquest by a run of the last three days.
 
+- **Nobody waits for them.** Runners' cities are cut ahead: as their import ends, and up to 100 per pipeline tick for
+  those already stored. `GET /api/mobile/me/zones` answers all of a runner's cities at once; the app keeps the answer on
+  disk, reads it at launch and asks again once per launch and after a run that covered something. A city's page then has
+  its neighbourhoods on its first frame, without a network even (1.8 s before, on a local server).
+
 ## Options considered
 
 ### Option A — INSEE's districts, grouped (chosen)

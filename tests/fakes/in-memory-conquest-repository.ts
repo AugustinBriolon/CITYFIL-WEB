@@ -52,6 +52,11 @@ export function createInMemoryConquestRepository(): ConquestRepository & {
         .filter((row) => row.areaId === areaId && (row.userLow === userId || row.userHigh === userId))
         .map((row) => (row.userLow === userId ? row.userHigh : row.userLow));
     },
+    async listRivalries(userId) {
+      return rivalries
+        .filter((row) => row.userLow === userId || row.userHigh === userId)
+        .map((row) => ({ areaId: row.areaId, rivalId: row.userLow === userId ? row.userHigh : row.userLow }));
+    },
     async listAllRivalIds(userId) {
       const others = rivalries
         .filter((row) => row.userLow === userId || row.userHigh === userId)

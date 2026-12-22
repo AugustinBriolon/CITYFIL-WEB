@@ -51,6 +51,14 @@ export type ZoneService = {
    */
   refreshForUser: (userId: string) => Promise<{ newZones: ConqueredZone[] }>;
   getCityZones: (viewerId: string, areaId: number) => Promise<{ zones: CityZone[]; territory: Territory }>;
+  /** The same for every city of the runner already cut, at once: the app keeps them, so opening one waits for nothing. */
+  getRunnerZones: (
+    viewerId: string,
+  ) => Promise<{ cities: { areaId: number; zones: CityZone[] }[]; territory: Territory }>;
+  /** Cuts runners' cities ahead of anyone opening them; returns how many it looked at, `limit` when more are left. */
+  cutCitiesAhead: (limit: number, shouldStop: () => boolean) => Promise<number>;
+  /** Cuts one city if it is not yet. */
+  cutCity: (areaId: number) => Promise<void>;
   /** What the app's home shows: the streak as of now, and a neighbourhood just taken, to celebrate it once. */
   getHome: (userId: string) => Promise<{
     streak: { weeks: number; doneThisWeek: boolean };
@@ -61,7 +69,7 @@ export type ZoneService = {
 type Dependencies = {
   zones: ZoneRepository;
   users: Pick<UserRepository, "findByIds" | "listHiddenFromRankingIds">;
-  conquests: Pick<ConquestRepository, "listRivalIds">;
+  conquests: Pick<ConquestRepository, "listRivalries">;
   runnerStats: Pick<RunnerStatsRepository, "saveStreak" | "findStats">;
   now?: () => Date;
 };
@@ -113,6 +121,66 @@ export function createZoneService({
     return new Map(added.map((id) => [id, dates.get(id) ?? now()]));
   }
 
+  /** These cities' neighbourhoods as the viewer may see them, by city. */
+  async function zonesOf(viewerId: string, areaIds: readonly number[]): Promise<Map<number, CityZone[]>> {
+    const coverage = await zones.listCoverage(viewerId, areaIds);
+    // Runs older than the split conquered it already: no new run is coming to record it.
+    await recordConquered(viewerId, coverage);
+    const season = keeperSeason(now());
+    const [outlines, held, seasonRows, hidden, rivalries] = await Promise.all([
+      zones.listOutlines(areaIds),
+      zones.listConquests({ areaIds }),
+      zones.listSeasonMeters(areaIds, season.start, season.end),
+      users.listHiddenFromRankingIds(),
+      conquests.listRivalries(viewerId),
+    ]);
+    const ranked = withoutHidden(seasonRows, hidden).filter((row) => row.meters >= ZONE_KEEPER_MIN_METERS);
+    // Titles are told to others, so they rest on runs Cityfil holds itself.
+    const founders = withoutHidden(held, hidden)
+      .filter((conquest) => conquest.ownConqueredAt)
+      .sort((a, b) => a.ownConqueredAt!.getTime() - b.ownConqueredAt!.getTime() || a.userId.localeCompare(b.userId));
+    const holders = await users.findByIds([...new Set([...ranked, ...founders].map((row) => row.userId))]);
+    const profiles = new Map(holders.map((user) => [user.id, user]));
+
+    const title = (userId: string, areaId: number): ZoneTitle => {
+      const profile = profiles.get(userId);
+      const visibility = parseProfileVisibility(profile?.profileVisibility) ?? DEFAULT_PROFILE_VISIBILITY;
+      // A rival sees who they are up against, in the city of their rivalry only.
+      const rivalIds = new Set(
+        rivalries.filter((rivalry) => rivalry.areaId === areaId).map((rivalry) => rivalry.rivalId),
+      );
+      const visible = canSeeRunner({ viewerId, targetId: userId, rivalIds, visibility });
+      return { isYou: userId === viewerId, displayName: visible ? (profile?.displayName ?? null) : null };
+    };
+
+    const byCity = new Map<number, CityZone[]>();
+    for (const zone of coverage) {
+      const founder = founders.find((conquest) => conquest.zoneId === zone.id);
+      const keeper = ranked
+        .filter((row) => row.zoneId === zone.id)
+        .sort((a, b) => b.meters - a.meters || a.userId.localeCompare(b.userId))[0];
+      // Kept once earned, even if the streets were imported again since.
+      const own = held.find((conquest) => conquest.zoneId === zone.id && conquest.userId === viewerId);
+      const list = byCity.get(zone.areaId) ?? [];
+      byCity.set(zone.areaId, list);
+      list.push({
+        id: zone.id,
+        name: zone.name,
+        share: Math.min(1, zone.coveredMeters / zone.totalMeters),
+        coveredMeters: zone.coveredMeters,
+        totalMeters: zone.totalMeters,
+        remainingMeters: own ? 0 : Math.max(0, ZONE_CONQUERED_SHARE * zone.totalMeters - zone.strictCoveredMeters),
+        conqueredAt: own?.conqueredAt.toISOString() ?? null,
+        center: zone.center,
+        bounds: zone.bounds,
+        outline: outlines.get(zone.id) ?? null,
+        founder: founder ? title(founder.userId, zone.areaId) : null,
+        keeper: keeper ? { ...title(keeper.userId, zone.areaId), meters: keeper.meters } : null,
+      });
+    }
+    return byCity;
+  }
+
   return {
     async refreshForUser(userId) {
       for (const areaId of await zones.listAreasToZone(userId, AREAS_ZONED_PER_REFRESH))
@@ -130,60 +198,30 @@ export function createZoneService({
 
     async getCityZones(viewerId, areaId) {
       await zones.ensureZones(areaId);
-      const coverage = await zones.listCoverage(viewerId, areaId);
-      // Runs older than the split conquered it already: no new run is coming to record it.
-      await recordConquered(viewerId, coverage);
-      const season = keeperSeason(now());
-      const [outlines, held, seasonRows, hidden, rivalIds, territory] = await Promise.all([
-        zones.listOutlines(areaId),
-        zones.listConquests({ areaId }),
-        zones.listSeasonMeters(areaId, season.start, season.end),
-        users.listHiddenFromRankingIds(),
-        conquests.listRivalIds(viewerId, areaId),
-        territoryOf(viewerId),
-      ]);
-      const ranked = withoutHidden(seasonRows, hidden).filter((row) => row.meters >= ZONE_KEEPER_MIN_METERS);
-      // Titles are told to others, so they rest on runs Cityfil holds itself.
-      const founders = withoutHidden(held, hidden)
-        .filter((conquest) => conquest.ownConqueredAt)
-        .sort((a, b) => a.ownConqueredAt!.getTime() - b.ownConqueredAt!.getTime() || a.userId.localeCompare(b.userId));
-      const holders = await users.findByIds([...new Set([...ranked, ...founders].map((row) => row.userId))]);
-      const profiles = new Map(holders.map((user) => [user.id, user]));
-      const rivals = new Set(rivalIds);
-
-      const title = (userId: string): ZoneTitle => {
-        const profile = profiles.get(userId);
-        const visibility = parseProfileVisibility(profile?.profileVisibility) ?? DEFAULT_PROFILE_VISIBILITY;
-        const visible = canSeeRunner({ viewerId, targetId: userId, rivalIds: rivals, visibility });
-        return { isYou: userId === viewerId, displayName: visible ? (profile?.displayName ?? null) : null };
-      };
-
-      return {
-        territory,
-        zones: coverage.map((zone) => {
-          const founder = founders.find((conquest) => conquest.zoneId === zone.id);
-          const keeper = ranked
-            .filter((row) => row.zoneId === zone.id)
-            .sort((a, b) => b.meters - a.meters || a.userId.localeCompare(b.userId))[0];
-          // Kept once earned, even if the streets were imported again since.
-          const own = held.find((conquest) => conquest.zoneId === zone.id && conquest.userId === viewerId);
-          return {
-            id: zone.id,
-            name: zone.name,
-            share: Math.min(1, zone.coveredMeters / zone.totalMeters),
-            coveredMeters: zone.coveredMeters,
-            totalMeters: zone.totalMeters,
-            remainingMeters: own ? 0 : Math.max(0, ZONE_CONQUERED_SHARE * zone.totalMeters - zone.strictCoveredMeters),
-            conqueredAt: own?.conqueredAt.toISOString() ?? null,
-            center: zone.center,
-            bounds: zone.bounds,
-            outline: outlines.get(zone.id) ?? null,
-            founder: founder ? title(founder.userId) : null,
-            keeper: keeper ? { ...title(keeper.userId), meters: keeper.meters } : null,
-          };
-        }),
-      };
+      const byCity = await zonesOf(viewerId, [areaId]);
+      // After: it counts the conquests just recorded.
+      return { territory: await territoryOf(viewerId), zones: byCity.get(areaId) ?? [] };
     },
+
+    async getRunnerZones(viewerId) {
+      const areaIds = await zones.listCutCities(viewerId);
+      if (areaIds.length === 0) return { cities: [], territory: { zones: 0, meters: 0 } };
+      const byCity = await zonesOf(viewerId, areaIds);
+      const cities = [...byCity].map(([areaId, list]) => ({ areaId, zones: list }));
+      return { territory: await territoryOf(viewerId), cities };
+    },
+
+    async cutCitiesAhead(limit, shouldStop) {
+      const areaIds = await zones.listCitiesToCut(limit);
+      for (const areaId of areaIds) {
+        if (shouldStop()) return limit;
+        // One city that cannot be cut must not keep the others waiting.
+        await zones.ensureZones(areaId).catch((error: unknown) => console.error(`City ${areaId} not cut`, error));
+      }
+      return areaIds.length;
+    },
+
+    cutCity: (areaId) => zones.ensureZones(areaId),
 
     async getHome(userId) {
       const [stats, latest] = await Promise.all([runnerStats.findStats(userId), zones.findLatestConquest(userId)]);
