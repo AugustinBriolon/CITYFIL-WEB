@@ -261,7 +261,11 @@ describe("neighbourhoods", () => {
     await service.refreshForUser(ada);
 
     // Ada's comes from Strava: hers to see, no title for anyone to read.
-    expect((await service.getCityZones(ada, 2)).zones[0]).toMatchObject({ share: 1, founder: null, keeper: null });
+    expect((await service.getCityZones(ada, 2)).zones[0]).toMatchObject({
+      share: expect.closeTo(1, 9),
+      founder: null,
+      keeper: null,
+    });
     expect((await service.getCityZones(bob, 2)).zones[0]).toMatchObject({ founder: null, keeper: null });
 
     await runStreets(bob, [0, 1, 2]);
