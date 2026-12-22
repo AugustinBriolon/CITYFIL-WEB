@@ -1202,7 +1202,7 @@ describe("planFocusedOuting", () => {
     expect(isContinuous(route.coordinates)).toBe(true);
   });
 
-  it("finishes the place, then carries on elsewhere from where it stands", () => {
+  it("takes most of the place, then carries on around it, without running a street twice", () => {
     const streets = town();
     const place = corner(streets, 3);
     const { route, focusMeters, conquersFocus } = planFocusedOuting(
@@ -1211,9 +1211,12 @@ describe("planFocusedOuting", () => {
       place,
     );
 
-    expect(conquersFocus).toBe(true);
-    expect(focusMeters).toBeGreaterThan(0.95 * metersIn(place, streets));
+    // Every street of a grid cannot be run without running some again: what is left is for the next run.
+    expect(conquersFocus).toBe(false);
+    expect(focusMeters).toBeGreaterThan(0.6 * metersIn(place, streets));
     expect(route.uncoveredMeters).toBeGreaterThan(focusMeters + 1_500);
+    expect(route.uncoveredMeters).toBeGreaterThan(0.99 * route.pathMeters);
+    expect(route.maneuvers.filter((maneuver) => maneuver.type === "u-turn")).toHaveLength(0);
     expect(route.pathMeters).toBeGreaterThan(7_000);
     expect(isContinuous(route.coordinates)).toBe(true);
     // One arrival, at the very end, and every turn on the line.

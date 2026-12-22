@@ -273,10 +273,8 @@ describe("run planner properties", { timeout: 30_000 }, () => {
     });
   });
 
-  // Still open: a longer outing can conquer fewer new metres than a shorter one while running further (17 pairs in
-  // 1,192 loop cities). Each ask searches its own length window, so a longer ask trades new metres for the length
-  // asked. Flips to passing once a longer budget can never conquer less.
-  it.fails("never conquers fewer new metres for a longer outing", () => {
+  // Open until loops were grown block by block (ADR 0097): each ask searched its own length window.
+  it("never conquers fewer new metres for a longer outing", () => {
     forAll(RUNS * 4, planCase, (input) => {
       const conquered = [1_000, 2_000, 3_000, 5_000, 8_000, 12_000].map(
         (budgetMeters) => planOuting(input.streets, { ...input, budgetMeters }).route.uncoveredMeters,
