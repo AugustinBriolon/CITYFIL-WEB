@@ -108,8 +108,8 @@ export type OverpassClient = {
   fetchCity: (osmRelationId: number) => Promise<AreaImport>;
   /** Fetches the boundary relation alone: small whatever the city's size. */
   fetchBoundary: (osmRelationId: number) => Promise<AreaBoundary>;
-  /** Fetches the runnable streets touching a box, whole (the caller clips them). */
-  fetchStreetsInBox: (box: TileBox) => Promise<AreaStreet[]>;
+  /** Fetches the runnable streets touching a box, whole (the caller clips them); only some types when given. */
+  fetchStreetsInBox: (box: TileBox, highways?: readonly string[]) => Promise<AreaStreet[]>;
   /** Every commune of a French département with its population (tags only, no geometry). */
   fetchCommunes: (departmentCode: string) => Promise<Commune[]>;
   /** Name, INSEE code and country of many boundary relations in one light request (tags and centre only). */
@@ -134,7 +134,9 @@ type OverpassClientConfig = {
  */
 export const DUPLICATE_FOOTWAY_TYPES = ["sidewalk", "crossing"] as const;
 const DUPLICATE_FOOTWAYS = DUPLICATE_FOOTWAY_TYPES.join("|");
-const STREET_FILTER = `["highway"~"^(${PLAN_HIGHWAY_TYPES.join("|")})$"]["area"!="yes"]["access"!~"^(private|no)$"]["footway"!~"^(${DUPLICATE_FOOTWAYS})$"]`;
+const streetFilter = (highways: readonly string[]) =>
+  `["highway"~"^(${highways.join("|")})$"]["area"!="yes"]["access"!~"^(private|no)$"]["footway"!~"^(${DUPLICATE_FOOTWAYS})$"]`;
+const STREET_FILTER = streetFilter(PLAN_HIGHWAY_TYPES);
 
 /** A French commune as OSM tags it; `population` is null when the tag is missing or unreadable. */
 export type Commune = { osmRelationId: number; name: string; inseeCode: string | null; population: number | null };
@@ -239,9 +241,9 @@ rel(id:${osmRelationId});
 out geom;`;
 }
 
-export function buildStreetsInBoxQuery(box: TileBox): string {
+export function buildStreetsInBoxQuery(box: TileBox, highways: readonly string[] = PLAN_HIGHWAY_TYPES): string {
   return `[out:json][timeout:40][bbox:${box.south},${box.west},${box.north},${box.east}];
-way${STREET_FILTER};
+way${streetFilter(highways)};
 out tags geom;`;
 }
 
@@ -460,8 +462,8 @@ export function createOverpassClient({
       const response = identityResponseSchema.parse(await query(buildDuplicateFootwaysQuery(box)));
       return response.elements.flatMap((element) => (element.type === "way" ? [element.id] : []));
     },
-    async fetchStreetsInBox(box) {
-      return toAreaStreets(cityFetchResponseSchema.parse(await query(buildStreetsInBoxQuery(box))));
+    async fetchStreetsInBox(box, highways) {
+      return toAreaStreets(cityFetchResponseSchema.parse(await query(buildStreetsInBoxQuery(box, highways))));
     },
     async fetchPlaces(osmRelationId) {
       const response = catalogFetchResponseSchema.parse(await query(buildPlacesQuery(osmRelationId)));

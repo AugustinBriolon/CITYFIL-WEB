@@ -37,6 +37,7 @@
     "osm:enqueue-france-communes": "tsx --env-file=.env.local scripts/enqueue-france-communes.ts",
     "areas:backfill-identity": "tsx --env-file=.env.local scripts/backfill-area-identity.ts",
     "stats:backfill": "tsx --env-file=.env.local scripts/backfill-runner-stats.ts",
+    "osm:add-country-connectors": "tsx --env-file=.env.local scripts/add-country-connectors.ts",
     "osm:prune-duplicate-footways": "tsx --env-file=.env.local scripts/prune-duplicate-footways.ts",
     "osm:purge-non-communes": "tsx --env-file=.env.local scripts/purge-non-communes.ts",
     "admin:hash-password": "tsx scripts/hash-admin-password.ts",

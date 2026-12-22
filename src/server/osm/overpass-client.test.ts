@@ -67,7 +67,7 @@ describe("buildCityQuery", () => {
 
     expect(query).toContain("rel(id:91775)");
     expect(query).toContain(
-      '["highway"~"^(primary|secondary|tertiary|unclassified|residential|living_street|pedestrian|footway|path|steps)$"]',
+      '["highway"~"^(primary|secondary|tertiary|unclassified|residential|living_street|pedestrian|footway|path|steps|track|road)$"]',
     );
     expect(query).toContain('["access"!~"^(private|no)$"]');
     expect(query).toContain('["footway"!~"^(sidewalk|crossing)$"]');

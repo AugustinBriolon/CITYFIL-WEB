@@ -51,10 +51,21 @@ export const RUNNABLE_HIGHWAY_TYPES = [
 ] as const;
 
 /**
- * Pedestrian links imported for navigation only — they bridge run plans without
+ * Links left out of the first imports (ADR 0100): farm tracks, and `road`, a way whose type nobody has filled in yet.
+ * One such bridge missing over a motorway turned a loop into kilometres there and back.
+ */
+export const COUNTRY_CONNECTOR_HIGHWAY_TYPES = ["track", "road"] as const;
+
+/**
+ * Links imported for navigation only — they bridge run plans without
  * entering the coverage denominator or matching.
  */
-export const NAVIGATION_CONNECTOR_HIGHWAY_TYPES = ["footway", "path", "steps"] as const;
+export const NAVIGATION_CONNECTOR_HIGHWAY_TYPES = [
+  "footway",
+  "path",
+  "steps",
+  ...COUNTRY_CONNECTOR_HIGHWAY_TYPES,
+] as const;
 
 /** Highways fetched from Overpass for planning + coverage. */
 export const PLAN_HIGHWAY_TYPES = [...RUNNABLE_HIGHWAY_TYPES, ...NAVIGATION_CONNECTOR_HIGHWAY_TYPES] as const;

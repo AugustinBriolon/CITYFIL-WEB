@@ -340,6 +340,40 @@ export function pruneConnectorWaysSql(osmRelationId: number, osmWayIds: readonly
   `;
 }
 
+/**
+ * Adds connectors to a city already imported, those of ways it does not hold yet, and marks the city changed so that
+ * its street file is written again. Returns the segments added. Streets that count are refused: they would move the
+ * city's length under its runners.
+ */
+export async function addConnectorWays(
+  database: Database,
+  osmRelationId: number,
+  ways: readonly AreaStreet[],
+  { maxSegmentMeters }: Pick<CoverageRules, "maxSegmentMeters"> = COVERAGE_RULES,
+): Promise<number> {
+  if (ways.some((way) => way.countsForCoverage !== false)) throw new Error("Only connectors can be added to a city");
+  if (ways.length === 0) return 0;
+  return database.transaction(async (transaction) => {
+    // The row first: an import of the same city waits, or is waited for.
+    const [area] = await transaction.execute<{ ready: boolean }>(sql`
+      SELECT street_length_meters > 0 AND streets_archived_at IS NULL AS ready
+      FROM areas WHERE osm_relation_id = ${osmRelationId} FOR UPDATE
+    `);
+    if (!area?.ready) return 0;
+    const held = await transaction.execute<{ id: number }>(sql`
+      SELECT DISTINCT osm_way_id::float8 AS id FROM street_segments WHERE area_id = ${osmRelationId}
+    `);
+    const known = new Set(held.map((row) => row.id));
+    const missing = ways.filter((way) => !known.has(way.osmWayId));
+    if (missing.length === 0) return 0;
+    const boundary = sql`(SELECT boundary FROM areas WHERE osm_relation_id = ${osmRelationId})`;
+    const { count } = await transaction.execute(insertSegmentsSql(osmRelationId, missing, boundary, maxSegmentMeters));
+    if (count > 0)
+      await transaction.execute(sql`UPDATE areas SET updated_at = now() WHERE osm_relation_id = ${osmRelationId}`);
+    return count;
+  });
+}
+
 type Totals = { segment_count: number; street_length_meters: number };
 
 export function createAreaRepository(
