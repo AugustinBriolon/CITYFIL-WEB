@@ -63,6 +63,8 @@ type Executor = Pick<Database, "execute">;
 /** Web Mercator: equal in every direction around a point, so neighbourhoods come out round, not squeezed. */
 const flat = (geometry: ReturnType<typeof sql>) => sql`ST_Transform(${geometry}, 3857)`;
 const middle = sql`ST_LineInterpolatePoint(street.path, 0.5)`;
+/** Never placed, or placed in a neighbourhood since dropped: a city is cut again by deleting its `city_zones`. */
+const withoutZone = sql`NOT EXISTS (SELECT 1 FROM city_zones AS placed WHERE placed.id = street.zone_id)`;
 /** Commune outlines share their points in OSM; this only forgives rounding. */
 const TOUCH_DEGREES = 0.00005;
 
@@ -101,7 +103,8 @@ export function createZoneRepository(database: Database, rules: CoverageRules = 
         const [state] = await transaction.execute<{ to_place: boolean; zoned: boolean }>(sql`
           SELECT EXISTS (
                    SELECT 1 FROM street_segments AS street
-                   WHERE street.area_id = area.osm_relation_id AND street.counts_for_coverage AND street.zone_id IS NULL
+                   WHERE street.area_id = area.osm_relation_id AND street.counts_for_coverage
+                     AND ${withoutZone}
                  ) AS to_place,
                  EXISTS (SELECT 1 FROM city_zones WHERE area_id = area.osm_relation_id) AS zoned
           FROM areas AS area
@@ -128,7 +131,7 @@ export function createZoneRepository(database: Database, rules: CoverageRules = 
               SELECT id FROM city_zones WHERE area_id = ${areaId}
               ORDER BY ST_Distance(boundary, ${middle}), id LIMIT 1
             ) AS zone
-            WHERE street.area_id = ${areaId} AND street.counts_for_coverage AND street.zone_id IS NULL
+            WHERE street.area_id = ${areaId} AND street.counts_for_coverage AND ${withoutZone}
           ) AS nearest
           WHERE placed.id = nearest.id
         `);
@@ -151,7 +154,7 @@ export function createZoneRepository(database: Database, rules: CoverageRules = 
         JOIN activity_street_segments AS matched ON matched.activity_id = activities.strava_activity_id
         JOIN street_segments AS street ON street.id = matched.segment_id
         JOIN areas ON areas.osm_relation_id = street.area_id AND areas.street_length_meters > 0
-        WHERE activities.user_id = ${userId} AND street.counts_for_coverage AND street.zone_id IS NULL
+        WHERE activities.user_id = ${userId} AND street.counts_for_coverage AND ${withoutZone}
         GROUP BY street.area_id ORDER BY count(*) DESC LIMIT ${limit}
       `);
       return rows.map((row) => Number(row.area_id));

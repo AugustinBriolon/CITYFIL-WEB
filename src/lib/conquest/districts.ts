@@ -1,5 +1,5 @@
 /** Below this, a district joins a neighbour: a win should ask for a run or two at least (ADR 0094). */
-export const DISTRICT_MIN_METERS = 3_000;
+export const DISTRICT_MIN_METERS = 2_500;
 
 /** Above this, a district is cut in two: past it, a win is out of reach of a slow runner. */
 export const DISTRICT_MAX_METERS = 20_000;

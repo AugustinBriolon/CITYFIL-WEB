@@ -17,11 +17,11 @@ streets run long ago.
 ## Decision
 
 - **Cut along INSEE's districts** (IRIS, drawn by IGN, Licence Ouverte 2.0): 16,409 of them, in every French commune of
-  about 5,000 to 10,000 inhabitants or more. `scripts/import-districts.ts` stores them once in `districts` (25 MB), to
+  about 5,000 to 10,000 inhabitants or more. `scripts/import-districts.ts` stores them once in `districts` (16 MB), to
   run again when INSEE redraws them. Cities already cut do not move.
-- **Grouped for the game** (`lib/conquest/districts.ts`): "Roquette 1" to "Roquette 21" are Roquette; under 3 km of
+- **Grouped for the game** (`lib/conquest/districts.ts`): "Roquette 1" to "Roquette 21" are Roquette; under 2.5 km of
   streets, a district joins the neighbour it shares most border with; over 20 km, a group is cut in two halves, North
-  and South or East and West. La Garenne-Colombes gets 6, Colombes 20, Paris 118.
+  and South or East and West. La Garenne-Colombes gets 8, Colombes 23, Paris 118.
 - **Elsewhere**, a city over 15 km keeps ADR 0092's even groups, named by where they lie: "Lamballe Nord".
 - **A conquest is dated by the run that did it**, not by when Cityfil learnt of it, and is recorded as soon as the
   runner opens the city. A title's date (`own_conquered_at`) stays the day Cityfil held the runs.
@@ -47,4 +47,4 @@ streets run long ago.
 ## Consequences
 
 - The app credits INSEE and IGN beside OpenStreetMap.
-- Migration 0038 drops the first day's neighbourhoods; conquests are worked out again from the runs.
+- Migration 0038 drops the first day's neighbourhoods; each city is cut again when next opened, and conquests are worked out again from the runs.

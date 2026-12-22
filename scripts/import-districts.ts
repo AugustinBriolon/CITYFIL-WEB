@@ -10,8 +10,8 @@ const USER_AGENT = "Cityfil/0.1 (+https://cityfil.run)";
 const PAGE = 1_000;
 const LANES = 3;
 const ATTEMPTS = 4;
-/** About 3 m: streets are placed by their middle, and nobody sees finer on a phone. */
-const SIMPLIFY_DEGREES = 0.00003;
+/** About 10 m: streets are placed by their middle, and nobody sees finer on a phone. */
+const SIMPLIFY_DEGREES = 0.0001;
 
 const pageSchema = z.object({
   totalFeatures: z.number(),

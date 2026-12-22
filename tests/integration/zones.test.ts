@@ -187,6 +187,19 @@ describe("neighbourhoods", () => {
     expect(known.map((zone) => Math.round(zone.totalMeters / 1_000))).toEqual([15, 15]);
   });
 
+  it("are cut again once dropped, every street in its new place", async () => {
+    await areas.replaceArea(city(1, 8));
+    const ada = await runner("Ada");
+    const { zones: first } = await service.getCityZones(ada, 1);
+    await database.execute(sql`DELETE FROM city_zones`);
+
+    const { zones: again } = await service.getCityZones(ada, 1);
+    expect(again).toHaveLength(3);
+    expect(again.some((zone) => first.some((old) => old.id === zone.id))).toBe(false);
+    const meters = (list: typeof first) => list.reduce((sum, zone) => sum + zone.totalMeters, 0);
+    expect(meters(again)).toBeCloseTo(meters(first), 0);
+  });
+
   it("count as conquered when a city is opened long after the runs, without a word", async () => {
     await areas.replaceArea(city(1, 8));
     const ada = await runner("Ada");
