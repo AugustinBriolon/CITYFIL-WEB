@@ -2,9 +2,9 @@ import type { Feature, FeatureCollection, LineString, Position } from "geojson";
 
 import { ZONE_CONQUERED_SHARE } from "@/lib/conquest/zones";
 
-import { CROSSING_COST_METERS, growLoop, type Stretch } from "./grow-loop";
 import { NumberTable } from "./number-table";
 import { packStreets, type PlanSegment, type PlanStreet } from "./plan-street";
+import { simpleLoops, type Stretch } from "./simple-loop";
 import { TWIN_RULES } from "./twin-rules";
 
 export type { PlanSegment } from "./plan-street";
@@ -1658,27 +1658,28 @@ function tourOrder<T extends { center: Position }>(home: Position, stops: readon
 }
 
 /** Far more than the rounding between a chord and its arc, far less than any gap that decides an order. */
-/** Loops grown start from the best few drawn at this share of the length asked. */
-const GROWN_FROM_SHARE = 0.5;
-const GROWN_CHOICES = 3;
-/** Pieces of the two sides of a boulevard are told apart badly at crossings: this much run twice is none. */
-const HARDLY_TWICE_SHARE = 0.03;
-const GROWN_FROM_EFFORT = 0.1;
-/** Of the small loops drawn for a place, the one that takes much of it and little else is grown. */
-const SEED_METER_COST = 0.3;
-/** Passing a crossing again is forgiven more easily where the runner asked to run every street. */
-const PLACE_CROSSING_COST_METERS = 40;
+/** New street under which a loop that meets itself gives way to one that brings none but never does. */
+const WORTH_MEETING_METERS = 500;
+/** "Another route" walks down this many loops. */
+const LOOP_CHOICES = 3;
+/** A stretch is looked at every so many metres to tell what runs beside it. */
+const STRETCH_STEP_METERS = 8;
 
 /** New street elsewhere is worth this much of the same in the place asked for. */
 const ELSEWHERE_WORTH = 0.5;
 
-/** The graph as {@link growLoop} reads it: whole stretches from one crossing to the next, home being one. */
+/** The graph as {@link simpleLoops} reads it: whole stretches from one crossing to the next, home being one. */
 function stretchesOf(graph: StreetGraph, home: NodeId, reachMeters: number, worthOf: (street: number) => number) {
   const { toOf, firstWay, wayEdge } = graph;
   const waysAt = (node: NodeId) => firstWay[node + 1]! - firstWay[node]!;
   const origin = graph.positionOf(home);
   const isCrossing = (node: NodeId) => node === home || waysAt(node) > 2;
   const crossings = new Map<NodeId, number>();
+  const metersPerLng = 111_320 * Math.cos(toRadians(origin[1]!));
+  const flat = ([lng, lat]: Position): [number, number] => [
+    (lng! - origin[0]!) * metersPerLng,
+    (lat! - origin[1]!) * 111_320,
+  ];
   const placeOf = (node: NodeId) => {
     if (!crossings.has(node)) crossings.set(node, crossings.size);
     return crossings.get(node)!;
@@ -1702,7 +1703,6 @@ function stretchesOf(graph: StreetGraph, home: NodeId, reachMeters: number, wort
       const coordinates = edges.flatMap((edge, index) => (index === 0 ? edge.coordinates : edge.coordinates.slice(1)));
       const end = coordinates.length - 1;
       const twins = edges.flatMap((edge) => edge.twins);
-      const streets = new Set([...edges.map((edge) => edge.segmentId), ...twins.map((twin) => twin.segmentId)]);
       let worth = 0;
       for (const edge of edges) if (isConquestEdge(edge)) worth += edge.lengthMeters * worthOf(edge.segmentId);
       for (const twin of new Map(twins.map((twin) => [twin.segmentId, twin])).values())
@@ -1714,70 +1714,52 @@ function stretchesOf(graph: StreetGraph, home: NodeId, reachMeters: number, wort
         to: placeOf(toOf[last]!),
         meters: edges.reduce((sum, edge) => sum + drawnMeters(graph, edge), 0),
         worth,
-        streets: [...streets],
+        streets: edges.map((edge) => edge.segmentId),
+        otherSides: twins.map((twin) => twin.segmentId),
+        points: pointsAlong(coordinates.map(flat)),
         headingOut: bearingDegrees(coordinates[0]!, sightVertex(coordinates, 0, 1)),
         headingIn: bearingDegrees(sightVertex(coordinates, end, -1), coordinates[end]!),
       });
     }
   }
-  /** Null when the walk does something no loop of stretches does, as turning back halfway. */
-  const read = (walked: readonly DirectedEdge[]): number[] | null => {
-    const loop: number[] = [];
-    for (let at = 0; at < walked.length; at += edgesOf[loop.at(-1)!]!.length) {
-      const stretch = startingWith.get(walked[at]!.index);
-      if (stretch == null) return null;
-      loop.push(stretch);
-    }
-    return loop;
-  };
-  return { stretches, crossings: crossings.size, read, edgesOf };
+  const start = placeOf(home);
+  return { stretches, crossings: crossings.size, home: start, edgesOf };
+}
+
+/** The line with a point every few metres, both ends kept. */
+function pointsAlong(line: readonly [number, number][]): [number, number][] {
+  const points = [line[0]!];
+  for (let index = 1; index < line.length; index++) {
+    const [fromX, fromY] = line[index - 1]!;
+    const [toX, toY] = line[index]!;
+    const steps = Math.max(1, Math.ceil(Math.hypot(toX - fromX, toY - fromY) / STRETCH_STEP_METERS));
+    for (let step = 1; step <= steps; step++)
+      points.push([fromX + ((toX - fromX) * step) / steps, fromY + ((toY - fromY) * step) / steps]);
+  }
+  return points;
 }
 
 /**
- * Loops that take as much new street as they can without running one twice: small ones drawn around the start, then
- * grown block by block ({@link growLoop}, ADR 0097). Best first.
+ * Loops that never meet themselves, best first ({@link simpleLoops}, ADR 0098). With a place asked for, its streets
+ * are worth more than the rest. A start on a dead end has its way to the loop at both ends.
  */
-function grownLoops(
+function loopsAround(
   graph: StreetGraph,
   home: NodeId,
   budgetMeters: number,
-  effortShare = 1,
   focus?: ReadonlySet<number>,
 ): WalkedLoop[] {
-  const { stretches, crossings, read, edgesOf } = stretchesOf(graph, home, budgetMeters / 2, (street) =>
-    !focus || focus.has(street) ? 1 : ELSEWHERE_WORTH,
-  );
-  // The place first: nothing else is worth anything until it has no more to give.
-  const inPlace =
-    focus && stretchesOf(graph, home, budgetMeters / 2, (street) => (focus.has(street) ? 1 : 0)).stretches;
-  const worthIn = (trip: WalkedLoop) =>
-    (read(trip.walked) ?? []).reduce((sum, stretch) => sum + inPlace![stretch]!.worth, 0) -
-    trip.meters * SEED_METER_COST;
-  const trips = roundTrips(graph, home, budgetMeters * GROWN_FROM_SHARE, GROWN_FROM_EFFORT * effortShare);
-  if (inPlace) trips.sort((a, b) => worthIn(b) - worthIn(a));
-  const seeds = trips.slice(0, GROWN_CHOICES);
-  const loops = new Map<string, WalkedLoop & { score: number }>();
-  for (const seed of seeds) {
-    const loop = read(seed.walked);
-    if (!loop) continue;
-    const maxMeters = budgetMeters * 1.05;
-    const first = inPlace
-      ? growLoop(inPlace, loop, { crossings, maxMeters, crossingCost: PLACE_CROSSING_COST_METERS })
-      : loop;
-    const grown = growLoop(stretches, first, { crossings, maxMeters });
-    const measured = measureWalk(
-      graph,
-      grown.flatMap((stretch) => edgesOf[stretch]!),
-    );
-    const worth = grown.reduce((sum, stretch) => sum + stretches[stretch]!.worth, 0);
-    const again = junctionsPassedAgain({ coordinates: measured.walked.flatMap((edge) => edge.coordinates) });
-    const score =
-      loopWorth({ ...measured, newMeters: worth }) -
-      again * CROSSING_COST_METERS -
-      Math.max(0, budgetMeters - measured.meters) / 2;
-    loops.set([...grown].sort((a, b) => a - b).join(), { ...measured, score });
-  }
-  return [...loops.values()].sort((a, b) => b.score - a.score);
+  const {
+    stretches,
+    crossings,
+    home: start,
+    edgesOf,
+  } = stretchesOf(graph, home, budgetMeters / 2, (street) => (!focus || focus.has(street) ? 1 : ELSEWHERE_WORTH));
+  return simpleLoops(stretches, { crossings, home: start, meters: budgetMeters }).map(({ stem, ring }) => {
+    const there = stem.flatMap((stretch) => edgesOf[stretch]!);
+    const back = [...there].reverse().map((edge) => graph.edge(edge.index ^ 1));
+    return measureWalk(graph, [...there, ...ring.flatMap((stretch) => edgesOf[stretch]!), ...back]);
+  });
 }
 
 const CHORD_SLACK_METERS = 0.01;
@@ -2119,13 +2101,11 @@ function planLoop(segments: readonly PlanStreet[], options: RunPlanRouteOptions,
   const collection = collectionLoop(graph, home, budgetMeters, reversed, undefined, effortShare);
   // Finishing the city is the point of the game: a loop that does it is the answer, whatever its length.
   if (collection?.coversAll) return routeFromLoop(graph, collection, anchor, true);
-  const grownChoices = grownLoops(graph, home, budgetMeters, effortShare).filter(
-    (loop) => loop.meters >= budgetMeters * 0.7,
-  );
-  const grown = grownChoices[Math.max(0, salt - 1) % Math.max(1, grownChoices.length)];
-  // A loop of the length asked that runs hardly anything twice: the searches below have nothing better.
-  if (grown && grown.repeatMeters <= grown.meters * HARDLY_TWICE_SHARE && grown.meters >= budgetMeters * 0.85)
-    return routeFromLoop(graph, grown, anchor, false);
+  // A loop is a line that never meets itself: only streets that offer none get anything else.
+  const everyLoop = loopsAround(graph, home, budgetMeters);
+  const loops = everyLoop.filter((loop) => loop.newMeters > 0);
+  const simple = loops[Math.max(0, salt - 1) % Math.max(1, Math.min(LOOP_CHOICES, loops.length))];
+  if (simple) return routeFromLoop(graph, simple, anchor, false);
   // Not finishing anyway: the same tour without the short dead ends, each one a turn back for a few metres;
   // they are left for the run that finishes the city.
   const tidy = collection
@@ -2141,7 +2121,10 @@ function planLoop(segments: readonly PlanStreet[], options: RunPlanRouteOptions,
   // Not finishing anyway: the tour without its short dead ends, when it has any stop left.
   const collected = tidy ?? collection;
   const worth = (loop: WalkedLoop) => loopWorth(measureWalk(graph, loop.walked));
-  const [loop] = [grown, trip, collected].filter((each) => each != null).sort((a, b) => worth(b) - worth(a));
+  const [loop] = [trip, collected].filter((each) => each != null).sort((a, b) => worth(b) - worth(a));
+  // What is left nearby is on no loop. A line that meets itself has to bring something for it.
+  const [clean] = everyLoop;
+  if (clean && (loop?.newMeters ?? 0) < WORTH_MEETING_METERS) return routeFromLoop(graph, clean, anchor, false);
   return loop ? routeFromLoop(graph, loop, anchor, false) : null;
 }
 
@@ -2231,11 +2214,18 @@ function loopOrSmaller(segments: readonly PlanStreet[], options: RunPlanRouteOpt
   // A loop that finishes the city leaves nothing for a smaller one to conquer; the finish estimate's longest walk
   // asks what finishes, not what conquers most.
   if (best.coversAll || options.budgetMeters >= MAX_FINISH_BUDGET_METERS) return best;
+  const ask = (budgetMeters: number) => {
+    const smaller = loopOrWalk(segments, { ...options, budgetMeters }, SMALLER_ASK_EFFORT);
+    // Never for a loop that meets itself more: that is not what conquering more is worth.
+    const isAsClean = junctionsPassedAgain(smaller) <= junctionsPassedAgain(best);
+    if (isAsClean && smaller.uncoveredMeters > best.uncoveredMeters) best = smaller;
+  };
+  // The streets have no loop of the length asked: about the length they do have is a better question.
+  if (best.pathMeters < options.budgetMeters * 0.9) ask(best.pathMeters * 1.1);
   for (let budgetMeters = options.budgetMeters, tried = 0; best.pathMeters < budgetMeters * 0.7; tried++) {
     budgetMeters *= 0.75;
     if (budgetMeters < MIN_SMALLER_LOOP_METERS || tried === MAX_SMALLER_ASKS) break;
-    const smaller = loopOrWalk(segments, { ...options, budgetMeters }, SMALLER_ASK_EFFORT);
-    if (smaller.uncoveredMeters > best.uncoveredMeters) best = smaller;
+    ask(budgetMeters);
   }
   return best;
 }
@@ -2712,8 +2702,6 @@ const CONQUEST_WORTH_METERS = 3_000;
 const MIN_SECOND_LEG_METERS = 1_000;
 /** How far around the place its streets may be reached through: what is further is not looked at. */
 const FOCUS_MARGIN_METERS = 1_500;
-/** With this little left in the place, for the length asked, a run is expected to finish it. */
-const SCRAPS_SHARE = 0.25;
 /** The second leg leaves from where the first ends: any further apart, they are two runs. */
 const SAME_PLACE_METERS = 5;
 
@@ -2759,10 +2747,7 @@ export function planFocusedOuting(
   const loop = options.loop ? loopThrough(streets, options, focus) : null;
   if (loop) {
     const { uncoveredMeters, ...reached } = judge(loop.route);
-    const finishing = !reached.conquersFocus && toHold <= options.budgetMeters * SCRAPS_SHARE;
-    const tour = finishing ? planOuting(around, options) : null;
-    if (!tour || !isTidy(tour.route) || !judge(tour.route).conquersFocus)
-      return { ...loop, route: { ...loop.route, uncoveredMeters }, ...reached };
+    return { ...loop, route: { ...loop.route, uncoveredMeters }, ...reached };
   }
   const worth = ({ outing, conquers }: { outing: Outing; conquers: boolean }) =>
     routeWorth(outing.route) + (conquers ? CONQUEST_WORTH_METERS : 0);
@@ -2807,9 +2792,8 @@ function loopThrough(
   // Pieces of a street cut at a crossing have ids of their own: the place's are read off the same streets, cut alike.
   const onlyPlace = streetsAsRun(near.map((street) => (focus.has(street.id) ? street : street.asCovered())));
   const inPlace = new Set(onlyPlace.filter((street) => !street.covered).map((street) => street.id));
-  const loops = grownLoops(graph, home, options.budgetMeters, 1, inPlace);
-  const choices = loops.filter((loop) => loop.meters >= options.budgetMeters * 0.7);
-  const chosen = choices[Math.max(0, (options.salt ?? 0) - 1) % Math.max(1, Math.min(GROWN_CHOICES, choices.length))];
+  const loops = loopsAround(graph, home, options.budgetMeters, inPlace);
+  const chosen = loops[Math.max(0, (options.salt ?? 0) - 1) % Math.max(1, Math.min(LOOP_CHOICES, loops.length))];
   const route = chosen && routeFromLoop(graph, chosen, options.start, false);
   if (!route) return null;
   const reached =
@@ -2842,6 +2826,9 @@ function zigzags(streets: readonly PlanStreet[], options: OutingOptions): Outing
   }
   return outings;
 }
+
+/** Passing a junction again is worth this many metres of new street. */
+const CROSSING_COST_METERS = 80;
 
 /** A half-turn is worth this many metres of new street: runners would rather have a shorter run than ten of them. */
 const HALF_TURN_COST_METERS = 150;
@@ -2892,12 +2879,6 @@ export function junctionsPassedAgain({ coordinates }: Pick<RunPlanRoute, "coordi
   // Two ways only is a bend of a street run both ways, already counted as run twice.
   for (const { times, ways } of passes.values()) if (ways.size > 2) again += Math.max(0, times - 1);
   return again;
-}
-
-/** Hardly a street run twice, and no more than a turn back or two. */
-function isTidy(route: RunPlanRoute): boolean {
-  const turnsBack = route.maneuvers.filter((maneuver) => maneuver.type === "u-turn").length;
-  return turnsBack <= 2 && repeatedMeters(route) <= 0.05 * route.pathMeters;
 }
 
 function repeatedMeters({ coordinates }: RunPlanRoute): number {

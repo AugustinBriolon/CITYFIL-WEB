@@ -1194,7 +1194,9 @@ describe("planFocusedOuting", () => {
 
     const { route, focusMeters, conquersFocus } = planFocusedOuting(streets, options, place);
 
-    expect(focusMeters).toBeGreaterThan(5_500);
+    // A loop that never meets itself passes each crossing of the place once: about half its streets.
+    expect(focusMeters).toBeGreaterThan(4_000);
+    expect(junctionsPassedAgain(route)).toBeLessThanOrEqual(1);
     expect(conquersFocus).toBe(false);
     expect(route.pathMeters).toBeLessThan(8_000 * 1.1);
     expect(route.uncoveredMeters).toBeGreaterThanOrEqual(focusMeters);
