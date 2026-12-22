@@ -12,6 +12,18 @@ export function mayPlanRoute(request) {
 }
 
 /**
+ * Who plans first when several wait: a runner looking at a spinner, then the estimate their app shows beside it, then
+ * the public loop pages, mostly read by crawlers.
+ *
+ * @param {Request} request
+ */
+export function planningRank(request) {
+  const { pathname } = new URL(request.url);
+  if (pathname.startsWith("/fr/")) return 2;
+  return /\/finish\/?$/.test(pathname) ? 1 : 0;
+}
+
+/**
  * The visitor's request as the application must see it: with address headers a visitor cannot forge.
  *
  * @param {Request} request

@@ -1,7 +1,7 @@
 /** @vitest-environment node */
 import { describe, expect, it } from "vitest";
 
-import { mayPlanRoute, toApplication, toHttps, toVisitor, turnAwayCrawlers } from "./requests.mjs";
+import { mayPlanRoute, planningRank, toApplication, toHttps, toVisitor, turnAwayCrawlers } from "./requests.mjs";
 
 describe("mayPlanRoute", () => {
   const asked = (path: string, method = "GET") =>
@@ -108,5 +108,20 @@ describe("toVisitor", () => {
     expect(cacheOf("s-maxage=31536000").headers.get("cache-control")).toBe("public, max-age=0, must-revalidate");
     expect(cacheOf("no-store").headers.get("cache-control")).toBe("no-store");
     expect(cacheOf("no-store").status).toBe(203);
+  });
+});
+
+describe("planningRank", () => {
+  const rank = (path: string) => planningRank(new Request(`https://app.cityfil.run${path}`));
+
+  it("puts the plan a runner waits for before the estimate, and both before public pages", () => {
+    const [plan, estimate, page] = [
+      rank("/api/mobile/cities/plan?areaId=7444&distanceKm=10"),
+      rank("/api/mobile/cities/7444/finish?loop=1"),
+      rank("/fr/courir/paris/parcours-10-km/trace.svg"),
+    ];
+    expect(plan).toBe(rank("/plan"));
+    expect(plan).toBeLessThan(estimate);
+    expect(estimate).toBeLessThan(page);
   });
 });

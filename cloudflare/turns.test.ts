@@ -34,4 +34,47 @@ describe("createTurns", () => {
 
     await expect(next).resolves.toBe("served");
   });
+
+  it("gives the turn back at once when the visitor leaves in the middle of a job", async () => {
+    const inTurn = createTurns();
+    const visitor = new AbortController();
+    // Cloudflare stops the request: what it was waiting for never settles.
+    const left = inTurn(() => new Promise(() => {}), { signal: visitor.signal });
+    const next = inTurn(async () => "served");
+    await Promise.resolve();
+
+    visitor.abort();
+
+    await expect(left).rejects.toThrow("The visitor left");
+    await expect(next).resolves.toBe("served");
+  });
+
+  it("never starts a job whose visitor left while it waited", async () => {
+    const inTurn = createTurns();
+    const visitor = new AbortController();
+    const job = vi.fn(async () => "planned");
+    let finish = () => {};
+    const running = inTurn(() => new Promise<void>((resolve) => (finish = resolve)));
+    const left = inTurn(job, { signal: visitor.signal });
+    await Promise.resolve();
+
+    visitor.abort();
+    await expect(left).rejects.toThrow("The visitor left");
+    finish();
+    await running;
+    await inTurn(async () => {});
+
+    expect(job).not.toHaveBeenCalled();
+    await expect(inTurn(job, { signal: visitor.signal })).rejects.toThrow("The visitor left");
+  });
+
+  it("serves the lowest rank first, in the order they came", async () => {
+    const inTurn = createTurns();
+    const served: string[] = [];
+    const ask = (name: string, rank: number) => inTurn(async () => void served.push(name), { rank });
+
+    await Promise.all([ask("running", 2), ask("page", 2), ask("estimate", 1), ask("plan", 0), ask("plan 2", 0)]);
+
+    expect(served).toEqual(["running", "plan", "plan 2", "estimate", "page"]);
+  });
 });

@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 
 import application from "../.open-next/worker.js";
+import { planningRank } from "./requests.mjs";
 import { createTurns } from "./turns.mjs";
 
 /**
@@ -11,11 +12,12 @@ export class Plans extends DurableObject {
   #inTurn = createTurns();
 
   fetch(request) {
-    return this.#inTurn(async () => {
+    const plan = async () => {
       const response = await application.fetch(request, this.env, this.ctx);
       // Read to the end before the next turn: a page still being written may still be planning.
       return new Response(response.body && (await response.arrayBuffer()), response);
-    });
+    };
+    return this.#inTurn(plan, { rank: planningRank(request), signal: request.signal });
   }
 }
 
