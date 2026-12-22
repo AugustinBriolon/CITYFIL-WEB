@@ -1,5 +1,5 @@
 // Copies the street cells built by build-street-cells into the production bucket (ADR 0087), with wrangler's login:
-//   tsx scripts/upload-street-cells.ts <out-dir>
+//   pnpm osm:upload-street-cells <out-dir>
 // Every file under <out-dir>/osm-cells goes to the `cityfil` bucket at the same key; a rebuilt cell replaces the old.
 import { execFile } from "node:child_process";
 import { readdirSync } from "node:fs";
@@ -25,7 +25,7 @@ async function upload(file: string): Promise<void> {
   const key = relative(out!, file);
   for (let attempt = 1; ; attempt++) {
     try {
-      await run("pnpm", ["exec", "wrangler", "r2", "object", "put", `${BUCKET}/${key}`, "--file", file, "--remote"]);
+      await run("wrangler", ["r2", "object", "put", `${BUCKET}/${key}`, "--file", file, "--remote"]);
       return;
     } catch (error) {
       if (attempt === ATTEMPTS) throw new Error(`${key}: ${(error as Error).message.split("\n")[0]}`);

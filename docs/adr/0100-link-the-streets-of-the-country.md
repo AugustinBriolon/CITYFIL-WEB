@@ -41,6 +41,8 @@ Seven of those nine start on a street that no loop passes, whatever its length; 
 ## Consequences
 
 - A loop may follow a farm track: muddy in winter, and not lit.
-- The street cells in the bucket (ADR 0087) were built before this: a city imported from them lacks these ways until the
-  cells are built again from an extract, or the script is run after it.
+- The street cells in the bucket (ADR 0087) are built again with these ways: France goes from 317 to 444 MB, and its
+  build runs on four threads to fit in the same memory.
+- Overpass refused most questions on the day: the script also reads cells built on this machine (`--cells`), which hold
+  every French commune but those along the border.
 - A start at the end of a lane still has its way there and back.

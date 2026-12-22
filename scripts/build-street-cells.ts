@@ -31,6 +31,8 @@ LOAD spatial;
 SET preserve_insertion_order = false;
 -- A country outgrows memory: tables live in the database file, and spill goes beside it, not in the working directory.
 SET memory_limit = '5GB';
+-- Each thread holds its own share of a join: with farm tracks (ADR 0100), France no longer fits with one per core.
+SET threads = 4;
 SET temp_directory = ${quoted(join(out, "duckdb-tmp"))};
 CREATE TABLE ways AS
   SELECT id, tags['name'] AS name, tags['highway'] AS highway, refs
