@@ -90,7 +90,71 @@ describe("simpleLoops", () => {
 
     expect(loop!.stem.map((index) => stretches[index]!.to)).toEqual([1]);
     expect(loop!.ring.map((index) => stretches[index]!.to).sort()).toEqual([1, 2, 3, 4]);
+    expect(loop!.back.map((index) => stretches[index]!.to)).toEqual([0]);
     expect(loop!.meters).toBe(2 * 300 + 2_200);
+  });
+
+  it("comes back to a start off the big loop by the other side of its block, not the way it went", () => {
+    // The start is on a block, 0-1-2-3, that touches the big loop, 2-4-5-6, at crossing 2 alone.
+    const { stretches, crossings } = map(
+      [
+        [0, 0],
+        [200, 0],
+        [200, 200],
+        [0, 200],
+        [900, 200],
+        [900, 900],
+        [200, 900],
+      ],
+      [
+        [0, 1],
+        [1, 2],
+        [2, 3],
+        [3, 0],
+        [2, 4],
+        [4, 5],
+        [5, 6],
+        [6, 2],
+      ],
+    );
+
+    const [loop] = simpleLoops(stretches, { crossings, home: 0, meters: 3_600 });
+
+    const streets = [...loop!.stem, ...loop!.ring, ...loop!.back].map((index) => stretches[index]!.streets[0]!);
+    expect(streets.sort()).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    expect(loop!.meters).toBe(800 + 2_800);
+  });
+
+  it("goes past a roundabout by its short side, never all the way round it", () => {
+    // In at 1 and out at 5, 36 m apart: straight on is run already, all the way round is new.
+    const { stretches, crossings } = map(
+      [
+        [0, 0],
+        [500, 0],
+        [526, -2],
+        [563, 18],
+        [526, 38],
+        [500, 36],
+        [500, 600],
+        [0, 600],
+      ],
+      [
+        [0, 1],
+        [1, 2],
+        [2, 3],
+        [3, 4],
+        [4, 5],
+        [5, 1, { run: true }],
+        [5, 6],
+        [6, 7],
+        [7, 0],
+      ],
+    );
+
+    const loops = simpleLoops(stretches, { crossings, home: 0, meters: 2_300 });
+
+    expect(loops.length).toBeGreaterThan(0);
+    for (const { ring } of loops) expect(ring).toHaveLength(5);
   });
 
   it("does not make an eight of two loops that only share a crossing", () => {

@@ -15,8 +15,11 @@ export type Stretch = {
   points: readonly (readonly [number, number])[];
 };
 
-/** A loop: the way there and back when the start is not on one, then stretches that never meet again. */
-export type SimpleLoop = { stem: number[]; ring: number[]; meters: number; worth: number };
+/**
+ * A loop: stretches that never meet again. A start that is not on one has a way to it, `stem`, and a way `back`: by
+ * other streets when there are some, else the same ones.
+ */
+export type SimpleLoop = { stem: number[]; ring: number[]; back: number[]; meters: number; worth: number };
 
 /** What the way to the ring takes, which the ring must keep clear of. */
 type Stem = { places: ReadonlySet<number>; conflicts: ReadonlySet<number> };
@@ -59,6 +62,14 @@ const NEW_STREETS_AIMED_AT = 16;
 const ROOTS_TRIED = 30;
 /** The way to the ring and back may take this much of the run. */
 const LONGEST_STEM_SHARE = 0.8;
+/** What a metre run there and back costs, in metres of new street: it looks like a mistake. */
+const STEM_COST = 3;
+/** Going this far, and this many times the straight line, to come out this near is a curl: a roundabout run all round. */
+const CURL = { leastMeters: 60, mostMeters: 260, gapMeters: 40, timesStraight: 2.5 } as const;
+/** A way back by other streets may be this many times the way there. */
+const LONGEST_WAY_BACK = 3;
+/** Shorter than this, the way to the ring is not worth another way back. */
+const SHORT_STEM_METERS = 60;
 
 type Heap = { push: (cost: number, item: number) => void; pop: () => number; size: () => number };
 
@@ -236,8 +247,24 @@ export function simpleLoops(
   const lengthOf = (path: readonly number[]) => path.reduce((sum, index) => sum + stretches[index]!.meters, 0);
   const worthOf = (path: readonly number[]) => path.reduce((sum, index) => sum + stretches[index]!.worth, 0);
 
+  /** Whether the ring goes round something small and comes out beside where it went in. */
+  const hasCurl = (ring: readonly number[]): boolean =>
+    ring.some((first, step) => {
+      const { from } = stretches[first]!;
+      let meters = 0;
+      for (let next = step; next < ring.length; next++) {
+        const { to, meters: length } = stretches[ring[next]!]!;
+        meters += length;
+        if (meters > CURL.mostMeters || (step === 0 && next === ring.length - 1)) return false;
+        const gap = Math.hypot(at[from * 2]! - at[to * 2]!, at[from * 2 + 1]! - at[to * 2 + 1]!);
+        if (meters >= CURL.leastMeters && gap < CURL.gapMeters && meters > gap * CURL.timesStraight) return true;
+      }
+      return false;
+    });
+
   /** Every place once, in one go, and no two stretches beside each other. */
   const isSimple = (ring: readonly number[]): boolean => {
+    if (hasCurl(ring)) return false;
     const visited = new Set<number>();
     const homePlace = place[stretches[ring[0]!]!.from]!;
     let current = homePlace;
@@ -503,6 +530,20 @@ export function simpleLoops(
     return ring;
   };
 
+  /** From the end of the way to a ring to the start, keeping clear of that way; null when there is no other. */
+  const otherWayBack = (stem: readonly number[], stemMeters: number): number[] | null => {
+    if (stemMeters < SHORT_STEM_METERS) return null;
+    const root = stretches[stem.at(-1)!]!.to;
+    const beside = besideOf(stem, true);
+    const passed = new Set(stem.map((index) => place[stretches[index]!.to]!));
+    const back = distances(root, (index) => {
+      const to = place[stretches[index]!.to]!;
+      return beside.has(index) || (passed.has(to) && to !== place[root]) ? Infinity : stretches[index]!.meters;
+    });
+    const mostMeters = Math.min(stemMeters * LONGEST_WAY_BACK, asked * 0.5);
+    return back.cost[home]! <= mostMeters ? back.pathTo(home) : null;
+  };
+
   const fromHome = distances(home, (index) => stretches[index]!.meters);
   /** Where a ring can start: the start itself, else the nearest crossings that are on one. */
   const roots = [...Array(crossings).keys()]
@@ -547,38 +588,49 @@ export function simpleLoops(
       .sort((a, b) => b.worth - a.worth)
       .slice(0, NEW_STREETS_AIMED_AT)
       .forEach(({ to }) => far.add(to));
-    const passed: Stem = {
-      places: new Set(stem.map((index) => place[stretches[index]!.from]!).filter((each) => each !== place[root])),
-      conflicts: besideOf(stem, false),
+    const loopsBackBy = (back: readonly number[]): SimpleLoop[] => {
+      const wanted = asked - stemMeters - lengthOf(back);
+      const ways = [...stem, ...back.map((index) => backwards[index]!)];
+      const passed: Stem = {
+        places: new Set(ways.map((index) => place[stretches[index]!.from]!).filter((each) => each !== place[root])),
+        conflicts: new Set([...besideOf(stem, false), ...besideOf([...back].reverse(), false)]),
+      };
+      const rings = new Map<string, number[]>();
+      let looked = 0;
+      // Every which way first: the crossings come bearing after bearing.
+      const spread = [...far].map((crossing, order) => ({ crossing, order: (order * 7) % far.size }));
+      for (const { crossing } of spread.sort((a, b) => a.order - b.order)) {
+        if (rings.size === RINGS_FOUND || (rings.size === 0 && looked++ === FAR_TRIED_IN_VAIN)) break;
+        const ring = [ringThrough, ringBackFrom]
+          .map((find) => find(root, crossing, reach))
+          .find((found) => found && lengthOf(found) <= wanted * 1.08 && isSimple(found));
+        if (!ring) continue;
+        if (ring.some((index) => passed.conflicts.has(index) || passed.places.has(place[stretches[index]!.to]!)))
+          continue;
+        if (hasTurnBack(ring.map((index) => stretches[index]!))) continue;
+        rings.set([...ring].sort((a, b) => a - b).join(), ring);
+      }
+      const value = (ring: readonly number[]) => worthOf(ring) - 0.7 * Math.max(0, wanted - lengthOf(ring));
+      const byValue = [...rings.values()].sort((a, b) => value(b) - value(a));
+      // The longest too: what is new may only be on small rings, which cannot always grow to the length asked.
+      const longest = [...byValue].sort((a, b) => lengthOf(b) - lengthOf(a)).slice(0, 1);
+      const starts = new Set([...byValue.slice(0, RINGS_GROWN), ...longest]);
+      const loops = new Map<string, SimpleLoop>();
+      for (const start of starts) {
+        const ring = grow(start, wanted * 1.05, passed);
+        const walk = new Set([...stem, ...ring, ...back.filter((index) => !stem.includes(backwards[index]!))]);
+        const meters = lengthOf(ring) + stemMeters + lengthOf(back);
+        const key = [...ring].sort((a, b) => a - b).join();
+        loops.set(key, { stem, ring, back: [...back], meters, worth: worthOf([...walk]) });
+      }
+      return [...loops.values()];
     };
-    const rings = new Map<string, number[]>();
-    let looked = 0;
-    // Every which way first: the crossings come bearing after bearing.
-    const spread = [...far].map((crossing, order) => ({ crossing, order: (order * 7) % far.size }));
-    for (const { crossing } of spread.sort((a, b) => a.order - b.order)) {
-      if (rings.size === RINGS_FOUND || (rings.size === 0 && looked++ === FAR_TRIED_IN_VAIN)) break;
-      const ring = [ringThrough, ringBackFrom]
-        .map((find) => find(root, crossing, reach))
-        .find((found) => found && lengthOf(found) <= wanted * 1.08 && isSimple(found));
-      if (!ring) continue;
-      if (ring.some((index) => passed.conflicts.has(index) || passed.places.has(place[stretches[index]!.to]!)))
-        continue;
-      if (hasTurnBack(ring.map((index) => stretches[index]!))) continue;
-      rings.set([...ring].sort((a, b) => a - b).join(), ring);
-    }
-    const value = (ring: readonly number[]) => worthOf(ring) - 0.7 * Math.max(0, wanted - lengthOf(ring));
-    const byValue = [...rings.values()].sort((a, b) => value(b) - value(a));
-    // The longest too: what is new may only be on small rings, which cannot always grow to the length asked.
-    const longest = [...byValue].sort((a, b) => lengthOf(b) - lengthOf(a)).slice(0, 1);
-    const starts = new Set([...byValue.slice(0, RINGS_GROWN), ...longest]);
-    const loops = new Map<string, SimpleLoop>();
-    for (const start of starts) {
-      const ring = grow(start, wanted * 1.05, passed);
-      const meters = lengthOf(ring) + 2 * stemMeters;
-      loops.set([...ring].sort((a, b) => a - b).join(), { stem, ring, meters, worth: worthOf(ring) + worthOf(stem) });
-    }
-    best = [...best, ...loops.values()];
+    const elsewhere = otherWayBack(stem, stemMeters);
+    const loops = elsewhere ? loopsBackBy(elsewhere) : [];
+    if (loops.length === 0) loops.push(...loopsBackBy([...stem].reverse().map((index) => backwards[index]!)));
+    best = [...best, ...loops];
   }
-  const value = (loop: SimpleLoop) => loop.worth - 0.7 * Math.max(0, asked - loop.meters);
+  const twice = ({ stem, back }: SimpleLoop) => lengthOf(stem.filter((index) => back.includes(backwards[index]!)));
+  const value = (loop: SimpleLoop) => loop.worth - 0.7 * Math.max(0, asked - loop.meters) - STEM_COST * twice(loop);
   return best.sort((a, b) => value(b) - value(a));
 }

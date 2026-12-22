@@ -4,7 +4,8 @@ Date: 2026-12-22
 
 ## Status
 
-Accepted. Supersedes [ADR 0097](0097-grow-a-loop-block-by-block.md).
+Accepted. Supersedes [ADR 0097](0097-grow-a-loop-block-by-block.md). Amended by
+[ADR 0100](0100-link-the-streets-of-the-country.md).
 
 ## Context
 

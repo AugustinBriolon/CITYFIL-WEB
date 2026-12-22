@@ -1755,11 +1755,12 @@ function loopsAround(
     home: start,
     edgesOf,
   } = stretchesOf(graph, home, budgetMeters / 2, (street) => (!focus || focus.has(street) ? 1 : ELSEWHERE_WORTH));
-  return simpleLoops(stretches, { crossings, home: start, meters: budgetMeters }).map(({ stem, ring }) => {
-    const there = stem.flatMap((stretch) => edgesOf[stretch]!);
-    const back = [...there].reverse().map((edge) => graph.edge(edge.index ^ 1));
-    return measureWalk(graph, [...there, ...ring.flatMap((stretch) => edgesOf[stretch]!), ...back]);
-  });
+  return simpleLoops(stretches, { crossings, home: start, meters: budgetMeters }).map(({ stem, ring, back }) =>
+    measureWalk(
+      graph,
+      [...stem, ...ring, ...back].flatMap((stretch) => edgesOf[stretch]!),
+    ),
+  );
 }
 
 const CHORD_SLACK_METERS = 0.01;
