@@ -267,6 +267,13 @@
       "when": 1798600000000,
       "tag": "0037_districts",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1798700000000,
+      "tag": "0038_cut_cities_again",
+      "breakpoints": true
     }
   ]
 }
