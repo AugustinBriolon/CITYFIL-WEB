@@ -16,6 +16,8 @@ const querySchema = z
     startLat: z.coerce.number().min(-90).max(90).optional(),
     startLng: z.coerce.number().min(-180).max(180).optional(),
     loop: loopQuery,
+    /** The neighbourhood whose streets come first (ADR 0095). */
+    zoneId: z.coerce.number().int().positive().optional(),
   })
   .refine((query) => (query.startLat == null) === (query.startLng == null), {
     message: "startLat and startLng go together",
@@ -37,6 +39,7 @@ export async function GET(request: Request) {
     startLat: url.searchParams.get("startLat") ?? undefined,
     startLng: url.searchParams.get("startLng") ?? undefined,
     loop: url.searchParams.get("loop") ?? undefined,
+    zoneId: url.searchParams.get("zoneId") ?? undefined,
   });
   if (!parsed.success) {
     return NextResponse.json({ error: "invalid_query" }, { status: 400 });
@@ -81,6 +84,7 @@ export async function GET(request: Request) {
         estimatedShareGain,
         startsFromPosition: plan.startsFromPosition,
         coversAll: plan.coversAll,
+        zone: plan.zone && { ...plan.zone, newMeters: Math.round(plan.zone.newMeters) },
         streets: plan.streets,
         maneuvers: plan.maneuvers,
         note: "Follow the gold route on unfinished streets. Gray links are walkable connectors that do not add coverage. The path stays on the street network (no shortcuts through blocks). Distance is approximate.",

@@ -5,6 +5,7 @@ import type { CityCoverage, CoveredStreets } from "@/lib/coverage/street-coverag
 import {
   estimateFinishMeters,
   MAX_FINISH_BUDGET_METERS,
+  planFocusedOuting,
   planOuting,
   type RunPlanManeuver,
   runPlanRouteToGeoJson,
@@ -102,6 +103,8 @@ export type CoverageRepository = {
     coversAll: boolean;
     /** Turn instructions, indexed on the route's coordinates. */
     maneuvers: RunPlanManeuver[];
+    /** The neighbourhood asked for; null when none was, or when it is not one of this city's. */
+    zone: { id: number; newMeters: number; conquers: boolean } | null;
   }>;
   /** Outing length that finishes the city from `start` (see `estimateFinishMeters`). */
   /** Length of one run that finishes the city: a loop back to the start unless `loop` is false. */
@@ -138,7 +141,8 @@ export type CityCoverageDrift = {
   liveMeters: number | null;
 };
 
-export type RunPlanRequestOptions = { salt?: number; start?: LngLat; loop?: boolean };
+/** `zoneId`: the neighbourhood whose streets come first (ADR 0095). */
+export type RunPlanRequestOptions = { salt?: number; start?: LngLat; loop?: boolean; zoneId?: number };
 
 /**
  * Every segment a run credits: the ones it matched, and their twin carriageways with the same share
@@ -841,22 +845,27 @@ export function createCoverageRepository(
       return new Map(rows.map((row) => [Number(row.area_id), row.distance_meters]));
     },
 
-    async getRunPlanStreets(userId, areaId, budgetMeters, { salt = 0, start, loop = true } = {}) {
+    async getRunPlanStreets(userId, areaId, budgetMeters, { salt = 0, start, loop = true, zoneId } = {}) {
       const budget = Math.max(500, Math.min(budgetMeters, 40_000));
-      const segments = await loadPlanSegments(
-        database,
-        areaId,
-        segmentsHardCoveredBy(userId),
-        userId,
-        start,
-        streetFiles,
-      );
-      const { route, startsFromPosition } = planOuting(segments, {
+      const [segments, zoneStreets] = await Promise.all([
+        loadPlanSegments(database, areaId, segmentsHardCoveredBy(userId), userId, start, streetFiles),
+        zoneId === undefined
+          ? []
+          : database.execute<{ id: number }>(sql`
+              SELECT id::int AS id FROM street_segments WHERE area_id = ${areaId} AND zone_id = ${zoneId}
+            `),
+      ]);
+      const options = {
         budgetMeters: budget,
         salt,
-        start: start ? [start.lng, start.lat] : undefined,
+        start: start ? ([start.lng, start.lat] as [number, number]) : undefined,
         loop,
-      });
+      };
+      const focused =
+        zoneStreets.length > 0
+          ? planFocusedOuting(segments, options, new Set(zoneStreets.map((street) => street.id)))
+          : null;
+      const { route, startsFromPosition } = focused ?? planOuting(segments, options);
       return {
         streets: runPlanRouteToGeoJson(route, areaId) as CoveredStreets,
         targetMeters: route.uncoveredMeters,
@@ -866,6 +875,7 @@ export function createCoverageRepository(
         startsFromPosition,
         coversAll: route.coversAll,
         maneuvers: route.maneuvers,
+        zone: focused && { id: zoneId!, newMeters: focused.focusMeters, conquers: focused.conquersFocus },
       };
     },
 

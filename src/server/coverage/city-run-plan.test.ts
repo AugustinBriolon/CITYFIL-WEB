@@ -24,6 +24,7 @@ const planned = {
   startsFromPosition: false,
   coversAll: false,
   maneuvers: [],
+  zone: null,
 };
 
 function servicesWith(cities: CityCoverage[], distanceToCity = 0) {
@@ -47,7 +48,21 @@ describe("planCityRun", () => {
       salt: 0,
       start: undefined,
       loop: true,
+      zoneId: undefined,
     });
+  });
+
+  it("asks for the neighbourhood's streets first when one is chosen", async () => {
+    const { services, getRunPlanStreets } = servicesWith([montreuil]);
+
+    await planCityRun(services, "ada", { ...request, zoneId: 7 });
+
+    expect(getRunPlanStreets).toHaveBeenCalledWith(
+      "ada",
+      montreuil.areaId,
+      8_000,
+      expect.objectContaining({ zoneId: 7 }),
+    );
   });
 
   it("never promises more than what is left of the city", async () => {

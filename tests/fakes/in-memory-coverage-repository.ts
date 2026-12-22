@@ -77,6 +77,7 @@ export function createInMemoryCoverageRepository(
         jumpMeters: 0,
         coversAll: false,
         maneuvers: [],
+        zone: null,
       };
     },
     async getFinishMeters() {

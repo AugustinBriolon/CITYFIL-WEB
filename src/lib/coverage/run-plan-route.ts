@@ -1,5 +1,7 @@
 import type { Feature, FeatureCollection, LineString, Position } from "geojson";
 
+import { ZONE_CONQUERED_SHARE } from "@/lib/conquest/zones";
+
 import { NumberTable } from "./number-table";
 import { packStreets, type PlanSegment, type PlanStreet } from "./plan-street";
 import { TWIN_RULES } from "./twin-rules";
@@ -2566,6 +2568,198 @@ export function planOuting(city: readonly PlanSegment[], options: OutingOptions)
   const finishesWithin =
     estimated.route.completeAtMeters != null && estimated.route.completeAtMeters <= options.budgetMeters;
   return finishesWithin ? estimated : outing;
+}
+
+export type FocusedOuting = Outing & {
+  /** New streets of the place asked for that the run takes. */
+  focusMeters: number;
+  /** The place is conquered once it is run. */
+  conquersFocus: boolean;
+};
+
+/** Under this much left once nothing more fits in the place, the run ends there: the rest would be a turn round the block. */
+const MIN_SECOND_LEG_METERS = 1_000;
+/** How far around the place its streets may be reached through: what is further is not looked at. */
+const FOCUS_MARGIN_METERS = 1_500;
+/** The second leg leaves from where the first ends: any further apart, they are two runs. */
+const SAME_PLACE_METERS = 5;
+
+/**
+ * An outing that puts one place first (a neighbourhood, by the ids of its streets): it only goes after the streets
+ * left there, then, when no more of them fit and the budget is not spent, carries on from where it stands as any other
+ * outing does. With nothing left there, it is an ordinary outing (ADR 0095).
+ */
+export function planFocusedOuting(
+  city: readonly PlanSegment[],
+  options: OutingOptions,
+  focus: ReadonlySet<number>,
+): FocusedOuting {
+  const streets = packStreets(city);
+  const isLeft = (street: PlanStreet) => !street.covered && isCoverageSegment(street);
+  const wanted = streets.filter((street) => focus.has(street.id));
+  if (options.budgetMeters >= unfinishedMeters(streets)) {
+    // Long enough to finish the city: the whole of it, the place included, is worth more than the place first.
+    const everything = planOuting(streets, options);
+    const focusMeters = unfinishedMeters(wanted);
+    if (everything.route.coversAll) return { ...everything, focusMeters, conquersFocus: true };
+  }
+  if (!wanted.some(isLeft)) return { ...planOuting(streets, options), focusMeters: 0, conquersFocus: true };
+
+  const around = streetsAround(streets, wanted, options.start).map((street) =>
+    isLeft(street) && !focus.has(street.id) ? street.asCovered() : street,
+  );
+  const lengthOf = (list: readonly PlanStreet[]) => list.reduce((sum, street) => sum + street.lengthMeters, 0);
+  const place = wanted.filter(isCoverageSegment);
+  const candidates = [planOuting(around, options), ...zigzags(around, options)].map((outing) => {
+    const taken = streetsTaken(streets, outing.route);
+    const focusMeters = lengthOf(wanted.filter((street) => isLeft(street) && taken.has(street.id)));
+    const heldAfter = lengthOf(place.filter((street) => street.covered)) + focusMeters;
+    return { outing, taken, focusMeters, conquers: heldAfter >= ZONE_CONQUERED_SHARE * lengthOf(place) };
+  });
+  // One that conquers the place first; then the one that takes most of it for the fewest metres and half-turns lost.
+  const [best] = candidates.sort(
+    (a, b) => Number(b.conquers) - Number(a.conquers) || routeWorth(b.outing.route) - routeWorth(a.outing.route),
+  );
+  const { outing: first, taken, focusMeters, conquers } = best!;
+  const outing: FocusedOuting = {
+    ...first,
+    route: {
+      ...first.route,
+      // New streets crossed on the way there count too, though they were not what the run was after.
+      uncoveredMeters: lengthOf(streets.filter((street) => isLeft(street) && taken.has(street.id))),
+      coversAll: false,
+      completeAtMeters: null,
+    },
+    focusMeters,
+    conquersFocus: conquers,
+  };
+  const left = options.budgetMeters - first.route.pathMeters;
+  const end = first.route.coordinates.at(-1);
+  if (!end || left < MIN_SECOND_LEG_METERS) return outing;
+
+  const second = planOuting(
+    streets.map((street) => (taken.has(street.id) ? street.asCovered() : street)),
+    { ...options, budgetMeters: left, start: end },
+  ).route;
+  if (second.uncoveredMeters === 0 || distanceMeters(end, second.coordinates[0]!) > SAME_PLACE_METERS) return outing;
+  return { ...outing, route: joinLegs(outing.route, second) };
+}
+
+/** A dead end shorter than this is left for another day by the zigzag. */
+const ZIGZAG_DEAD_END_METERS = 400;
+const ZIGZAG_ROUNDS = 12;
+
+/**
+ * Street after street within what is left to run, coming back at the end. Walked again without the dead ends it turned
+ * back in, until none is left: a walk costs a fiftieth of a tour.
+ */
+function zigzags(streets: readonly PlanStreet[], options: OutingOptions): Outing[] {
+  const segments = streetsAsRun(streets);
+  // Every dead end first: that walk may be the only one that conquers the place.
+  let skipped = new Set<number>();
+  const outings: Outing[] = [];
+  for (let round = 0; round < ZIGZAG_ROUNDS; round++) {
+    const { route, walked } = walkPlan(segments, { ...options, homewardSteer: false }, skipped);
+    const start = route.coordinates[0];
+    if (!start) break;
+    const reached = options.start != null && distanceMeters(start, options.start) <= MAX_STRAIGHT_LINK_METERS;
+    outings.push({ route, startsFromPosition: reached });
+    const deadEnds = turnedBackIn(walked);
+    if (deadEnds.size === 0) break;
+    skipped = new Set([...skipped, ...deadEnds, ...(round === 0 ? shortDeadEndStreets(segments, options) : [])]);
+  }
+  return outings;
+}
+
+/** A half-turn is worth this many metres of new street: runners would rather have a shorter run than ten of them. */
+const HALF_TURN_COST_METERS = 150;
+
+/** Unfinished streets of the dead ends a walk goes into and straight back out of. */
+function turnedBackIn(walked: readonly DirectedEdge[]): Set<number> {
+  const streets = new Set<number>();
+  for (let turn = 0; turn + 1 < walked.length; turn++) {
+    let meters = 0;
+    for (let reach = 0; turn - reach >= 0 && turn + 1 + reach < walked.length; reach++) {
+      const edge = walked[turn - reach]!;
+      if (edge.segmentId !== walked[turn + 1 + reach]!.segmentId) break;
+      meters += edge.lengthMeters;
+      if (meters > ZIGZAG_DEAD_END_METERS) break;
+      if (isConquestEdge(edge)) streets.add(edge.segmentId);
+    }
+  }
+  return streets;
+}
+
+/** New streets of the place, minus what is run twice, each half-turn counted against them. */
+function routeWorth(route: RunPlanRoute): number {
+  const halfTurns = route.maneuvers.filter((maneuver) => maneuver.type === "u-turn").length;
+  return route.uncoveredMeters - repeatedMeters(route) - halfTurns * HALF_TURN_COST_METERS;
+}
+
+function repeatedMeters({ coordinates }: RunPlanRoute): number {
+  const seen = new Set<string>();
+  let meters = 0;
+  for (let index = 1; index < coordinates.length; index++) {
+    const [from, to] = [coordinates[index - 1]!, coordinates[index]!];
+    const step = [from.join(), to.join()].sort().join(" ");
+    if (seen.has(step)) meters += distanceMeters(from, to);
+    seen.add(step);
+  }
+  return meters;
+}
+
+/** The streets within reach of the place, and of the way there from the start. */
+function streetsAround(streets: readonly PlanStreet[], place: readonly PlanStreet[], start?: Position) {
+  const points = [...place.map(midpoint), ...(start ? [start] : [])];
+  const margin = FOCUS_MARGIN_METERS / 111_320;
+  const lat = points.map((point) => point[1]!);
+  const lng = points.map((point) => point[0]!);
+  const [south, north] = [Math.min(...lat) - margin, Math.max(...lat) + margin];
+  const lngMargin = margin / Math.cos(toRadians(south));
+  const [west, east] = [Math.min(...lng) - lngMargin, Math.max(...lng) + lngMargin];
+  return streets.filter((street) => {
+    const [x, y] = midpoint(street) as [number, number];
+    return x >= west && x <= east && y >= south && y <= north;
+  });
+}
+
+/** Ids of the streets a route runs from end to end, and of the carriageways that run alongside them. */
+function streetsTaken(streets: readonly PlanStreet[], route: RunPlanRoute): Set<number> {
+  const keyOf = ([lng, lat]: Position) => `${Math.round(lng! * 1e6)},${Math.round(lat! * 1e6)}`;
+  const steps = new Set<string>();
+  const keys = route.coordinates.map(keyOf);
+  for (let index = 1; index < keys.length; index++) {
+    steps.add(`${keys[index - 1]} ${keys[index]}`);
+    steps.add(`${keys[index]} ${keys[index - 1]}`);
+  }
+  const taken = new Set<number>();
+  const twins = twinSegments(streets);
+  for (const street of streets) {
+    const points = street.coordinates.map(keyOf);
+    if (points.length < 2 || !points.every((key, index) => index === 0 || steps.has(`${points[index - 1]} ${key}`)))
+      continue;
+    taken.add(street.id);
+    for (const twin of twins.get(street.id) ?? []) taken.add(twin.id);
+  }
+  return taken;
+}
+
+/** One route out of two, the second leaving from where the first ends. */
+function joinLegs(first: RunPlanRoute, second: RunPlanRoute): RunPlanRoute {
+  const shift = first.coordinates.length - 1;
+  return {
+    ...first,
+    coordinates: [...first.coordinates, ...second.coordinates.slice(1)],
+    uncoveredMeters: first.uncoveredMeters + second.uncoveredMeters,
+    pathMeters: first.pathMeters + second.pathMeters,
+    coversAll: second.coversAll,
+    completeAtMeters: second.completeAtMeters == null ? null : first.pathMeters + second.completeAtMeters,
+    maneuvers: [
+      // No arrival halfway.
+      ...first.maneuvers.filter((maneuver) => maneuver.type !== "arrive"),
+      ...second.maneuvers.map((maneuver) => ({ ...maneuver, index: maneuver.index + shift })),
+    ],
+  };
 }
 
 /** The walk that finishes the city, as {@link estimateFinishMeters} measures it. */

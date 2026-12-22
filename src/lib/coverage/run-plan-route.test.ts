@@ -7,6 +7,7 @@ import {
   estimateFinishMeters,
   MAX_ANCHOR_SNAP_METERS,
   MAX_STRAIGHT_LINK_METERS,
+  planFocusedOuting,
   planOuting,
   runPlanRouteToGeoJson,
   turnType,
@@ -1151,5 +1152,95 @@ describe("runPlanRouteToGeoJson", () => {
     expect(geojson.features).toHaveLength(1);
     expect(geojson.features[0]?.geometry.type).toBe("LineString");
     expect(geojson.features[0]?.properties).toEqual({ areaId: 42, kind: "route" });
+  });
+});
+
+describe("planFocusedOuting", () => {
+  const STEP = 0.001;
+  /** A town of square blocks, 21 junctions a side, 74 m by 111 m: about 75 km of streets, none run. */
+  const town = () => {
+    const size = 20;
+    const at = (x: number, y: number): [number, number] => [2 + x * STEP, 48 + y * STEP];
+    const streets: PlanSegment[] = [];
+    for (let y = 0; y <= size; y++) {
+      for (let x = 0; x <= size; x++) {
+        if (x < size) streets.push(seg(streets.length + 1, [at(x, y), at(x + 1, y)], false));
+        if (y < size) streets.push(seg(streets.length + 1, [at(x, y), at(x, y + 1)], false));
+      }
+    }
+    return streets;
+  };
+  /** The streets of its south-west corner, `blocks` a side. */
+  const corner = (streets: PlanSegment[], blocks: number) =>
+    new Set(
+      streets
+        .filter(({ coordinates }) =>
+          coordinates.every(([x, y]) => x! <= 2 + (blocks + 0.5) * STEP && y! <= 48 + (blocks + 0.5) * STEP),
+        )
+        .map((street) => street.id),
+    );
+  const metersIn = (ids: ReadonlySet<number>, streets: PlanSegment[]) =>
+    streets.reduce((sum, street) => (ids.has(street.id) ? sum + street.lengthMeters : sum), 0);
+  const start: [number, number] = [2 + 3 * STEP, 48 + 3 * STEP];
+  const isContinuous = (coordinates: number[][]) =>
+    coordinates.slice(1).every((point, index) => distanceMeters(coordinates[index]!, point) < 120);
+
+  it("runs mostly in the place when more is left there than one run takes", () => {
+    const streets = town();
+    const place = corner(streets, 8);
+    const options = { budgetMeters: 8_000, start, loop: true };
+    expect(metersIn(place, streets)).toBeGreaterThan(10_000);
+
+    const { route, focusMeters, conquersFocus } = planFocusedOuting(streets, options, place);
+
+    expect(focusMeters).toBeGreaterThan(5_500);
+    expect(conquersFocus).toBe(false);
+    expect(route.pathMeters).toBeLessThan(8_000 * 1.1);
+    expect(route.uncoveredMeters).toBeGreaterThanOrEqual(focusMeters);
+    expect(distanceMeters(route.coordinates[0]!, route.coordinates.at(-1)!)).toBeLessThan(1);
+    expect(isContinuous(route.coordinates)).toBe(true);
+  });
+
+  it("finishes the place, then carries on elsewhere from where it stands", () => {
+    const streets = town();
+    const place = corner(streets, 3);
+    const { route, focusMeters, conquersFocus } = planFocusedOuting(
+      streets,
+      { budgetMeters: 9_000, start, loop: true },
+      place,
+    );
+
+    expect(conquersFocus).toBe(true);
+    expect(focusMeters).toBeGreaterThan(0.95 * metersIn(place, streets));
+    expect(route.uncoveredMeters).toBeGreaterThan(focusMeters + 1_500);
+    expect(route.pathMeters).toBeGreaterThan(7_000);
+    expect(isContinuous(route.coordinates)).toBe(true);
+    // One arrival, at the very end, and every turn on the line.
+    expect(route.maneuvers.filter((maneuver) => maneuver.type === "arrive")).toHaveLength(1);
+    expect(route.maneuvers.at(-1)).toMatchObject({ type: "arrive", index: route.coordinates.length - 1 });
+    expect(route.maneuvers.every((turn, index, all) => index === 0 || turn.index >= all[index - 1]!.index)).toBe(true);
+  });
+
+  it("finishes the city when the length asked for does", () => {
+    const streets = grid();
+    const finish = estimateFinishMeters(streets, undefined, true)!;
+    const options = { budgetMeters: Math.ceil(finish), loop: true };
+
+    const { route, conquersFocus } = planFocusedOuting(streets, options, new Set([streets[0]!.id]));
+
+    expect(conquersFocus).toBe(true);
+    expect(route.coversAll).toBe(true);
+  });
+
+  it("is an ordinary outing once nothing is left there", () => {
+    const streets = town();
+    const place = corner(streets, 3);
+    const run = streets.map((street) => (place.has(street.id) ? { ...street, covered: true } : street));
+    const options = { budgetMeters: 5_000, start, loop: true };
+
+    const { route, focusMeters, conquersFocus } = planFocusedOuting(run, options, place);
+
+    expect({ focusMeters, conquersFocus }).toEqual({ focusMeters: 0, conquersFocus: true });
+    expect(route).toEqual(planOuting(run, options).route);
   });
 });

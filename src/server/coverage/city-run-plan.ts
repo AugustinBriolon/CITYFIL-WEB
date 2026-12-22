@@ -13,6 +13,8 @@ export type CityRunPlanRequest = {
   salt: number;
   loop: boolean;
   start?: { lat: number; lng: number };
+  /** The neighbourhood whose streets come first. */
+  zoneId?: number;
 };
 
 export type CityRunPlanFailure =
@@ -51,6 +53,7 @@ export async function planCityRun(services: Services, userId: string, request: C
     salt: request.salt,
     start,
     loop: request.loop,
+    zoneId: request.zoneId,
   });
   const estimatedShareGain =
     city.totalMeters <= 0 ? 0 : Math.min(1 - (share ?? 0), plan.targetMeters / city.totalMeters);
