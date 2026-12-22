@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 
-import { zoneCount } from "@/lib/conquest/zones";
+import { compassNames, groupDistricts } from "@/lib/conquest/districts";
+import { ZONE_CONQUERED_SHARE, zoneCount } from "@/lib/conquest/zones";
 import { STREAK_MIN_NEW_METERS } from "@/lib/conquest/streak";
 import { COVERAGE_RULES, type CoverageRules } from "@/server/coverage/coverage-rules";
 import type { Database } from "@/server/db/client";
@@ -34,7 +35,13 @@ export type ZoneRepository = {
   /** Outline of each neighbourhood of the city, as GeoJSON. */
   listOutlines: (areaId: number) => Promise<Map<number, GeoJSON.MultiPolygon | GeoJSON.Polygon>>;
   /** Records conquests, keeping the first date of each kind; returns the zones conquered for the first time. */
-  recordConquests: (userId: string, zones: readonly { zoneId: number; own: boolean }[], at: Date) => Promise<number[]>;
+  recordConquests: (
+    userId: string,
+    zones: readonly { zoneId: number; conqueredAt: Date; own: boolean }[],
+    ownAt: Date,
+  ) => Promise<number[]>;
+  /** When the runs that conquered these neighbourhoods took place, however late Cityfil learnt of them. */
+  listConquestDates: (userId: string, zoneIds: readonly number[]) => Promise<Map<number, Date>>;
   listConquests: (scope: { userId: string } | { areaId: number }) => Promise<ZoneConquest[]>;
   findLatestConquest: (
     userId: string,
@@ -50,6 +57,8 @@ export type ZoneRepository = {
   /** Mondays (UTC) of the weeks in which the runner ran a street for the first time. */
   listNewStreetWeeks: (userId: string) => Promise<string[]>;
 };
+
+type Executor = Pick<Database, "execute">;
 
 /** Web Mercator: equal in every direction around a point, so neighbourhoods come out round, not squeezed. */
 const flat = (geometry: ReturnType<typeof sql>) => sql`ST_Transform(${geometry}, 3857)`;
@@ -106,32 +115,10 @@ export function createZoneRepository(database: Database, rules: CoverageRules = 
             WHERE area_id = ${areaId} AND counts_for_coverage
           `);
           const count = zoneCount(size?.meters ?? 0);
-          await transaction.execute(sql`
-            WITH street AS MATERIALIZED (
-              SELECT ${flat(middle)} AS point
-              FROM street_segments AS street
-              WHERE street.area_id = ${areaId} AND street.counts_for_coverage
-            ),
-            grouped AS (SELECT point, ST_ClusterKMeans(point, ${count}::int) OVER () AS zone FROM street),
-            center AS (SELECT zone, ST_Centroid(ST_Collect(point)) AS point FROM grouped GROUP BY zone),
-            cell AS (
-              SELECT (ST_Dump(ST_VoronoiPolygons(
-                       ST_Collect(point), 0, (SELECT ${flat(sql`ST_Envelope(boundary)`)} FROM areas WHERE osm_relation_id = ${areaId})
-                     ))).geom AS shape
-              FROM center
-            )
-            INSERT INTO city_zones (area_id, name, center, boundary)
-            SELECT ${areaId}, '', ST_Transform(center.point, 4326),
-                   ST_Multi(${
-                     count === 1
-                       ? sql`area.boundary`
-                       : sql`ST_CollectionExtract(ST_Intersection(area.boundary, ST_Transform(cell.shape, 4326)), 3)`
-                   })
-            FROM center
-            JOIN areas AS area ON area.osm_relation_id = ${areaId}
-            LEFT JOIN cell ON ST_Contains(cell.shape, center.point)
-          `);
+          if (count === 1) await keepWhole(transaction, areaId);
+          else if (!(await cutAlongDistricts(transaction, areaId))) await cutEvenly(transaction, areaId, count);
         }
+        // By the outline drawn, or by the nearest one for a street along the city's edge.
         await transaction.execute(sql`
           UPDATE street_segments AS placed SET zone_id = nearest.zone_id
           FROM (
@@ -139,7 +126,7 @@ export function createZoneRepository(database: Database, rules: CoverageRules = 
             FROM street_segments AS street
             CROSS JOIN LATERAL (
               SELECT id FROM city_zones WHERE area_id = ${areaId}
-              ORDER BY ${flat(sql`center`)} <-> ${flat(middle)}, id LIMIT 1
+              ORDER BY ST_Distance(boundary, ${middle}), id LIMIT 1
             ) AS zone
             WHERE street.area_id = ${areaId} AND street.counts_for_coverage AND street.zone_id IS NULL
           ) AS nearest
@@ -153,31 +140,6 @@ export function createZoneRepository(database: Database, rules: CoverageRules = 
             WHERE area_id = ${areaId} AND counts_for_coverage GROUP BY zone_id
           ) AS measured ON measured.zone_id = listed.id
           WHERE zone.id = listed.id AND listed.area_id = ${areaId}
-        `);
-        if (state.zoned) return;
-        const [streets, zones] = await Promise.all([
-          transaction.execute<{ zone_id: string; name: string; meters: number }>(sql`
-            SELECT zone_id, name, sum(length_meters)::float8 AS meters FROM street_segments
-            WHERE area_id = ${areaId} AND counts_for_coverage AND name IS NOT NULL
-            GROUP BY zone_id, name ORDER BY meters DESC, name
-          `),
-          transaction.execute<{ id: string; city: string }>(sql`
-            SELECT zone.id, area.name AS city FROM city_zones AS zone
-            JOIN areas AS area ON area.osm_relation_id = zone.area_id WHERE zone.area_id = ${areaId} ORDER BY zone.id
-          `),
-        ]);
-        const names = nameZones(
-          zones.map((zone) => Number(zone.id)),
-          streets.map((street) => ({ zoneId: Number(street.zone_id), name: street.name })),
-          zones[0]?.city ?? "",
-        );
-        await transaction.execute(sql`
-          UPDATE city_zones AS zone SET name = named.name
-          FROM (VALUES ${sql.join(
-            [...names].map(([id, name]) => sql`(${id}::bigint, ${name}::text)`),
-            sql`, `,
-          )}) AS named(id, name)
-          WHERE zone.id = named.id
         `);
       });
     },
@@ -262,14 +224,14 @@ export function createZoneRepository(database: Database, rules: CoverageRules = 
       return new Map(rows.map((row) => [Number(row.id), JSON.parse(row.outline)]));
     },
 
-    async recordConquests(userId, zones, at) {
+    async recordConquests(userId, zones, ownAt) {
       if (zones.length === 0) return [];
       const rows = await database.execute<{ zone_id: string; is_new: boolean }>(sql`
         INSERT INTO zone_conquests AS held (user_id, zone_id, conquered_at, own_conquered_at)
         VALUES ${sql.join(
           zones.map(
-            ({ zoneId, own }) =>
-              sql`(${userId}::uuid, ${zoneId}::bigint, ${at.toISOString()}::timestamptz, ${own ? at.toISOString() : null}::timestamptz)`,
+            ({ zoneId, conqueredAt, own }) =>
+              sql`(${userId}::uuid, ${zoneId}::bigint, ${conqueredAt.toISOString()}::timestamptz, ${own ? ownAt.toISOString() : null}::timestamptz)`,
           ),
           sql`, `,
         )}
@@ -279,6 +241,29 @@ export function createZoneRepository(database: Database, rules: CoverageRules = 
         RETURNING zone_id, xmax = 0 AS is_new
       `);
       return rows.filter((row) => row.is_new).map((row) => Number(row.zone_id));
+    },
+
+    async listConquestDates(userId, zoneIds) {
+      if (zoneIds.length === 0) return new Map();
+      const rows = await database.execute<{ zone_id: string; at: string | Date }>(sql`
+        WITH first_run AS (
+          SELECT segment_id, min(start_date) AS first_at FROM ${creditedOf(userId)} AS credited
+          WHERE covered_share >= ${rules.minCoveredShare}::float8 GROUP BY segment_id
+        ),
+        filling AS (
+          SELECT zone.id, first_run.first_at, zone.street_length_meters AS total,
+                 sum(street.length_meters) OVER (PARTITION BY zone.id ORDER BY first_run.first_at) AS reached
+          FROM first_run
+          JOIN street_segments AS street ON street.id = first_run.segment_id AND street.counts_for_coverage
+          JOIN city_zones AS zone ON zone.id = street.zone_id
+          WHERE zone.id = ANY(${idArray(zoneIds)})
+        )
+        -- The last new street, when rounding leaves the sum a hair under the bar.
+        SELECT id AS zone_id, coalesce(min(first_at) FILTER (WHERE reached >= ${ZONE_CONQUERED_SHARE}::float8 * total),
+                                       max(first_at)) AS at
+        FROM filling GROUP BY id
+      `);
+      return new Map(rows.map((row) => [Number(row.zone_id), new Date(row.at)]));
     },
 
     async listConquests(scope) {
@@ -376,25 +361,105 @@ export function createZoneRepository(database: Database, rules: CoverageRules = 
   };
 }
 
-/**
- * Each neighbourhood takes the name of its longest street, one no other neighbourhood took: longest first, so the
- * boulevard names the place it crosses most. `streets` come longest first. Alone, it is the city.
- */
-export function nameZones(
-  zoneIds: readonly number[],
-  streets: readonly { zoneId: number; name: string }[],
-  cityName: string,
-): Map<number, string> {
-  if (zoneIds.length === 1) return new Map([[zoneIds[0]!, cityName]]);
-  const names = new Map<number, string>();
-  const taken = new Set<string>();
-  for (const { zoneId, name } of streets) {
-    if (names.has(zoneId) || taken.has(name)) continue;
-    names.set(zoneId, name);
-    taken.add(name);
-  }
-  zoneIds.forEach((id, index) => {
-    if (!names.has(id)) names.set(id, `${cityName} ${index + 1}`);
-  });
-  return names;
+/** A city too small to cut is its own neighbourhood. */
+async function keepWhole(transaction: Executor, areaId: number): Promise<void> {
+  await transaction.execute(sql`
+    INSERT INTO city_zones (area_id, name, center, boundary)
+    SELECT osm_relation_id, name, ST_PointOnSurface(boundary), boundary FROM areas WHERE osm_relation_id = ${areaId}
+  `);
+}
+
+/** The neighbourhoods people know, from INSEE's districts (ADR 0094); false when the city has fewer than two. */
+async function cutAlongDistricts(transaction: Executor, areaId: number): Promise<boolean> {
+  await transaction.execute(sql`
+    CREATE TEMPORARY TABLE city_district ON COMMIT DROP AS
+    SELECT (row_number() OVER (ORDER BY district.code) - 1)::int AS index, district.name, district.boundary AS shape
+    FROM areas AS area
+    JOIN districts AS district ON district.insee_code LIKE
+      -- INSEE counts these three by arrondissement, under other codes than the commune's.
+      CASE area.insee_code WHEN '75056' THEN '751__' WHEN '69123' THEN '6938_' WHEN '13055' THEN '132__'
+                           ELSE area.insee_code END
+    WHERE area.osm_relation_id = ${areaId}
+  `);
+  const [rows, borders] = await Promise.all([
+    transaction.execute<{ name: string; meters: number; lng: number; lat: number }>(sql`
+      SELECT district.name, coalesce(sum(street.length_meters), 0)::float8 AS meters,
+             ST_X(ST_Centroid(district.shape))::float8 AS lng, ST_Y(ST_Centroid(district.shape))::float8 AS lat
+      FROM city_district AS district
+      LEFT JOIN street_segments AS street
+        ON street.area_id = ${areaId} AND street.counts_for_coverage AND ST_Intersects(district.shape, ${middle})
+      GROUP BY district.index, district.name, district.shape ORDER BY district.index
+    `),
+    transaction.execute<{ one: number; other: number; length: number }>(sql`
+      SELECT one.index AS one, other.index AS other,
+             ST_Perimeter(ST_Intersection(ST_Buffer(one.shape, ${TOUCH_DEGREES}::float8), other.shape))::float8 AS length
+      FROM city_district AS one
+      JOIN city_district AS other
+        ON other.index > one.index AND ST_DWithin(one.shape, other.shape, ${TOUCH_DEGREES}::float8)
+    `),
+  ]);
+  const groups = groupDistricts(
+    rows.map(({ name, meters, lng, lat }) => ({ name, meters, center: [lng, lat] as const })),
+    borders.map(({ one, other, length }) => [one, other, length] as const),
+  );
+  if (groups.length < 2) return false;
+  const members = groups.flatMap(({ name, members }) => members.map((index) => ({ name, index })));
+  await transaction.execute(sql`
+    INSERT INTO city_zones (area_id, name, center, boundary)
+    SELECT ${areaId}, cut.name, ST_PointOnSurface(cut.shape), cut.shape
+    FROM (
+      SELECT member.name, ST_Multi(ST_CollectionExtract(ST_Intersection(area.boundary, ST_Union(district.shape)), 3)) AS shape
+      FROM jsonb_to_recordset(${JSON.stringify(members)}::jsonb) AS member(name text, index int)
+      JOIN city_district AS district ON district.index = member.index
+      JOIN areas AS area ON area.osm_relation_id = ${areaId}
+      GROUP BY member.name, area.boundary
+    ) AS cut
+    WHERE NOT ST_IsEmpty(cut.shape)
+    ORDER BY cut.name
+  `);
+  return true;
+}
+
+/** Without districts: `count` groups of streets of about the same length, named by where they lie in the city. */
+async function cutEvenly(transaction: Executor, areaId: number, count: number): Promise<void> {
+  const cells = await transaction.execute<{ id: string; east: number; north: number }>(sql`
+    WITH street AS MATERIALIZED (
+      SELECT ${flat(middle)} AS point
+      FROM street_segments AS street
+      WHERE street.area_id = ${areaId} AND street.counts_for_coverage
+    ),
+    grouped AS (SELECT point, ST_ClusterKMeans(point, ${count}::int) OVER () AS zone FROM street),
+    center AS (SELECT zone, ST_Centroid(ST_Collect(point)) AS point FROM grouped GROUP BY zone),
+    cell AS (
+      SELECT (ST_Dump(ST_VoronoiPolygons(
+               ST_Collect(point), 0, (SELECT ${flat(sql`ST_Envelope(boundary)`)} FROM areas WHERE osm_relation_id = ${areaId})
+             ))).geom AS shape
+      FROM center
+    ),
+    made AS (
+      INSERT INTO city_zones (area_id, name, center, boundary)
+      SELECT ${areaId}, '', ST_Transform(center.point, 4326),
+             ST_Multi(ST_CollectionExtract(ST_Intersection(area.boundary, ST_Transform(cell.shape, 4326)), 3))
+      FROM center
+      JOIN areas AS area ON area.osm_relation_id = ${areaId}
+      JOIN cell ON ST_Contains(cell.shape, center.point)
+      RETURNING id, center
+    )
+    SELECT made.id, (ST_X(${flat(sql`made.center`)}) - ST_X(city.middle))::float8 AS east,
+           (ST_Y(${flat(sql`made.center`)}) - ST_Y(city.middle))::float8 AS north
+    FROM made CROSS JOIN (SELECT ST_Centroid(ST_Collect(point)) AS middle FROM center) AS city
+    ORDER BY made.id
+  `);
+  const [city] = await transaction.execute<{ name: string }>(
+    sql`SELECT name FROM areas WHERE osm_relation_id = ${areaId}`,
+  );
+  const names = compassNames(cells.map(({ east, north }) => ({ east, north }))).map((side) => `${city!.name} ${side}`);
+  await transaction.execute(sql`
+    UPDATE city_zones AS zone SET name = named.name
+    FROM (VALUES ${sql.join(
+      cells.map(({ id }, index) => sql`(${id}::bigint, ${names[index]!}::text)`),
+      sql`, `,
+    )}) AS named(id, name)
+    WHERE zone.id = named.id
+  `);
 }

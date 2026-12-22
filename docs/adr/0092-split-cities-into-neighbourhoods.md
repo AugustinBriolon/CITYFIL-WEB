@@ -4,7 +4,7 @@ Date: 2026-12-22
 
 ## Status
 
-Accepted. Extends [ADR 0009](0009-city-rivalries-public-profiles-and-titles-after-100.md) and
+Accepted; the cut, the names and the date of a conquest are replaced by [ADR 0094](0094-neighbourhoods-from-official-districts.md). Extends [ADR 0009](0009-city-rivalries-public-profiles-and-titles-after-100.md) and
 [ADR 0044](0044-global-ranking-on-unique-street-km-runner-profiles-and-badges.md).
 
 ## Context

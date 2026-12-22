@@ -11,7 +11,7 @@ export function createTestDatabase() {
     database,
     reset: () =>
       database.execute(
-        sql`TRUNCATE users, push_devices, strava_accounts, activities, areas, city_catalog, user_cities, user_geocode_cells, city_import_queue, usage_events, store_taps, pipeline_leases, query_stats CASCADE`,
+        sql`TRUNCATE users, push_devices, strava_accounts, activities, areas, city_catalog, user_cities, user_geocode_cells, city_import_queue, usage_events, store_taps, pipeline_leases, query_stats, districts CASCADE`,
       ),
     close: () => database.$client.end(),
   };

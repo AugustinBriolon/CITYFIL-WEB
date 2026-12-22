@@ -15,9 +15,9 @@ runs; this package is the web globe plus the mobile API.
 - Signs runners in with Strava, or with Apple in the iOS app ([ADR 0090](docs/adr/0090-sign-in-with-apple-beside-strava.md)),
   and binds each Strava athlete and Apple account to one internal user. The website signs in with Strava only. An account that opens with Apple can disconnect Strava,
   which deletes the runs imported from it ([ADR 0093](docs/adr/0093-disconnect-strava-from-an-account.md)).
-- Splits each city into neighbourhoods of about 10 km of streets, with their own progress, conquest, Founder and Keeper
+- Splits each city into the neighbourhoods people know, from INSEE's districts, with their own progress, conquest, Founder and Keeper
   (`GET /api/mobile/cities/:areaId/zones`), and counts a runner's weeks in a row with a new street
-  ([ADR 0092](docs/adr/0092-split-cities-into-neighbourhoods.md)).
+  ([ADR 0092](docs/adr/0092-split-cities-into-neighbourhoods.md), [ADR 0094](docs/adr/0094-neighbourhoods-from-official-districts.md)).
 - Stores runs the iOS app reads from Apple Health (`POST /api/mobile/runs/health`), once whatever other source also has
   them ([ADR 0091](docs/adr/0091-import-runs-from-apple-health.md)).
 - Imports `Run` and `TrailRun` activities with a GPS trace from the Strava API, on first sign-in and on demand.

@@ -386,8 +386,21 @@ export const runnerStats = pgTable("runner_stats", {
   ...timestamps,
 });
 
+/** INSEE's districts (IRIS) of the French communes that have some: what neighbourhoods are made of (ADR 0094). */
+export const districts = pgTable(
+  "districts",
+  {
+    code: text().primaryKey(),
+    inseeCode: text().notNull(),
+    name: text().notNull(),
+    boundary: geometry({ type: "MultiPolygon" }).notNull(),
+  },
+  // Paris, Lyon and Marseille are read by prefix.
+  (table) => [index().on(table.inseeCode.op("text_pattern_ops"))],
+);
+
 /**
- * A city's neighbourhoods (ADR 0092): the streets nearest to one centre, about 10 km of them. Made once and kept when
+ * A city's neighbourhoods (ADR 0094). Made once and kept when
  * streets are imported again, so a conquest never changes shape.
  */
 export const cityZones = pgTable(
@@ -397,7 +410,6 @@ export const cityZones = pgTable(
     areaId: bigint({ mode: "number" })
       .notNull()
       .references(() => areas.osmRelationId, { onDelete: "cascade" }),
-    /** Its longest street. */
     name: text().notNull(),
     center: geometry({ type: "Point" }).notNull(),
     boundary: geometry({ type: "MultiPolygon" }).notNull(),
