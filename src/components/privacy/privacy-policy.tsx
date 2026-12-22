@@ -83,8 +83,11 @@ export function PrivacyPolicy({ compact = false }: { compact?: boolean }) {
           Reading Apple Health is optional. If you allow it, the iOS app reads your running workouts and their routes,
           and sends Cityfil each run&apos;s points, time, altitude and the name of the device that recorded it, to fill
           your map. It reads nothing else, no heart rate or other health measure, and writes nothing to Apple Health.
-          Runs Strava put in Apple Health are left out. This data is never used for advertising nor given to anyone. You
-          can stop at any time in the Health app; runs already sent stay until you delete your account.
+          Runs Strava put in Apple Health are left out. Your runs, their routes and times are shown to nobody but you.
+          As with any run, the figures made from them, such as your share of a city, your rank and your neighbourhood
+          titles, count in rankings other runners see: without your name unless your profile is public, and not at all
+          if you leave the rankings. This data is never sold nor used for advertising. You can stop at any time in the
+          Health app; runs already sent stay until you delete your account.
         </p>
       </PolicySection>
 
