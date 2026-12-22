@@ -2577,6 +2577,8 @@ export type FocusedOuting = Outing & {
   conquersFocus: boolean;
 };
 
+/** New street a run through one place can hope for, of its length: the rest is spent getting from one to the next. */
+const CONQUERABLE_SHARE = 0.75;
 /** Under this much left once nothing more fits in the place, the run ends there: the rest would be a turn round the block. */
 const MIN_SECOND_LEG_METERS = 1_000;
 /** How far around the place its streets may be reached through: what is further is not looked at. */
@@ -2610,12 +2612,19 @@ export function planFocusedOuting(
   );
   const lengthOf = (list: readonly PlanStreet[]) => list.reduce((sum, street) => sum + street.lengthMeters, 0);
   const place = wanted.filter(isCoverageSegment);
-  const candidates = [planOuting(around, options), ...zigzags(around, options)].map((outing) => {
-    const taken = streetsTaken(streets, outing.route);
-    const focusMeters = lengthOf(wanted.filter((street) => isLeft(street) && taken.has(street.id)));
-    const heldAfter = lengthOf(place.filter((street) => street.covered)) + focusMeters;
-    return { outing, taken, focusMeters, conquers: heldAfter >= ZONE_CONQUERED_SHARE * lengthOf(place) };
-  });
+  const toHold = ZONE_CONQUERED_SHARE * lengthOf(place) - lengthOf(place.filter((street) => street.covered));
+  const judged = (outings: Outing[]) =>
+    outings.map((outing) => {
+      const taken = streetsTaken(streets, outing.route);
+      const focusMeters = lengthOf(wanted.filter((street) => isLeft(street) && taken.has(street.id)));
+      return { outing, taken, focusMeters, conquers: focusMeters >= toHold };
+    });
+  const candidates = judged([planOuting(around, options), ...zigzags(around, options)]);
+  // Close to conquering it: another street to begin with may do it, and that matters more than a route unlike the last.
+  for (let other = 1; other < ANCHORED_SEED_CHOICES && toHold < options.budgetMeters * CONQUERABLE_SHARE; other++) {
+    if (candidates.some((candidate) => candidate.conquers)) break;
+    candidates.push(...judged(zigzags(around, { ...options, salt: (options.salt ?? 0) + other })));
+  }
   // One that conquers the place first; then the one that takes most of it for the fewest metres and half-turns lost.
   const [best] = candidates.sort(
     (a, b) => Number(b.conquers) - Number(a.conquers) || routeWorth(b.outing.route) - routeWorth(a.outing.route),

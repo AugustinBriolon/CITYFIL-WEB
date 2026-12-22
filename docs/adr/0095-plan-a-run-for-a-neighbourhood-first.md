@@ -26,8 +26,9 @@ of the neighbourhood asked for.
 - The answer's `plan.zone` tells the new metres there and whether the run conquers it.
 
 Same trials: about 163 km of the neighbourhood instead of 27, for the same length. On 42 trials, some half run already,
-20 of the 21 neighbourhoods a single run could conquer were. 0 to 6 half-turns on most routes, more when a place full of
-dead ends is finished. 0.6 s on average, 1.6 s at most (Paris).
+20 of the 21 neighbourhoods a single run could conquer were; all 80 of a second set, once a near miss tries the other
+starting streets. 0 to 6 half-turns on most routes, more when a place full of
+dead ends is finished. 0.8 s on average, 2.7 s at most (Paris).
 
 ## Options considered
 
