@@ -172,8 +172,8 @@ function notReportedBy(plannerUserId: string | null): SQL {
 }
 
 /**
- * Plan input for a city: the whole city's streets, unfinished ones flagged (clipping to a pocket left plans short), plus the neighbouring cities' along its boundary and around a start that stands outside
- * it. Those count for nothing: they are how a street cut by the boundary carries on instead of ending there,
+ * Plan input for a city: the whole city's streets, unfinished ones flagged (clipping to a pocket left plans short), plus the neighbouring cities' along its boundary and around a start outside it or
+ * near its edge. Those count for nothing: they are how a street cut by the boundary carries on instead of ending there,
  * and how the plan reaches the city along streets rather than as the crow flies.
  */
 export async function loadPlanSegments(
@@ -271,7 +271,10 @@ async function loadCityStreets(database: Database, areaId: number): Promise<City
   return rows.map(toCityStreet);
 }
 
-/** Other cities' streets around a start that stands outside the city: how the plan reaches it along streets. */
+/**
+ * Other cities' streets around a start outside the city or near its edge: how the plan reaches it along streets, and
+ * how a loop from the edge comes back by another way than it left (ADR 0100). None for a start well inside.
+ */
 async function loadApproachStreets(
   database: Database,
   areaId: number,
@@ -283,7 +286,7 @@ async function loadApproachStreets(
     FROM street_segments AS street
     JOIN areas AS city ON city.osm_relation_id = ${areaId}
     WHERE street.path && ST_Expand(${startPoint}, ${APPROACH_STREETS_DEGREES}::float8)
-      AND NOT ST_Covers(city.boundary, ${startPoint})
+      AND NOT ST_Covers(city.boundary, ST_Expand(${startPoint}, ${APPROACH_STREETS_DEGREES}::float8))
       AND street.area_id <> ${areaId}
   `);
   return rows.map(toCityStreet);
