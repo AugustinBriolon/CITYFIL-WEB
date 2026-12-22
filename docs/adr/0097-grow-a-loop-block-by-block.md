@@ -4,7 +4,7 @@ Date: 2026-12-22
 
 ## Status
 
-Superseded by [ADR 0098](0098-loops-that-never-meet-themselves.md). Replaced the loops of [ADR 0095](0095-plan-a-run-for-a-neighbourhood-first.md); keeps those of
+Superseded by [ADR 0099](0099-loops-that-never-meet-themselves.md). Replaced the loops of [ADR 0095](0095-plan-a-run-for-a-neighbourhood-first.md); keeps those of
 [ADR 0018](0018-round-trip-loops-drawn-before-they-are-filled.md) and
 [ADR 0019](0019-collection-loops-for-nearly-finished-cities.md) as fallbacks.
 

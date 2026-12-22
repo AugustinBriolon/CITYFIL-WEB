@@ -1740,7 +1740,7 @@ function pointsAlong(line: readonly [number, number][]): [number, number][] {
 }
 
 /**
- * Loops that never meet themselves, best first ({@link simpleLoops}, ADR 0098). With a place asked for, its streets
+ * Loops that never meet themselves, best first ({@link simpleLoops}, ADR 0099). With a place asked for, its streets
  * are worth more than the rest. A start on a dead end has its way to the loop at both ends.
  */
 function loopsAround(

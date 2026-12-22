@@ -268,7 +268,7 @@ describe("run planner properties", { timeout: 30_000 }, () => {
       for (const [longer, big] of plans.entries()) {
         for (const small of plans.slice(0, longer)) {
           // Rings are found by trying: 2 towns of 189 still give a longer ask 100 to 200 m less of new street.
-          // A shorter loop that conquers more by meeting itself more is not a better answer (ADR 0098).
+          // A shorter loop that conquers more by meeting itself more is not a better answer (ADR 0099).
           const isAsClean = junctionsPassedAgain(small) <= junctionsPassedAgain(big);
           const dominated =
             isAsClean && big.pathMeters <= small.pathMeters + 1 && big.uncoveredMeters < small.uncoveredMeters * 0.95;

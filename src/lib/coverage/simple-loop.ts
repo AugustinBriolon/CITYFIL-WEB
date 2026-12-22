@@ -191,7 +191,7 @@ function conflictsOf(
 }
 
 /**
- * Loops that never meet themselves (ADR 0098): no crossing passed twice, no street beside another, no bridge over the
+ * Loops that never meet themselves (ADR 0099): no crossing passed twice, no street beside another, no bridge over the
  * way out. A start that is on no loop, at the end of a lane, gets the shortest way to one, there and back.
  *
  * Two ways with nothing in common are found from the start to a far crossing; the ring they make then grows, part of

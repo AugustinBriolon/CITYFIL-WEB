@@ -1,4 +1,4 @@
-# 98. Loops that never meet themselves
+# 99. Loops that never meet themselves
 
 Date: 2026-12-22
 
