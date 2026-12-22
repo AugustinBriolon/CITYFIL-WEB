@@ -7,6 +7,7 @@ import { createAreaRepository, type AreaImport } from "@/server/repositories/are
 import { createConquestRepository } from "@/server/repositories/conquest-repository";
 import { createCoverageRepository } from "@/server/repositories/coverage-repository";
 import { createRunnerStatsRepository } from "@/server/repositories/runner-stats-repository";
+import { createStravaAccountRepository } from "@/server/repositories/strava-account-repository";
 import { createUserRepository } from "@/server/repositories/user-repository";
 import { createZoneRepository } from "@/server/repositories/zone-repository";
 import { createZoneService } from "@/server/services/zone-service";
@@ -21,6 +22,8 @@ const coverage = createCoverageRepository(database);
 const runnerStats = createRunnerStatsRepository(database);
 const users = createUserRepository(database);
 const zones = createZoneRepository(database);
+const stravaAccounts = createStravaAccountRepository(database);
+const tokens = { accessTokenEncrypted: "access", refreshTokenEncrypted: "refresh", tokenExpiresAt: new Date(0) };
 const NOW = new Date("2026-12-22T10:00:00Z");
 const service = createZoneService({
   zones,
@@ -89,8 +92,10 @@ async function runStreets(
       summaryPolyline: trace,
       fullPolyline: trace,
     };
-    if (source === "strava") await activities.upsertMany([{ ...run, stravaActivityId: `${runNumber}0${row}` }]);
-    else await activities.insertRecorded({ ...run, externalId: `planet-run-${runNumber}-${row}-00000000` });
+    if (source === "strava") {
+      await stravaAccounts.createForUser(userId, { athleteId: `${runNumber}`, ...tokens });
+      await activities.upsertMany([{ ...run, stravaActivityId: `${runNumber}0${row}` }]);
+    } else await activities.insertRecorded({ ...run, externalId: `planet-run-${runNumber}-${row}-00000000` });
   }
   await coverage.matchPendingActivities({ userId });
 }

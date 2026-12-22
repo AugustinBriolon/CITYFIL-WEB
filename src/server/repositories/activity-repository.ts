@@ -21,6 +21,7 @@ export type ActivityRepository = {
    * Imports Strava activities. The Strava copy of a run recorded in the app is skipped: Cityfil already stores that
    * run, and keeping both would count it twice. So is the Strava side of a run read from Apple Health.
    */
+  /** Stores runs read from Strava, only for runners it is still connected to. */
   upsertMany: (records: NewActivity[]) => Promise<void>;
   /**
    * Stores a run recorded in the app under an id from a negative range Strava never uses, once per external id:
@@ -114,34 +115,46 @@ export function createActivityRepository(database: Database): ActivityRepository
     async upsertMany(incoming) {
       const records = await withoutHealthRuns(await withoutRecordedCopies(incoming));
       if (records.length === 0) return;
-      await database
-        .insert(activities)
-        .values(records)
-        .onConflictDoUpdate({
-          target: activities.stravaActivityId,
-          set: {
-            name: sql`excluded.name`,
-            sportType: sql`excluded.sport_type`,
-            startDate: sql`excluded.start_date`,
-            distanceMeters: sql`excluded.distance_meters`,
-            movingTimeSeconds: sql`excluded.moving_time_seconds`,
-            elevationGainMeters: sql`excluded.elevation_gain_meters`,
-            summaryPolyline: sql`excluded.summary_polyline`,
-            // The list has no device name: a later page of history must not erase what the details gave.
-            manual: sql`coalesce(excluded.manual, ${activities.manual})`,
-            flagged: sql`coalesce(excluded.flagged, ${activities.flagged})`,
-            externalId: sql`coalesce(excluded.external_id, ${activities.externalId})`,
-            uploadId: sql`coalesce(excluded.upload_id, ${activities.uploadId})`,
-            deviceName: sql`coalesce(excluded.device_name, ${activities.deviceName})`,
-            fullPolyline: sql`coalesce(excluded.full_polyline, ${activities.fullPolyline})`,
-            // A changed trace (e.g. a cropped activity) must be matched against streets again; so must changed
-            // figures, which decide whether the run earns streets at all (ADR 0048).
-            coverageMatchedAt: sql`CASE WHEN ${activities.summaryPolyline} = excluded.summary_polyline AND ${activities.distanceMeters} = excluded.distance_meters AND ${activities.movingTimeSeconds} = excluded.moving_time_seconds AND coalesce(excluded.full_polyline, ${activities.fullPolyline}) IS NOT DISTINCT FROM ${activities.fullPolyline} THEN ${activities.coverageMatchedAt} END`,
-            updatedAt: new Date(),
-          },
-          // Never let a payload move an activity to another user.
-          setWhere: sql`${activities.userId} = excluded.user_id`,
-        });
+      await database.transaction(async (transaction) => {
+        // An import still in flight when its runner disconnects Strava must not write their runs back. The lock makes
+        // a disconnection wait for this write, then delete it.
+        const accounts = await transaction
+          .select({ userId: stravaAccounts.userId })
+          .from(stravaAccounts)
+          .where(inArray(stravaAccounts.userId, [...new Set(records.map((record) => record.userId))]))
+          .for("key share");
+        const linkedIds = new Set(accounts.map((account) => account.userId));
+        const linked = records.filter((record) => linkedIds.has(record.userId));
+        if (linked.length === 0) return;
+        await transaction
+          .insert(activities)
+          .values(linked)
+          .onConflictDoUpdate({
+            target: activities.stravaActivityId,
+            set: {
+              name: sql`excluded.name`,
+              sportType: sql`excluded.sport_type`,
+              startDate: sql`excluded.start_date`,
+              distanceMeters: sql`excluded.distance_meters`,
+              movingTimeSeconds: sql`excluded.moving_time_seconds`,
+              elevationGainMeters: sql`excluded.elevation_gain_meters`,
+              summaryPolyline: sql`excluded.summary_polyline`,
+              // The list has no device name: a later page of history must not erase what the details gave.
+              manual: sql`coalesce(excluded.manual, ${activities.manual})`,
+              flagged: sql`coalesce(excluded.flagged, ${activities.flagged})`,
+              externalId: sql`coalesce(excluded.external_id, ${activities.externalId})`,
+              uploadId: sql`coalesce(excluded.upload_id, ${activities.uploadId})`,
+              deviceName: sql`coalesce(excluded.device_name, ${activities.deviceName})`,
+              fullPolyline: sql`coalesce(excluded.full_polyline, ${activities.fullPolyline})`,
+              // A changed trace (e.g. a cropped activity) must be matched against streets again; so must changed
+              // figures, which decide whether the run earns streets at all (ADR 0048).
+              coverageMatchedAt: sql`CASE WHEN ${activities.summaryPolyline} = excluded.summary_polyline AND ${activities.distanceMeters} = excluded.distance_meters AND ${activities.movingTimeSeconds} = excluded.moving_time_seconds AND coalesce(excluded.full_polyline, ${activities.fullPolyline}) IS NOT DISTINCT FROM ${activities.fullPolyline} THEN ${activities.coverageMatchedAt} END`,
+              updatedAt: new Date(),
+            },
+            // Never let a payload move an activity to another user.
+            setWhere: sql`${activities.userId} = excluded.user_id`,
+          });
+      });
     },
     async insertRecorded(record) {
       const [inserted] = await database

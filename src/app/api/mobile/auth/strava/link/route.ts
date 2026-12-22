@@ -5,6 +5,7 @@ import { getServerEnv } from "@/server/env";
 import { isNextResponse, requireMobileUser } from "@/server/mobile/request-auth";
 import { CODE_VERIFIER_PATTERN, redeemStravaLinkCode } from "@/server/mobile/session-token";
 import { addStravaToAccount } from "@/server/mobile/strava-sign-in";
+import { getServices } from "@/server/services";
 
 const bodySchema = z.object({
   code: z.string().min(1).max(3000),
@@ -30,4 +31,14 @@ export async function POST(request: Request) {
     console.error("Adding Strava to an account failed", error);
     return NextResponse.json({ error: "exchange_failed" }, { status: 502 });
   }
+}
+
+/** Takes Strava and its runs off the account: 204, or 409 when Strava is the only way to sign in to it. */
+export async function DELETE(request: Request) {
+  const userOrError = await requireMobileUser(request);
+  if (isNextResponse(userOrError)) return userOrError;
+
+  const outcome = await getServices().stravaDisconnect.disconnect(userOrError.id);
+  if (outcome === "only_sign_in") return NextResponse.json({ error: "only_sign_in" }, { status: 409 });
+  return new NextResponse(null, { status: 204 });
 }

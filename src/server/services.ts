@@ -53,6 +53,7 @@ import { createRunNotifyService } from "./services/run-notify-service";
 import { createQuietRunnerService } from "./services/quiet-runner-service";
 import { createRunSyncService } from "./services/run-sync-service";
 import { createRunUploadService } from "./services/run-upload-service";
+import { createStravaDisconnectService } from "./services/strava-disconnect-service";
 import { createStravaTokenService } from "./services/strava-token-service";
 import { createStravaWebhookService } from "./services/strava-webhook-service";
 import { createZoneService } from "./services/zone-service";
@@ -189,6 +190,16 @@ function buildServices(database: Database) {
     accountLinking: createAccountLinkingService({ users, accounts, tokens }),
     appleAccounts,
     appleSignIn: createAppleSignInService({ apple, appleAccounts, cipher }),
+    stravaDisconnect: createStravaDisconnectService({
+      accounts,
+      appleAccounts,
+      strava,
+      tokens,
+      coverage,
+      conquest,
+      zones,
+      reportError: console.error,
+    }),
     accountDeletion: createAccountDeletionService({
       users,
       accounts,

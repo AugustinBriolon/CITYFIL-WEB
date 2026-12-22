@@ -146,7 +146,8 @@ export function PrivacyPolicy({ compact = false }: { compact?: boolean }) {
         <p>
           Until you delete it. If you revoke Cityfil from your Strava settings, Strava notifies us and your data is
           deleted automatically; if you also sign in with Apple, your account stays and only what came from Strava is
-          deleted. Records of capped actions are erased after two days.
+          deleted. Disconnect Strava, in the iOS app&apos;s Settings, does the same. Records of capped actions are
+          erased after two days.
         </p>
         <p>
           Two copies outlive a deletion for a short time. Our database provider keeps a seven-day history to recover

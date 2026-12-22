@@ -5,6 +5,7 @@ import type { StravaAccountRepository } from "@/server/repositories/strava-accou
 import type { UserRepository } from "@/server/repositories/user-repository";
 import type { StravaClient } from "@/server/strava/strava-client";
 
+import { revokeStravaAccess } from "./strava-disconnect-service";
 import type { StravaTokenService } from "./strava-token-service";
 
 export type AccountDeletionService = {
@@ -33,15 +34,9 @@ export function createAccountDeletionService({
   tokens,
   reportError,
 }: Dependencies): AccountDeletionService {
-  async function revokeStravaAccess(userId: string) {
+  async function revokeStrava(userId: string) {
     const account = await accounts.findByUserId(userId);
-    if (!account) return;
-    try {
-      await strava.deauthorize(await tokens.getValidAccessToken(account));
-    } catch (error) {
-      // Deletion must never be blocked by Strava: the athlete can still revoke access from Strava settings.
-      reportError("Strava deauthorization failed during account deletion", error);
-    }
+    if (account) await revokeStravaAccess({ strava, tokens, reportError }, account);
   }
 
   async function revokeAppleAccess(userId: string) {
@@ -56,7 +51,7 @@ export function createAccountDeletionService({
 
   return {
     async deleteAccount(userId) {
-      await Promise.all([revokeStravaAccess(userId), revokeAppleAccess(userId)]);
+      await Promise.all([revokeStrava(userId), revokeAppleAccess(userId)]);
       await users.delete(userId);
     },
   };

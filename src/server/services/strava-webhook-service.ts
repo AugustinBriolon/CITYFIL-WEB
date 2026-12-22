@@ -10,6 +10,7 @@ import type { StravaId, StravaWebhookEvent } from "@/server/strava/strava-types"
 import type { ConquestService } from "./conquest-service";
 import { storeAndAnnounceRun } from "./new-run-effects";
 import type { RunNotifyService } from "./run-notify-service";
+import { forgetStrava } from "./strava-disconnect-service";
 import type { StravaTokenService } from "./strava-token-service";
 import type { ZoneService } from "./zone-service";
 
@@ -68,9 +69,7 @@ export function createStravaWebhookService({
     if (!(await tokens.isAuthorizationRevoked(account))) return;
     if (!(await appleAccounts.findByUserId(account.userId))) return users.delete(account.userId);
     // Still a runner through Apple: only what came from Strava goes.
-    await accounts.unlink(athleteId);
-    await coverage.refreshCityCoverage({ userId: account.userId });
-    await conquest?.refreshForUser(account.userId);
+    await forgetStrava({ accounts, coverage, conquest, zones }, account);
   }
 
   /** Deletes a run, then recounts what its runner covers: its matched streets went with it. */

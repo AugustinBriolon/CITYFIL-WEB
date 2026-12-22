@@ -175,6 +175,8 @@ export function createInMemoryRepositories() {
       for (const [id, run] of activityRows) {
         if (run.userId === account.userId && run.source === "strava") activityRows.delete(id);
       }
+      const user = userRows.get(account.userId);
+      if (user) userRows.set(user.id, { ...user, avatarUrl: null });
     },
     async updateTokens(athleteId, tokens) {
       const account = accountRows.get(athleteId);

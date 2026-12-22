@@ -15,7 +15,7 @@ export type StravaAccountRepository = {
   ) => Promise<User>;
   /** Binds an athlete to a runner who already has an account; false when either side is already bound. */
   createForUser: (userId: string, account: Pick<StravaAccount, "athleteId"> & StravaTokens) => Promise<boolean>;
-  /** Forgets the athlete and every run imported from Strava; runs Cityfil holds itself stay. */
+  /** Forgets the athlete, their Strava photo and every run imported from Strava; runs Cityfil holds itself stay. */
   unlink: (athleteId: StravaId) => Promise<void>;
   /** Stores the tokens of a fresh Strava consent, which also lifts any earlier refusal of activity access. */
   updateTokens: (athleteId: StravaId, tokens: StravaTokens) => Promise<void>;
@@ -62,6 +62,7 @@ export function createStravaAccountRepository(database: Database): StravaAccount
         await transaction
           .delete(activities)
           .where(and(eq(activities.userId, account.userId), eq(activities.source, "strava")));
+        await transaction.update(users).set({ avatarUrl: null }).where(eq(users.id, account.userId));
       });
     },
     async updateTokens(athleteId, tokens) {

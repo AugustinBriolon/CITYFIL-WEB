@@ -61,4 +61,41 @@ describe("accounts opened with Apple", () => {
     expect(await accounts.findByUserId(userId)).toBeUndefined();
     expect((await activities.listByUser(userId)).map((row) => row.stravaActivityId)).toEqual([own]);
   });
+
+  it("give an athlete to one account only, even when two ask at once", async () => {
+    const ids = await Promise.all(
+      ["apple-1", "apple-2"].map((subject) => appleAccounts.createWithUser(ada, { ...apple, subject })),
+    );
+
+    const linked = await Promise.all(ids.map((id) => accounts.createForUser(id, { athleteId: "81", ...tokens })));
+
+    expect(linked.filter(Boolean)).toHaveLength(1);
+    expect(await testDatabase.database.query.stravaAccounts.findMany()).toHaveLength(1);
+  });
+
+  it("leave nothing of a disconnected athlete behind, even from an import still in flight", async () => {
+    const before = await appleAccounts.createWithUser({ ...ada, avatarUrl: "https://strava.example/ada.jpg" }, apple);
+    const after = await appleAccounts.createWithUser(ada, { ...apple, subject: "apple-2" });
+    const run = {
+      stravaActivityId: "16000000001",
+      name: "Morning run",
+      sportType: "Run",
+      startDate: new Date("2026-12-14T07:00:00Z"),
+      distanceMeters: 5000,
+      movingTimeSeconds: 1500,
+      elevationGainMeters: 12,
+      summaryPolyline: "_p~iF~ps|U_ulLnnqC",
+    };
+    await accounts.createForUser(before, { athleteId: "81", ...tokens });
+
+    await Promise.all([activities.upsertMany([{ ...run, userId: before }]), accounts.unlink("81")]);
+    await activities.upsertMany([{ ...run, userId: before }]);
+
+    expect(await activities.countForUser(before)).toBe(0);
+    expect((await users.findById(before))?.avatarUrl).toBeNull();
+    // The athlete is free to join another account, with their runs.
+    expect(await accounts.createForUser(after, { athleteId: "81", ...tokens })).toBe(true);
+    await activities.upsertMany([{ ...run, userId: after }]);
+    expect(await activities.countForUser(after)).toBe(1);
+  });
 });
