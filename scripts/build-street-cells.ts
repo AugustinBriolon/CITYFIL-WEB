@@ -75,6 +75,8 @@ COPY (
 mkdirSync(out, { recursive: true });
 const started = performance.now();
 rmSync(databaseFile, { force: true });
+// What an earlier build sent to the bucket says nothing of this one.
+rmSync(join(out, "osm-cells", "sent.txt"), { force: true });
 execFileSync("duckdb", ["-no-agent", databaseFile], { input: sql, stdio: ["pipe", "inherit", "inherit"] });
 console.log(`extract read in ${Math.round((performance.now() - started) / 1000)} s`);
 
