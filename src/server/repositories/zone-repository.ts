@@ -32,8 +32,8 @@ export type ZoneRepository = {
   listAreasToZone: (userId: string, limit: number) => Promise<number[]>;
   /** The runner's cities already cut into neighbourhoods. */
   listCutCities: (userId: string) => Promise<number[]>;
-  /** Cities of any runner still to cut, so that nobody waits for it when opening one. */
-  listCitiesToCut: (limit: number) => Promise<number[]>;
+  /** Cities of this runner, or of any, still to cut: smallest first, so that nobody waits for it when opening one. */
+  listCitiesToCut: (limit: number, userId?: string) => Promise<number[]>;
   /** The runner's neighbourhoods: all of these cities', or, without `areaIds`, those they covered a street of. */
   listCoverage: (userId: string, areaIds?: readonly number[]) => Promise<ZoneCoverage[]>;
   /** Outline of each neighbourhood of these cities, as GeoJSON. */
@@ -174,11 +174,15 @@ export function createZoneRepository(database: Database, rules: CoverageRules = 
       return rows.map((row) => Number(row.id));
     },
 
-    async listCitiesToCut(limit) {
+    async listCitiesToCut(limit, userId) {
       const rows = await database.execute<{ id: string }>(sql`
         SELECT area.osm_relation_id AS id FROM areas AS area
         WHERE area.street_length_meters > 0 AND area.streets_archived_at IS NULL
-          AND EXISTS (SELECT 1 FROM user_cities WHERE user_cities.osm_relation_id = area.osm_relation_id)
+          AND EXISTS (
+            SELECT 1 FROM user_cities
+            WHERE user_cities.osm_relation_id = area.osm_relation_id
+              ${userId ? sql`AND user_cities.user_id = ${userId}` : sql``}
+          )
           AND NOT EXISTS (SELECT 1 FROM city_zones WHERE city_zones.area_id = area.osm_relation_id)
         ORDER BY area.street_length_meters LIMIT ${limit}
       `);

@@ -55,8 +55,11 @@ export type ZoneService = {
   getRunnerZones: (
     viewerId: string,
   ) => Promise<{ cities: { areaId: number; zones: CityZone[] }[]; territory: Territory }>;
-  /** Cuts runners' cities ahead of anyone opening them; returns how many it looked at, `limit` when more are left. */
-  cutCitiesAhead: (limit: number, shouldStop: () => boolean) => Promise<number>;
+  /**
+   * Cuts this runner's cities, or any runner's, ahead of anyone opening them; returns how many it looked at, `limit`
+   * when more are left.
+   */
+  cutCitiesAhead: (limit: number, shouldStop: () => boolean, userId?: string) => Promise<number>;
   /** Cuts one city if it is not yet. */
   cutCity: (areaId: number) => Promise<void>;
   /** What the app's home shows: the streak as of now, and a neighbourhood just taken, to celebrate it once. */
@@ -211,8 +214,8 @@ export function createZoneService({
       return { territory: await territoryOf(viewerId), cities };
     },
 
-    async cutCitiesAhead(limit, shouldStop) {
-      const areaIds = await zones.listCitiesToCut(limit);
+    async cutCitiesAhead(limit, shouldStop, userId) {
+      const areaIds = await zones.listCitiesToCut(limit, userId);
       for (const areaId of areaIds) {
         if (shouldStop()) return limit;
         // One city that cannot be cut must not keep the others waiting.

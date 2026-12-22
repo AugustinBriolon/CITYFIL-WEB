@@ -202,6 +202,8 @@ describe("neighbourhoods", () => {
     await runStreets(ada, allRows);
     expect(await service.getRunnerZones(ada)).toEqual({ cities: [], territory: { zones: 0, meters: 0 } });
 
+    const bob = await runner("Bob");
+    expect(await service.cutCitiesAhead(10, () => false, bob)).toBe(0);
     expect(await service.cutCitiesAhead(10, () => false)).toBe(2);
     expect(await service.cutCitiesAhead(10, () => false)).toBe(0);
 
