@@ -1658,9 +1658,9 @@ function tourOrder<T extends { center: Position }>(home: Position, stops: readon
 }
 
 /** Far more than the rounding between a chord and its arc, far less than any gap that decides an order. */
-/** Loops grown start from the best few drawn at these shares of the length asked. */
-const GROWN_FROM_SHARES = [0.35, 0.6];
-const GROWN_FROM_EACH = 3;
+/** Loops grown start from the best few drawn at this share of the length asked. */
+const GROWN_FROM_SHARE = 0.5;
+const GROWN_CHOICES = 3;
 /** Pieces of the two sides of a boulevard are told apart badly at crossings: this much run twice is none. */
 const HARDLY_TWICE_SHARE = 0.03;
 const GROWN_FROM_EFFORT = 0.1;
@@ -1753,11 +1753,9 @@ function grownLoops(
   const worthIn = (trip: WalkedLoop) =>
     (read(trip.walked) ?? []).reduce((sum, stretch) => sum + inPlace![stretch]!.worth, 0) -
     trip.meters * SEED_METER_COST;
-  const seeds = GROWN_FROM_SHARES.flatMap((share) => {
-    const trips = roundTrips(graph, home, budgetMeters * share, GROWN_FROM_EFFORT * effortShare);
-    if (inPlace) trips.sort((a, b) => worthIn(b) - worthIn(a));
-    return trips.slice(0, GROWN_FROM_EACH);
-  });
+  const trips = roundTrips(graph, home, budgetMeters * GROWN_FROM_SHARE, GROWN_FROM_EFFORT * effortShare);
+  if (inPlace) trips.sort((a, b) => worthIn(b) - worthIn(a));
+  const seeds = trips.slice(0, GROWN_CHOICES);
   const loops = new Map<string, WalkedLoop & { score: number }>();
   for (const seed of seeds) {
     const loop = read(seed.walked);
@@ -2811,7 +2809,7 @@ function loopThrough(
   const inPlace = new Set(onlyPlace.filter((street) => !street.covered).map((street) => street.id));
   const loops = grownLoops(graph, home, options.budgetMeters, 1, inPlace);
   const choices = loops.filter((loop) => loop.meters >= options.budgetMeters * 0.7);
-  const chosen = choices[Math.max(0, (options.salt ?? 0) - 1) % Math.max(1, Math.min(GROWN_FROM_EACH, choices.length))];
+  const chosen = choices[Math.max(0, (options.salt ?? 0) - 1) % Math.max(1, Math.min(GROWN_CHOICES, choices.length))];
   const route = chosen && routeFromLoop(graph, chosen, options.start, false);
   if (!route) return null;
   const reached =

@@ -28,16 +28,16 @@ Twenty trials of 6 to 12 km in La Garenne-Colombes and Colombes, before and afte
 
 |                         | No neighbourhood | Neighbourhood |
 | ----------------------- | ---------------- | ------------- |
-| Metres run twice        | 612 → 1          | 980 → 35      |
-| Crossings passed again  | 33 → 1.9         | 36 → 2.8      |
-| Turns back              | 8.4 → 0.1        | 5.7 → 0.3     |
-| New street, all trials  | 154 → 195 km     | 137 → 158 km  |
-| New street in the place |                  | 55 → 36 km    |
+| Metres run twice        | 612 → 0          | 980 → 28      |
+| Crossings passed again  | 33 → 1.3         | 36 → 2.9      |
+| Turns back              | 8.4 → 0          | 5.7 → 0.6     |
+| New street, all trials  | 154 → 193 km     | 137 → 154 km  |
+| New street in the place |                  | 55 → 35 km    |
 
 Six trials in Paris take as long to plan as before without a neighbourhood (0.9 s), and half as long with one (0.7 s).
 
 ## Consequences
 
 - A neighbourhood takes another run or two to conquer: in a grid, every street cannot be run without repeating some.
-- A longer outing no longer conquers less than a shorter one: that property test now passes.
+- A longer outing can still, rarely, conquer a little less than a shorter one: each ask grows small loops of its own.
 - One-way runs are planned as before.
