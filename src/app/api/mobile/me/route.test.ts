@@ -3,10 +3,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { PATCH } from "./route";
 
-const users = { updatePushToken: vi.fn(), findById: vi.fn() };
+const users = { updatePushToken: vi.fn(), findById: vi.fn(), updateRankingPreferences: vi.fn() };
+const runnerStats = { wearBadge: vi.fn() };
 const requireMobileUser = vi.fn();
 
-vi.mock("@/server/services", () => ({ getServices: () => ({ users }) }));
+vi.mock("@/server/services", () => ({ getServices: () => ({ users, runnerStats }) }));
 vi.mock("@/server/mobile/request-auth", () => ({
   requireMobileUser: (request: Request) => requireMobileUser(request),
   isNextResponse: (value: unknown) => value instanceof NextResponse,
@@ -28,6 +29,27 @@ describe("mobile profile update", () => {
 
     expect(response.status).toBe(200);
     expect(users.updatePushToken).toHaveBeenCalledWith("ada", "ExponentPushToken[abc123]");
+  });
+
+  it("puts a badge on, and takes it off with null", async () => {
+    runnerStats.wearBadge.mockResolvedValue(true);
+
+    expect((await patch({ wornBadgeId: "explorer:250" })).status).toBe(200);
+    expect((await patch({ wornBadgeId: null })).status).toBe(200);
+    expect(runnerStats.wearBadge.mock.calls).toEqual([
+      ["ada", "explorer:250"],
+      ["ada", null],
+    ]);
+  });
+
+  it("refuses a badge the runner does not hold, and saves nothing else sent with it", async () => {
+    runnerStats.wearBadge.mockResolvedValue(false);
+
+    const response = await patch({ wornBadgeId: "explorer:2500", appearInRankings: false });
+
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ error: "badge_not_held" });
+    expect(users.updateRankingPreferences).not.toHaveBeenCalled();
   });
 
   it("refuses a push token longer than any real one", async () => {

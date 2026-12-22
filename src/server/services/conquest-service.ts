@@ -14,6 +14,8 @@ import {
   type RankingScope,
 } from "@/lib/conquest/visibility";
 import { toCoverageShare, toStrictCoverageShare, type CityCoverage } from "@/lib/coverage/street-coverage";
+import { wornBadges, type ProfileBadge } from "@/server/conquest/profile-badge";
+import type { User } from "@/server/db/schema";
 import type { ConquestRepository } from "@/server/repositories/conquest-repository";
 import type { CoverageRepository } from "@/server/repositories/coverage-repository";
 import type { RunnerStatsRepository } from "@/server/repositories/runner-stats-repository";
@@ -88,6 +90,8 @@ export type RankingEntry = {
   profileId: string | null;
   displayName: string | null;
   avatarUrl: string | null;
+  /** The badge on their photo, for a runner the viewer may open. */
+  wornBadge: ProfileBadge | null;
 };
 
 /** A title holder on a public page: named only with a public profile; null name means an anonymous runner. */
@@ -423,10 +427,17 @@ export function createConquestService({
       const shown = new Set([...(you ? [you] : []), ...top].map((runner) => runner.userId));
       const profiles = new Map((await users.findByIds([...shown])).map((user) => [user.id, user]));
 
+      const isNamed = ({ id, profileVisibility }: User) => {
+        const visibility = parseProfileVisibility(profileVisibility) ?? DEFAULT_PROFILE_VISIBILITY;
+        return canSeeRunner({ viewerId, targetId: id, rivalIds: rivalSet, visibility });
+      };
+      const worn = await wornBadges(
+        { coverage, runnerStats },
+        [...profiles.values()].filter(isNamed).map((profile) => profile.id),
+      );
       const toEntry = ({ userId, rank, share }: RankedRunner): RankingEntry => {
         const profile = profiles.get(userId);
-        const visibility = parseProfileVisibility(profile?.profileVisibility) ?? DEFAULT_PROFILE_VISIBILITY;
-        const named = profile && canSeeRunner({ viewerId, targetId: userId, rivalIds: rivalSet, visibility });
+        const named = profile && isNamed(profile);
         return {
           rank,
           share,
@@ -434,6 +445,7 @@ export function createConquestService({
           profileId: named ? userId : null,
           displayName: named ? profile.displayName : null,
           avatarUrl: named ? profile.avatarUrl : null,
+          wornBadge: worn.get(userId) ?? null,
         };
       };
 

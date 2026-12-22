@@ -269,9 +269,39 @@ describe("Postgres repositories", () => {
       await runnerStats.insertBadgesIfAbsent(ada.id, [], later);
 
       expect(await runnerStats.listBadges(ada.id)).toEqual([
-        { userId: ada.id, badgeId: "explorer:10", unlockedAt: first },
-        { userId: ada.id, badgeId: "explorer:25", unlockedAt: later },
+        { userId: ada.id, badgeId: "explorer:10", unlockedAt: first, worn: false },
+        { userId: ada.id, badgeId: "explorer:25", unlockedAt: later, worn: false },
       ]);
+    });
+
+    it("wears one badge at a time, among those held, and takes it off", async () => {
+      const ada = await linkAthlete(72, "Ada");
+      const bob = await linkAthlete(73, "Bob");
+      await runnerStats.insertBadgesIfAbsent(ada.id, ["explorer:10", "explorer:25"], new Date());
+      await runnerStats.insertBadgesIfAbsent(bob.id, ["explorer:10"], new Date());
+      const wornIds = async () =>
+        (await runnerStats.listWornBadges([ada.id, bob.id])).map((row) => [row.userId, row.badgeId]);
+
+      expect(await wornIds()).toEqual([]);
+      expect(await runnerStats.wearBadge(ada.id, "explorer:10")).toBe(true);
+      expect(await runnerStats.wearBadge(ada.id, "explorer:25")).toBe(true);
+      expect(await wornIds()).toEqual([[ada.id, "explorer:25"]]);
+
+      expect(await runnerStats.wearBadge(ada.id, "explorer:500")).toBe(false);
+      expect(await wornIds()).toEqual([[ada.id, "explorer:25"]]);
+
+      expect(await runnerStats.wearBadge(ada.id, null)).toBe(true);
+      expect(await wornIds()).toEqual([]);
+      expect(await runnerStats.listWornBadges([])).toEqual([]);
+    });
+
+    it("keeps one badge worn when two devices choose at once", async () => {
+      const ada = await linkAthlete(74, "Ada");
+      await runnerStats.insertBadgesIfAbsent(ada.id, ["explorer:10", "explorer:25"], new Date());
+
+      await Promise.all([runnerStats.wearBadge(ada.id, "explorer:10"), runnerStats.wearBadge(ada.id, "explorer:25")]);
+
+      expect(await runnerStats.listWornBadges([ada.id])).toHaveLength(1);
     });
 
     it("freezes a month once: a second freeze changes nothing, and months list latest first", async () => {

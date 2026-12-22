@@ -1,11 +1,4 @@
-import {
-  conquestSizeClass,
-  nextBadges,
-  parseBadgeId,
-  tierCount,
-  type BadgeFamily,
-  type NextBadge,
-} from "@/lib/conquest/badges";
+import { nextBadges, type NextBadge } from "@/lib/conquest/badges";
 import { keeperSeason, pickCityTitles, previousSeason, seasonOf } from "@/lib/conquest/city-titles";
 import { rankDescending } from "@/lib/conquest/ranking";
 import { rankRunnersByMeters, type RankedRunnerMeters, type RunnerMeters } from "@/lib/conquest/runner-score";
@@ -21,6 +14,7 @@ import type { ConquestRepository } from "@/server/repositories/conquest-reposito
 import type { CoverageRepository } from "@/server/repositories/coverage-repository";
 import type { RunnerStatsRepository } from "@/server/repositories/runner-stats-repository";
 import type { UserRepository } from "@/server/repositories/user-repository";
+import { toProfileBadge, wornBadges, type ProfileBadge } from "@/server/conquest/profile-badge";
 
 export type Board = "season" | "alltime";
 
@@ -35,6 +29,8 @@ export type BoardEntry = {
   profileId: string | null;
   displayName: string | null;
   avatarUrl: string | null;
+  /** The badge on their photo, for a runner the viewer may open. */
+  wornBadge: ProfileBadge | null;
 };
 
 export type RunnerBoard = {
@@ -49,18 +45,6 @@ export type RunnerBoard = {
   entries: BoardEntry[];
   /** Null when the viewer opted out of rankings. */
   you: BoardEntry | null;
-};
-
-export type ProfileBadge = {
-  id: string;
-  family: BadgeFamily;
-  tier: number;
-  /** Tiers in the family, for the client's material scale. */
-  tierCount: number;
-  unlockedAt: string;
-  seasonId: string | null;
-  areaId: number | null;
-  cityName: string | null;
 };
 
 export type ProfileTitle = { areaId: number; cityName: string; title: "founder" | "conqueror" | "keeper" };
@@ -83,6 +67,8 @@ export type RunnerProfile = {
   ranks: { season: { rank: number; total: number }; alltime: { rank: number; total: number } } | null;
   titles: ProfileTitle[];
   badges: ProfileBadge[];
+  /** The one of `badges` they wear on their photo. */
+  wornBadgeId: string | null;
   /** The next tier of each tiered family, for progress; empty before the runner's first refresh. */
   nextBadges: NextBadge[];
 };
@@ -196,22 +182,9 @@ export function createRunnerBoardService({
   }
 
   async function badgesOf(userId: string): Promise<ProfileBadge[]> {
-    const toBadge = async (row: { badgeId: string; unlockedAt: Date }): Promise<ProfileBadge | null> => {
-      const parsed = parseBadgeId(row.badgeId);
-      if (!parsed) return null;
-      const base = { id: row.badgeId, unlockedAt: row.unlockedAt.toISOString(), tierCount: tierCount(parsed.family) };
-      if (parsed.family !== "conquest") return { ...base, ...parsed, areaId: null, cityName: null };
-      const city = await coverage.findCityOnProfile(userId, parsed.areaId);
-      return {
-        ...base,
-        family: "conquest",
-        tier: conquestSizeClass(city?.totalMeters ?? 0),
-        seasonId: null,
-        areaId: parsed.areaId,
-        cityName: city?.name ?? null,
-      };
-    };
-    const badges = await Promise.all((await runnerStats.listBadges(userId)).map(toBadge));
+    const badges = await Promise.all(
+      (await runnerStats.listBadges(userId)).map((row) => toProfileBadge(coverage, row)),
+    );
     return badges.filter((badge): badge is ProfileBadge => badge !== null);
   }
 
@@ -248,9 +221,15 @@ export function createRunnerBoardService({
 
       const shown = [...top, ...(you ? [you] : [])];
       const profiles = new Map((await users.findByIds(shown.map((runner) => runner.userId))).map((u) => [u.id, u]));
+      const openable = [...profiles.values()].filter((profile) => canOpen(viewerId, profile, rivalSet));
+      const worn = await wornBadges(
+        { coverage, runnerStats },
+        openable.map((profile) => profile.id),
+      );
+      const openIds = new Set(openable.map((profile) => profile.id));
       const toEntry = ({ userId, rank, meters }: RankedRunnerMeters): BoardEntry => {
         const profile = profiles.get(userId);
-        const open = profile !== undefined && canOpen(viewerId, profile, rivalSet);
+        const open = profile !== undefined && openIds.has(userId);
         return {
           rank,
           meters,
@@ -258,6 +237,7 @@ export function createRunnerBoardService({
           profileId: open ? userId : null,
           displayName: open ? profile.displayName : null,
           avatarUrl: open ? profile.avatarUrl : null,
+          wornBadge: worn.get(userId) ?? null,
         };
       };
       const latest = rows.reduce<Date | null>(
@@ -288,10 +268,11 @@ export function createRunnerBoardService({
       if (hidden.has(profileId) && !isYou) return null;
 
       const seasonId = keeperSeason(now()).id;
-      const [stats, titles, badges, season, alltime] = await Promise.all([
+      const [stats, titles, badges, worn, season, alltime] = await Promise.all([
         runnerStats.findStats(profileId),
         titlesOf(profileId, hidden),
         badgesOf(profileId),
+        runnerStats.listWornBadges([profileId]),
         rankedField("season", seasonId),
         rankedField("alltime", seasonId),
       ]);
@@ -319,6 +300,7 @@ export function createRunnerBoardService({
         ranks: hidden.has(profileId) ? null : { season: rankOn(season.field), alltime: rankOn(alltime.field) },
         titles,
         badges,
+        wornBadgeId: worn[0]?.badgeId ?? null,
         // A runner with no stats yet still sees the first tier of each family: what there is to earn.
         nextBadges: nextBadges(
           stats

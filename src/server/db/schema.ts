@@ -445,8 +445,15 @@ export const runnerBadges = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     badgeId: text().notNull(),
     unlockedAt: timestamp({ withTimezone: true }).notNull(),
+    /** Shown on the runner's photo (ADR 0098). Kept here, so only a badge that is held can be worn. */
+    worn: boolean().notNull().default(false),
   },
-  (table) => [primaryKey({ columns: [table.userId, table.badgeId] })],
+  (table) => [
+    primaryKey({ columns: [table.userId, table.badgeId] }),
+    uniqueIndex("runner_badges_one_worn_idx")
+      .on(table.userId)
+      .where(sql`${table.worn}`),
+  ],
 );
 
 /**

@@ -1,4 +1,4 @@
-import { asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 
 import type { StoredStreak } from "@/lib/conquest/streak";
 
@@ -27,6 +27,10 @@ export type RunnerStatsRepository = {
    */
   insertBadgesIfAbsent: (userId: string, badgeIds: readonly string[], unlockedAt: Date) => Promise<string[]>;
   listBadges: (userId: string) => Promise<RunnerBadge[]>;
+  /** Puts this badge on in place of the one worn, or takes it off with null. False, and no change, if it is not held. */
+  wearBadge: (userId: string, badgeId: string | null) => Promise<boolean>;
+  /** At most one row per runner. */
+  listWornBadges: (userIds: readonly string[]) => Promise<RunnerBadge[]>;
   /** A month already frozen keeps its rows: freezing is done once. */
   insertSeasonResultsIfAbsent: (seasonId: string, rows: readonly { userId: string; meters: number }[]) => Promise<void>;
   listSeasonResults: (seasonId: string) => Promise<RunnerSeasonResult[]>;
@@ -68,6 +72,35 @@ export function createRunnerStatsRepository(database: Database): RunnerStatsRepo
         where: eq(runnerBadges.userId, userId),
         orderBy: [asc(runnerBadges.unlockedAt), asc(runnerBadges.badgeId)],
       });
+    },
+    async wearBadge(userId, badgeId) {
+      return database.transaction(async (transaction) => {
+        // Locks the runner's badges, so two devices choosing at once cannot leave two worn.
+        const held = await transaction
+          .select({ badgeId: runnerBadges.badgeId })
+          .from(runnerBadges)
+          .where(eq(runnerBadges.userId, userId))
+          .for("update");
+        if (badgeId !== null && !held.some((row) => row.badgeId === badgeId)) return false;
+        await transaction
+          .update(runnerBadges)
+          .set({ worn: false })
+          .where(and(eq(runnerBadges.userId, userId), eq(runnerBadges.worn, true)));
+        if (badgeId !== null) {
+          await transaction
+            .update(runnerBadges)
+            .set({ worn: true })
+            .where(and(eq(runnerBadges.userId, userId), eq(runnerBadges.badgeId, badgeId)));
+        }
+        return true;
+      });
+    },
+    async listWornBadges(userIds) {
+      if (userIds.length === 0) return [];
+      return database
+        .select()
+        .from(runnerBadges)
+        .where(and(inArray(runnerBadges.userId, [...userIds]), eq(runnerBadges.worn, true)));
     },
     async insertSeasonResultsIfAbsent(seasonId, rows) {
       if (rows.length === 0) return;

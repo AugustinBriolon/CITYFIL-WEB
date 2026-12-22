@@ -333,6 +333,21 @@ describe("createConquestService", () => {
       expect(ranking?.you).toMatchObject({ rank: 3, displayName: "Ada", isYou: true });
     });
 
+    it("shows the badge worn by a named runner, never an anonymous one's", async () => {
+      const ada = await addUser("Ada", 3_000);
+      const grace = await addUser("Grace", 5_000);
+      const bea = await addUser("Bea", 9_000);
+      await harness.repositories.users.updateVisibility(grace.id, "public");
+      for (const user of [grace, bea]) {
+        await harness.runnerStats.insertBadgesIfAbsent(user.id, ["explorer:10"], new Date());
+        await harness.runnerStats.wearBadge(user.id, "explorer:10");
+      }
+
+      const ranking = await harness.service.getCityRanking(ada.id, RENNES, 50);
+
+      expect(ranking?.entries.map((entry) => entry.wornBadge?.id ?? null)).toEqual([null, "explorer:10", null]);
+    });
+
     it("refuses a city that is not on the viewer's profile", async () => {
       const ada = await addUser("Ada");
       await expect(harness.service.getCityRanking(ada.id, 99, 50)).resolves.toBeNull();

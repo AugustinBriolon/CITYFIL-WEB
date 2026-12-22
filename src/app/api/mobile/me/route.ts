@@ -63,10 +63,11 @@ const patchSchema = z
     expoPushToken: z.string().min(8).max(200).nullable().optional(),
     appearInRankings: z.boolean().optional(),
     rankingScope: z.enum(["everyone", "rivals"]).optional(),
+    wornBadgeId: z.string().min(1).max(60).nullable().optional(),
   })
   .refine((value) => Object.values(value).some((field) => field !== undefined));
 
-/** Update visibility, ranking preferences and/or the Expo push token used when analysis finishes in the background. */
+/** Update visibility, ranking preferences, the badge worn (null takes it off) and/or the Expo push token used when analysis finishes in the background. */
 export async function PATCH(request: Request) {
   const userOrError = await requireMobileUser(request);
   if (isNextResponse(userOrError)) return userOrError;
@@ -75,6 +76,11 @@ export async function PATCH(request: Request) {
   if (!parsed.success) return NextResponse.json({ error: "invalid_body" }, { status: 400 });
 
   const services = getServices();
+  // First, as the only change that can be refused: nothing else is saved when it is.
+  if (parsed.data.wornBadgeId !== undefined) {
+    const held = await services.runnerStats.wearBadge(userOrError.id, parsed.data.wornBadgeId);
+    if (!held) return NextResponse.json({ error: "badge_not_held" }, { status: 409 });
+  }
   if (parsed.data.profileVisibility) {
     const visibility = parseProfileVisibility(parsed.data.profileVisibility);
     if (!visibility) return NextResponse.json({ error: "invalid_body" }, { status: 400 });

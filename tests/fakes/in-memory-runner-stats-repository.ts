@@ -32,13 +32,22 @@ export function createInMemoryRunnerStatsRepository(): RunnerStatsRepository & {
       const inserted: string[] = [];
       for (const badgeId of badgeIds) {
         if (badges.some((row) => row.userId === userId && row.badgeId === badgeId)) continue;
-        badges.push({ userId, badgeId, unlockedAt });
+        badges.push({ userId, badgeId, unlockedAt, worn: false });
         inserted.push(badgeId);
       }
       return inserted;
     },
     async listBadges(userId) {
       return badges.filter((row) => row.userId === userId);
+    },
+    async wearBadge(userId, badgeId) {
+      const held = badges.filter((row) => row.userId === userId);
+      if (badgeId !== null && !held.some((row) => row.badgeId === badgeId)) return false;
+      for (const row of held) row.worn = row.badgeId === badgeId;
+      return true;
+    },
+    async listWornBadges(userIds) {
+      return badges.filter((row) => row.worn && userIds.includes(row.userId));
     },
     async insertSeasonResultsIfAbsent(seasonId, rows) {
       for (const row of rows) {

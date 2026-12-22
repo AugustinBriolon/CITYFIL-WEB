@@ -84,14 +84,62 @@ describe("createRunnerBoardService", () => {
       const board = await world.service.getBoard(ada.id, "alltime", "everyone", 50);
 
       expect(board.entries).toEqual([
-        { rank: 1, meters: 480_000, isYou: false, profileId: pub.id, displayName: "Grace", avatarUrl: null },
-        { rank: 2, meters: 270_000, isYou: false, profileId: null, displayName: null, avatarUrl: null },
-        { rank: 3, meters: 200_000, isYou: false, profileId: rival.id, displayName: "Rival", avatarUrl: null },
-        { rank: 4, meters: 60_000, isYou: true, profileId: ada.id, displayName: "Ada", avatarUrl: null },
+        {
+          rank: 1,
+          meters: 480_000,
+          isYou: false,
+          profileId: pub.id,
+          displayName: "Grace",
+          avatarUrl: null,
+          wornBadge: null,
+        },
+        {
+          rank: 2,
+          meters: 270_000,
+          isYou: false,
+          profileId: null,
+          displayName: null,
+          avatarUrl: null,
+          wornBadge: null,
+        },
+        {
+          rank: 3,
+          meters: 200_000,
+          isYou: false,
+          profileId: rival.id,
+          displayName: "Rival",
+          avatarUrl: null,
+          wornBadge: null,
+        },
+        {
+          rank: 4,
+          meters: 60_000,
+          isYou: true,
+          profileId: ada.id,
+          displayName: "Ada",
+          avatarUrl: null,
+          wornBadge: null,
+        },
       ]);
       expect(board.you).toMatchObject({ rank: 4, isYou: true });
       expect(board.total).toBe(4);
       expect(JSON.stringify(board)).not.toContain("Hidden Hopper");
+    });
+
+    it("shows the badge worn by runners the viewer may open, never a private one's", async () => {
+      const ada = await world.runner("Ada", 60);
+      const grace = await world.runner("Grace", 480, { public: true });
+      const hopper = await world.runner("Hopper", 270);
+      for (const user of [ada, grace, hopper]) {
+        await world.runnerStats.insertBadgesIfAbsent(user.id, [`conquest:${RENNES}`], NOW);
+        await world.runnerStats.wearBadge(user.id, `conquest:${RENNES}`);
+      }
+
+      const board = await world.service.getBoard(ada.id, "alltime", "everyone", 50);
+
+      expect(board.entries.map((entry) => entry.wornBadge?.cityName ?? null)).toEqual(["Rennes", null, "Rennes"]);
+      expect(board.entries[0]?.wornBadge).toMatchObject({ id: `conquest:${RENNES}`, family: "conquest", tierCount: 4 });
+      expect((await world.service.getProfile(ada.id, grace.id))?.wornBadgeId).toBe(`conquest:${RENNES}`);
     });
 
     it("ranks the season on this month's new streets; a row from an earlier month counts 0", async () => {
