@@ -19,16 +19,21 @@ of the neighbourhood asked for.
   neighbourhood; the others count as run, so they are only crossed.
 - **Several candidates**: the usual tour, and zigzags, street after street, each walked again without the dead ends the
   one before turned back in (12 at most). A tour is tidy when it can take everything; when it cannot, its wide loops
-  leave the place. One that conquers the neighbourhood (95 %) wins, then the one with most new street, less what is run
-  twice and 150 m per half-turn.
+  leave the place. The one with most new street wins, less what is run twice, 150 m per half-turn and 80 m per junction
+  passed again; conquering the neighbourhood (95 %) counts as 3 km of new street.
 - **Then the usual planner**: with a kilometre or more left, a second leg starts where the first ends, over the whole
   city, and the two are one route. With nothing left in the neighbourhood, the plan is the ordinary one.
 - The answer's `plan.zone` tells the new metres there and whether the run conquers it.
 
-Same trials: about 163 km of the neighbourhood instead of 27, for the same length. On 42 trials, some half run already,
+The first version always kept a run that conquered. Same trials: about 163 km of the neighbourhood instead of 27, for the same length. On 42 trials, some half run already,
 20 of the 21 neighbourhoods a single run could conquer were; all 80 of a second set, once a near miss tries the other
 starting streets. 0 to 6 half-turns on most routes, more when a place full of
 dead ends is finished. 0.8 s on average, 2.7 s at most (Paris).
+
+On a map that version read as a tangle: 42 junctions passed again and 6.8 half-turns per route, over 96 trials of 6 to
+12 km in La Garenne-Colombes and Colombes (25 junctions for the ordinary planner). With the costs above: 33 and 4.0, for
+11 % less of the neighbourhood (260 km instead of 293) and the same time to plan. 47 of the 96 conquer instead of 82: a
+neighbourhood with less than 2 km left is still finished in one go (21 of 24), a bigger one takes another run.
 
 ## Options considered
 

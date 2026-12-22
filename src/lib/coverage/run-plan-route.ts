@@ -2577,8 +2577,8 @@ export type FocusedOuting = Outing & {
   conquersFocus: boolean;
 };
 
-/** New street a run through one place can hope for, of its length: the rest is spent getting from one to the next. */
-const CONQUERABLE_SHARE = 0.75;
+/** Conquering the place is worth this many metres of new street: past it, two simple runs beat one tangled one. */
+const CONQUEST_WORTH_METERS = 3_000;
 /** Under this much left once nothing more fits in the place, the run ends there: the rest would be a turn round the block. */
 const MIN_SECOND_LEG_METERS = 1_000;
 /** How far around the place its streets may be reached through: what is further is not looked at. */
@@ -2619,16 +2619,9 @@ export function planFocusedOuting(
       const focusMeters = lengthOf(wanted.filter((street) => isLeft(street) && taken.has(street.id)));
       return { outing, taken, focusMeters, conquers: focusMeters >= toHold };
     });
-  const candidates = judged([planOuting(around, options), ...zigzags(around, options)]);
-  // Close to conquering it: another street to begin with may do it, and that matters more than a route unlike the last.
-  for (let other = 1; other < ANCHORED_SEED_CHOICES && toHold < options.budgetMeters * CONQUERABLE_SHARE; other++) {
-    if (candidates.some((candidate) => candidate.conquers)) break;
-    candidates.push(...judged(zigzags(around, { ...options, salt: (options.salt ?? 0) + other })));
-  }
-  // One that conquers the place first; then the one that takes most of it for the fewest metres and half-turns lost.
-  const [best] = candidates.sort(
-    (a, b) => Number(b.conquers) - Number(a.conquers) || routeWorth(b.outing.route) - routeWorth(a.outing.route),
-  );
+  const worth = ({ outing, conquers }: { outing: Outing; conquers: boolean }) =>
+    routeWorth(outing.route) + (conquers ? CONQUEST_WORTH_METERS : 0);
+  const [best] = judged([planOuting(around, options), ...zigzags(around, options)]).sort((a, b) => worth(b) - worth(a));
   const { outing: first, taken, focusMeters, conquers } = best!;
   const outing: FocusedOuting = {
     ...first,
@@ -2683,6 +2676,9 @@ function zigzags(streets: readonly PlanStreet[], options: OutingOptions): Outing
 /** A half-turn is worth this many metres of new street: runners would rather have a shorter run than ten of them. */
 const HALF_TURN_COST_METERS = 150;
 
+/** Passing a junction again is worth this many metres of new street: a line that keeps crossing itself cannot be read. */
+const CROSSING_COST_METERS = 80;
+
 /** Unfinished streets of the dead ends a walk goes into and straight back out of. */
 function turnedBackIn(walked: readonly DirectedEdge[]): Set<number> {
   const streets = new Set<number>();
@@ -2699,10 +2695,36 @@ function turnedBackIn(walked: readonly DirectedEdge[]): Set<number> {
   return streets;
 }
 
-/** New streets of the place, minus what is run twice, each half-turn counted against them. */
+/** New streets of the place, minus what is run twice, each half-turn and each junction passed again counted against them. */
 function routeWorth(route: RunPlanRoute): number {
   const halfTurns = route.maneuvers.filter((maneuver) => maneuver.type === "u-turn").length;
-  return route.uncoveredMeters - repeatedMeters(route) - halfTurns * HALF_TURN_COST_METERS;
+  return (
+    route.uncoveredMeters -
+    repeatedMeters(route) -
+    halfTurns * HALF_TURN_COST_METERS -
+    junctionsPassedAgain(route) * CROSSING_COST_METERS
+  );
+}
+
+/** Times a route comes back to a junction it has already been through; 0 for a plain loop. */
+export function junctionsPassedAgain({ coordinates }: Pick<RunPlanRoute, "coordinates">): number {
+  const passes = new Map<string, { times: number; ways: Set<string> }>();
+  const passAt = (key: string) => {
+    const pass = passes.get(key) ?? { times: 0, ways: new Set<string>() };
+    passes.set(key, pass);
+    return pass;
+  };
+  const keys = coordinates.map((point) => point.join()).filter((key, index, all) => key !== all[index - 1]);
+  for (let index = 1; index < keys.length; index++) {
+    const [from, to] = [keys[index - 1]!, keys[index]!];
+    passAt(from).ways.add(to);
+    passAt(to).ways.add(from);
+    passAt(to).times++;
+  }
+  let again = 0;
+  // Two ways only is a bend of a street run both ways, already counted as run twice.
+  for (const { times, ways } of passes.values()) if (ways.size > 2) again += Math.max(0, times - 1);
+  return again;
 }
 
 function repeatedMeters({ coordinates }: RunPlanRoute): number {

@@ -7,6 +7,7 @@ import {
   estimateFinishMeters,
   MAX_ANCHOR_SNAP_METERS,
   MAX_STRAIGHT_LINK_METERS,
+  junctionsPassedAgain,
   planFocusedOuting,
   planOuting,
   runPlanRouteToGeoJson,
@@ -1242,5 +1243,24 @@ describe("planFocusedOuting", () => {
 
     expect({ focusMeters, conquersFocus }).toEqual({ focusMeters: 0, conquersFocus: true });
     expect(route).toEqual(planOuting(run, options).route);
+  });
+});
+
+describe("junctionsPassedAgain", () => {
+  const [a, b, c, d, e] = [
+    [2, 48],
+    [2.001, 48],
+    [2.001, 48.001],
+    [2.002, 48],
+    [2.001, 47.999],
+  ] as [[number, number], [number, number], [number, number], [number, number], [number, number]];
+
+  it("is nothing for a plain loop, nor for a street run both ways", () => {
+    expect(junctionsPassedAgain({ coordinates: [a, b, c, a] })).toBe(0);
+    expect(junctionsPassedAgain({ coordinates: [a, b, d, b, a] })).toBe(0);
+  });
+
+  it("counts each return to a crossing", () => {
+    expect(junctionsPassedAgain({ coordinates: [a, b, c, d, b, e] })).toBe(1);
   });
 });
