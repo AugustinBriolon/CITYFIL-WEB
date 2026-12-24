@@ -70,6 +70,14 @@ describe("crawler files", () => {
     expect(readFileSync("public/llms.txt", "utf8")).toContain(`"${FOUNDER_QUOTE.en.text}"`);
   });
 
+  it("states one city count and date in the off-site drafts too, the one of the pages", () => {
+    const drafts = readFileSync("docs/marketing/aeo-off-site.md", "utf8").replace(/\s+/g, " ");
+    const claims = [...drafts.matchAll(/(\d+) cities (?:were mapped )?by (\d+ \w+ \d{4})/g)];
+    expect(claims.length).toBeGreaterThan(0);
+    for (const [, count, date] of claims)
+      expect([Number(count), date]).toEqual([CITY_FIGURES.importedCities, cityFiguresDate("en")]);
+  });
+
   it("gives llms.txt the same city count and date as the pages", () => {
     expect(readFileSync("public/llms.txt", "utf8")).toContain(
       `${CITY_FIGURES.importedCities} cities were mapped by ${cityFiguresDate("en")}`,

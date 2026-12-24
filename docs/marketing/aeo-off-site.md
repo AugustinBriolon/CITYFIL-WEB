@@ -31,13 +31,13 @@ are before suggesting them.
 
   Streets come from OpenStreetMap and are cut into pieces of 50 m at most; a piece counts once 85% of it lies within
   20 m of a run. Each city has a leaderboard and three titles: Founder (first to run every street), Conqueror
-  (finished the city in the fewest kilometres) and Keeper (ran the most of it this month). 99 cities were mapped by
-  26 November 2026.
+  (finished the city in the fewest kilometres) and Keeper (ran the most of it this month). 680 cities were mapped by
+  13 December 2026.
 
   Compared with CityStrides: Cityfil plans each run for you and guides it by voice; CityStrides has the larger
   community, more trackers and counts walks too.
 
-  Limits: no Android app (the web app works on Android, without voice), a Strava account is required, and only
+  Limits: no Android app (the web app works on Android, without voice), iOS 26 or later on iPhone, a Strava account is required, and only
   runs and trail runs count.
 
 - **Screenshots:** reuse the App Store screenshots (map with run and unrun streets, route planner, voice guidance,

@@ -145,6 +145,11 @@ export const landingCopy: Record<LandingLocale, LandingCopy> = {
             "On the web it only reads your runs. The iPhone app can also send a run you recorded with it to Strava, when you end it. It never posts anything else.",
         },
         {
+          question: "Does Cityfil work on Android?",
+          answer:
+            "There is no Android app. The web app, app.cityfil.run, works in an Android browser: it shows your streets and plans your runs, without spoken directions. The iPhone app needs iOS 26 or later.",
+        },
+        {
           question: "Is my city on Cityfil?",
           answer: `Cityfil imports a city's streets from OpenStreetMap the first time one of your runs goes through it. By ${cityFiguresDate("en")} it had mapped ${CITY_FIGURES.importedCities} cities, among them ${cityStreetKilometersList("en")}.`,
         },
@@ -254,6 +259,11 @@ export const landingCopy: Record<LandingLocale, LandingCopy> = {
           question: "Que fait Cityfil de mon compte Strava ?",
           answer:
             "Sur le web, il lit seulement tes courses. L'app iPhone peut aussi envoyer sur Strava une course enregistrée avec elle, quand tu la termines. Elle ne publie rien d'autre.",
+        },
+        {
+          question: "Cityfil marche-t-il sur Android ?",
+          answer:
+            "Il n'y a pas d'app Android. L'app web, app.cityfil.run, marche dans un navigateur Android : elle montre tes rues et trace tes sorties, sans guidage vocal. L'app iPhone demande iOS 26 ou plus récent.",
         },
         {
           question: "Ma ville est-elle sur Cityfil ?",
