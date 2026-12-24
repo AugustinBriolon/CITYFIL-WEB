@@ -10,7 +10,7 @@ describe("comparisonJsonLd", () => {
       headline: comparisonCopy.fr.title,
       inLanguage: "fr",
       url: "https://cityfil.run/fr/compare",
-      dateModified: "2026-12-08",
+      dateModified: "2026-12-24",
     });
     expect(comparisonJsonLd("en").url).toBe("https://cityfil.run/compare");
   });

@@ -37,7 +37,7 @@ describe("ComparePage", () => {
 
   it("dates the sources in the page's language and links to the other language", () => {
     render(<ComparePage locale="fr" />);
-    expect(screen.getByText("8 décembre 2026")).toHaveAttribute("datetime", "2026-12-08");
+    expect(screen.getByText("24 décembre 2026")).toHaveAttribute("datetime", "2026-12-24");
     expect(screen.getByRole("link", { name: "Read in English" })).toHaveAttribute("href", "/compare");
     expect(screen.getByRole("link", { name: /Accueil/ })).toHaveAttribute("href", "/fr");
   });
