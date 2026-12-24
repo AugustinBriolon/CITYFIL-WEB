@@ -55,6 +55,11 @@ describe("guideJsonLd", () => {
 });
 
 describe("guide copy", () => {
+  it("says in both languages that streets inside a Strava privacy zone count (ADR 0052)", () => {
+    expect(guideCopy.en.steps[1]?.text).toContain("Streets inside your Strava privacy zone count too");
+    expect(guideCopy.fr.steps[1]?.text).toContain("Les rues dans ta zone de confidentialité Strava comptent aussi");
+  });
+
   it("tells the same method in both languages", () => {
     expect(guideCopy.fr.steps).toHaveLength(guideCopy.en.steps.length);
     expect(guideCopy.fr.tools.map(({ href }) => href)).toEqual(guideCopy.en.tools.map(({ href }) => href));

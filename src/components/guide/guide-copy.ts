@@ -113,7 +113,7 @@ export const guideCopy: Record<LandingLocale, GuideCopy> = {
       },
       {
         name: "Décide ce qui compte comme une rue",
-        text: `Fixe les règles avant de commencer. Dans Cityfil, les rues sont découpées en tronçons de ${maxSegmentMeters} m au plus, et un tronçon compte quand ${covered} % de sa longueur est à moins de ${matchDistanceMeters} m de ta course, trottoir d'en face compris. Dès ${partial} %, tu as un crédit partiel. Les rues dans une zone de confidentialité Strava ne sont jamais comptées.`,
+        text: `Fixe les règles avant de commencer. Dans Cityfil, les rues sont découpées en tronçons de ${maxSegmentMeters} m au plus, et un tronçon compte quand ${covered} % de sa longueur est à moins de ${matchDistanceMeters} m de ta course, trottoir d'en face compris. Dès ${partial} %, tu as un crédit partiel. Les rues dans ta zone de confidentialité Strava comptent aussi, et ne sont jamais montrées à personne d'autre.`,
       },
       {
         name: "Pars de ce que tu as déjà couru",
