@@ -3,6 +3,7 @@ titre: Combien de temps pour courir toutes les rues de Paris ?
 description: Paris compte 1 531 km de rues : au moins 154 sorties de 10 km pour toutes les courir, soit environ trois ans à une sortie par semaine.
 auteur: Augustin
 publie_le: 2026-12-09
+mis_a_jour: 2026-12-25
 requete: courir toutes les rues de paris
 ---
 
@@ -12,10 +13,18 @@ environ trois ans à une sortie par semaine, un an à trois sorties par semaine.
 
 ## D'où vient ce chiffre ?
 
-Cityfil importe les rues de chaque ville depuis [OpenStreetMap](https://www.openstreetmap.org) : rues, ruelles,
-voies piétonnes, escaliers et chemins où l'on peut courir. Les autoroutes, les voies privées et les accès interdits
-sont exclus. Les rues sont découpées en tronçons de 50 m au plus ; un tronçon compte comme couru quand 85 % de sa
-longueur passe à moins de 20 m d'une sortie.
+Cityfil importe les rues de chaque ville depuis [OpenStreetMap](https://www.openstreetmap.org), des grands boulevards
+aux voies piétonnes. Les sentiers et les escaliers servent à relier un parcours, mais ne comptent pas dans le total.
+Les voies rapides, les voies privées et les accès interdits sont exclus. Les rues sont découpées en tronçons de 50 m
+au plus ; un tronçon compte comme couru quand 85 % de sa longueur passe à moins de 20 m d'une sortie.
+
+## Pourquoi la Ville de Paris donne un autre chiffre
+
+La Ville compte 1 967 km de voies publiques, dont 1 800 km hors des bois de Vincennes et de Boulogne ([chiffres clés
+2024](https://cdn.paris.fr/paris/2025/12/12/paris_ra2024-chiffres-cles-3-pages-09-12-copie-qJLj.pdf)). Les deux
+chiffres ne mesurent pas la même chose : la Ville additionne ses voies publiques, Cityfil les rues d'OpenStreetMap qui
+comptent pour finir la ville, sans les sentiers, les escaliers ni les voies rapides. Pour savoir combien il te reste à
+courir, prends 1 531 km. Pour parler de la voirie parisienne, prends le chiffre de la Ville.
 
 ## Pourquoi c'est un minimum
 
