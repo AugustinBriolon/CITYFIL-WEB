@@ -43,11 +43,14 @@ describe("crawler files", () => {
       "https://cityfil.run/fr/courir-toutes-les-rues",
       "https://cityfil.run/compare",
       "https://cityfil.run/fr/compare",
+      "https://cityfil.run/citystrides-alternatives",
+      "https://cityfil.run/fr/alternatives-citystrides",
       "https://cityfil.run/support",
       "https://cityfil.run/privacy",
       "https://cityfil.run/fr/courir",
       "https://cityfil.run/fr/generateur-parcours",
       "https://cityfil.run/fr/blog",
+      "https://cityfil.run/press",
       "https://cityfil.run/fr/presse",
     ]);
     expect(urls).toContain("https://cityfil.run/fr/blog/combien-de-temps-pour-courir-toutes-les-rues-de-paris");

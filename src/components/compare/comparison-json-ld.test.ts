@@ -10,16 +10,18 @@ describe("comparisonJsonLd", () => {
       headline: comparisonCopy.fr.title,
       inLanguage: "fr",
       url: "https://cityfil.run/fr/compare",
-      dateModified: "2026-12-24",
+      dateModified: "2026-12-25",
     });
     expect(comparisonJsonLd("en").url).toBe("https://cityfil.run/compare");
   });
 
-  it("names the four apps the article is about", () => {
+  it("names the six apps the article is about", () => {
     expect(comparisonJsonLd("en").about.map(({ name }) => name)).toEqual([
       "Cityfil",
       "CityStrides",
       "Wandrer",
+      "MyRunMap",
+      "StreetFerret",
       "Run Your City",
     ]);
   });

@@ -4,6 +4,8 @@ const SITE_PATHS = [
   "/privacy",
   "/support",
   "/compare",
+  "/citystrides-alternatives",
+  "/press",
   "/run-every-street",
   "/invite",
   "/share",

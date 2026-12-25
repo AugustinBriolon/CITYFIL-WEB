@@ -48,14 +48,14 @@ export function ComparePage({ locale }: { locale: LandingLocale }) {
         <h2 id="table" className={PROSE_SECTION_TITLE}>
           {copy.tableTitle}
         </h2>
-        {/* Four columns of sentences cannot fit a phone: the table scrolls sideways inside its own box. */}
+        {/* Six columns of sentences cannot fit a phone: the table scrolls sideways inside its own box. */}
         <div
           className="overflow-x-auto rounded-[1.5rem] bg-white/[0.07]"
           tabIndex={0}
           role="region"
           aria-labelledby="table"
         >
-          <table className="w-full min-w-[56rem] border-collapse text-sm leading-relaxed">
+          <table className="w-full min-w-[60rem] border-collapse text-sm leading-relaxed">
             <thead>
               <tr>
                 <td className="px-4 py-3" />
@@ -95,6 +95,11 @@ export function ComparePage({ locale }: { locale: LandingLocale }) {
             </li>
           ))}
         </ul>
+        <p className="text-base">
+          <Link href={copy.alternatives.href} className={PROSE_LINK}>
+            {copy.alternatives.label}
+          </Link>
+        </p>
       </section>
 
       <section aria-labelledby="limits" className="flex max-w-3xl flex-col gap-4">

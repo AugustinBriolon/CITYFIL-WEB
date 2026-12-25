@@ -25,6 +25,8 @@ describe("hostRedirect", () => {
       "/privacy",
       "/support",
       "/compare",
+      "/citystrides-alternatives",
+      "/press",
       "/run-every-street",
       "/invite/abc",
       "/share/1/2",

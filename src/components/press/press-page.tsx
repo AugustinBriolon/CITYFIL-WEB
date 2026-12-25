@@ -5,28 +5,19 @@ import { JsonLd } from "@/components/app/json-ld";
 import { PROSE_BODY, PROSE_LINK, PROSE_MAIN, PROSE_SECTION_TITLE } from "@/components/app/prose";
 import { CityfilLogo } from "@/components/brand/cityfil-logo";
 import { FounderQuote } from "@/components/brand/founder-quote";
-import { CITIES_PATH, count, RANKINGS_PATH } from "@/components/city/city-copy";
+import { CITIES_PATH, RANKINGS_PATH } from "@/components/city/city-copy";
+import type { LandingLocale } from "@/components/landing/landing-copy";
 import { PRIVACY_CONTACT_EMAIL } from "@/components/privacy/privacy-policy";
-import { cityFiguresDate, cityStreetKilometersList } from "@/lib/city-figures";
 import { IOS_APP_STORE_URL } from "@/lib/ios-app-store";
 import { SITE_URL } from "@/lib/site-url";
-import { typesetFrench } from "@/lib/typography/french-spacing";
 
-export const PRESS_PATH = "/fr/presse";
+import { pressCopy } from "./press-copy";
 
-/** Facts a journalist can quote as they are: each one checked, the dated ones dated. */
-const FACTS = typesetFrench([
-  "Cityfil est une application gratuite de course à pied, sur iPhone et sur le web.",
-  "Elle lit l’historique Strava d’un coureur et affiche, ville par ville, le pourcentage des rues qu’il a courues.",
-  "Elle trace une boucle de la distance choisie par les rues qu’il n’a jamais courues, et annonce les virages à voix haute sur iPhone.",
-  "Chaque ville a son classement et trois titres : Fondateur, Conquérant et Gardien.",
-  "Les rues viennent d’OpenStreetMap ; une rue compte quand 85 % de chaque tronçon de 50 m passe à moins de 20 m d’une sortie.",
-  "Cityfil est né à Paris en 2026, sans financement extérieur.",
-  "Limites : pas d’app Android (l’app web fonctionne sur Android, sans guidage vocal), et un compte Strava est nécessaire.",
-]);
+const numberFormat = { en: new Intl.NumberFormat("en-GB"), fr: new Intl.NumberFormat("fr-FR") };
 
 /** What a journalist or a blogger needs to write about Cityfil without asking. Props only. */
-export function PressPage({ cityCount }: { cityCount: number }) {
+export function PressPage({ cityCount, locale }: { cityCount: number; locale: LandingLocale }) {
+  const copy = pressCopy[locale];
   return (
     <main className={PROSE_MAIN}>
       <JsonLd
@@ -34,6 +25,7 @@ export function PressPage({ cityCount }: { cityCount: number }) {
           "@context": "https://schema.org",
           "@type": "Organization",
           name: "Cityfil",
+          description: copy.facts[0],
           url: SITE_URL,
           logo: `${SITE_URL}/brand/cityfil/app-icon.svg`,
           foundingDate: "2026",
@@ -45,70 +37,72 @@ export function PressPage({ cityCount }: { cityCount: number }) {
       />
       <header className="flex items-center justify-between gap-4">
         <CityfilLogo className="text-base" />
-        <BackLink href="/fr" label="Accueil" />
+        <BackLink href={copy.home.href} label={copy.home.label} />
       </header>
       <div className="flex flex-col gap-3">
-        <p className="eyebrow text-ember">Presse</p>
-        <h1 className="text-4xl font-semibold tracking-tight text-balance">Cityfil pour la presse</h1>
-        <p className={PROSE_BODY}>
-          Tout ce qu’il faut pour parler de Cityfil&nbsp;: les faits, les chiffres, une citation, les visuels et un
-          contact. Tout peut être repris tel quel.
+        <p className="eyebrow text-ember">{copy.eyebrow}</p>
+        <h1 className="text-4xl font-semibold tracking-tight text-balance">{copy.title}</h1>
+        <p className={PROSE_BODY}>{copy.intro}</p>
+        <p className="text-sm">
+          <Link href={copy.other.href} hrefLang={copy.other.hrefLang} lang={copy.other.hrefLang} className={PROSE_LINK}>
+            {copy.other.label}
+          </Link>
         </p>
       </div>
 
-      <section aria-labelledby="en-bref" className="flex flex-col gap-3">
-        <h2 id="en-bref" className={PROSE_SECTION_TITLE}>
-          Cityfil en bref
+      <section aria-labelledby="facts" className="flex flex-col gap-3">
+        <h2 id="facts" className={PROSE_SECTION_TITLE}>
+          {copy.factsTitle}
         </h2>
         <ul className={`${PROSE_BODY} flex list-disc flex-col gap-2 pl-6`}>
-          {FACTS.map((fact) => (
+          {copy.facts.map((fact) => (
             <li key={fact}>{fact}</li>
           ))}
         </ul>
       </section>
 
-      <section aria-labelledby="chiffres" className="flex flex-col gap-3">
-        <h2 id="chiffres" className={PROSE_SECTION_TITLE}>
-          Chiffres
+      <section aria-labelledby="figures" className="flex flex-col gap-3">
+        <h2 id="figures" className={PROSE_SECTION_TITLE}>
+          {copy.figuresTitle}
         </h2>
         <p className={PROSE_BODY}>
-          {count(cityCount)} villes ont une page sur Cityfil aujourd’hui (
+          {numberFormat[locale].format(cityCount)} {copy.figures.pages} (
           <Link href={CITIES_PATH} className={PROSE_LINK}>
-            liste
+            {copy.figures.list}
           </Link>
-          ). Longueur des rues au {cityFiguresDate("fr")} : {cityStreetKilometersList("fr")}. Le{" "}
+          ). {copy.figures.streets}{" "}
           <Link href={RANKINGS_PATH} className={PROSE_LINK}>
-            classement des villes les plus courues
+            {copy.figures.rankings}
           </Link>{" "}
-          est recalculé chaque jour&nbsp;; ses chiffres peuvent être repris en citant Cityfil et OpenStreetMap.
+          {copy.figures.reuse}
         </p>
       </section>
 
-      <section aria-labelledby="citation" className="flex flex-col gap-3">
-        <h2 id="citation" className={PROSE_SECTION_TITLE}>
-          Citation
+      <section aria-labelledby="quote" className="flex flex-col gap-3">
+        <h2 id="quote" className={PROSE_SECTION_TITLE}>
+          {copy.quoteTitle}
         </h2>
-        <FounderQuote locale="fr" className="text-lg" />
+        <FounderQuote locale={locale} className="text-lg" />
       </section>
 
-      <section aria-labelledby="visuels" className="flex flex-col gap-3">
-        <h2 id="visuels" className={PROSE_SECTION_TITLE}>
-          Visuels
+      <section aria-labelledby="visuals" className="flex flex-col gap-3">
+        <h2 id="visuals" className={PROSE_SECTION_TITLE}>
+          {copy.visualsTitle}
         </h2>
         <ul className={`${PROSE_BODY} flex list-disc flex-col gap-2 pl-6`}>
           <li>
             <a href="/brand/cityfil/app-icon.svg" download className={PROSE_LINK}>
-              Logo (icône de l’app, SVG)
+              {copy.visuals.logo}
             </a>
           </li>
           <li>
-            <a href="/marketing/fr/iphone-route.webp" download className={PROSE_LINK}>
-              Capture iPhone&nbsp;: une boucle par les rues jamais courues
+            <a href={copy.visuals.screenshot.href} download className={PROSE_LINK}>
+              {copy.visuals.screenshot.label}
             </a>
           </li>
           <li>
             <a href={IOS_APP_STORE_URL} className={PROSE_LINK}>
-              Fiche App Store, avec toutes les captures
+              {copy.visuals.store}
             </a>
           </li>
         </ul>
@@ -116,14 +110,14 @@ export function PressPage({ cityCount }: { cityCount: number }) {
 
       <section aria-labelledby="contact" className="flex flex-col gap-3">
         <h2 id="contact" className={PROSE_SECTION_TITLE}>
-          Contact
+          {copy.contactTitle}
         </h2>
         <p className={PROSE_BODY}>
-          Augustin, fondateur :{" "}
+          {copy.contact.who}{" "}
           <a href={`mailto:${PRIVACY_CONTACT_EMAIL}`} className={PROSE_LINK}>
             {PRIVACY_CONTACT_EMAIL}
           </a>
-          . Réponse sous 48 heures.
+          . {copy.contact.delay}
         </p>
       </section>
     </main>

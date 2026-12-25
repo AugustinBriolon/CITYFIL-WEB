@@ -37,9 +37,9 @@ describe("ComparePage", () => {
 
   it("dates the sources in the page's language and links to the other language", () => {
     render(<ComparePage locale="fr" />);
-    expect(screen.getByText("24 décembre 2026")).toHaveAttribute("datetime", "2026-12-24");
+    expect(screen.getByText("25 décembre 2026")).toHaveAttribute("datetime", "2026-12-25");
     expect(screen.getByRole("link", { name: "Read in English" })).toHaveAttribute("href", "/compare");
-    expect(screen.getByRole("link", { name: /Accueil/ })).toHaveAttribute("href", "/fr");
+    expect(screen.getByRole("link", { name: "Accueil" })).toHaveAttribute("href", "/fr");
   });
 
   it.each(locales)("quotes the founder by name (%s)", (locale) => {

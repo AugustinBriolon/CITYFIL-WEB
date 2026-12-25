@@ -44,7 +44,7 @@ export type LandingCopy = {
     web: string;
     cities?: string;
     blog?: string;
-    press?: string;
+    press: string;
   };
 };
 
@@ -164,7 +164,14 @@ export const landingCopy: Record<LandingLocale, LandingCopy> = {
       title: "See how much of your city is already yours.",
       body: "It takes a Strava account and about two minutes.",
     },
-    footer: { support: "Support", guide: "Run every street", compare: "Compare", privacy: "Privacy", web: "Web app" },
+    footer: {
+      support: "Support",
+      guide: "Run every street",
+      press: "Press",
+      compare: "Compare",
+      privacy: "Privacy",
+      web: "Web app",
+    },
   },
   fr: {
     metaTitle: "Cityfil · Toutes les rues que tu as courues, sur une carte",
@@ -261,7 +268,7 @@ export const landingCopy: Record<LandingLocale, LandingCopy> = {
             "Sur le web, il lit seulement tes courses. L'app iPhone peut aussi envoyer sur Strava une course enregistrée avec elle, quand tu la termines. Elle ne publie rien d'autre.",
         },
         {
-          question: "Cityfil marche-t-il sur Android ?",
+          question: "Cityfil est-il sur Android ?",
           answer:
             "Il n'y a pas d'app Android. L'app web, app.cityfil.run, marche dans un navigateur Android : elle montre tes rues et trace tes sorties, sans guidage vocal. L'app iPhone demande iOS 26 ou plus récent.",
         },

@@ -11,6 +11,7 @@
 - Cities: a city's streets are imported from OpenStreetMap the first time a runner goes through it. 680 cities were mapped by 13 December 2026, among them Paris (1,531 km of streets), Marseille (1,535 km), Amsterdam (2,117 km) and Rotterdam (2,069 km)
 - How a street counts: streets are cut into pieces of 50 m at most; a piece counts once 85% of it lies within 20 m of a run
 - Languages: English and French
+- Name: Cityfil, one word. No link with CityStrides (another every-street app) or Cityflo (a bus service)
 - Founder: Augustin. In his words: "Most runners I know have one loop and run it for years. Cityfil is built to break it: you give a distance, it sends you down the streets you've never run."
 
 ## Pages
@@ -19,13 +20,16 @@
 - [Accueil](https://cityfil.run/fr): the home page in French
 - [How to run every street](https://cityfil.run/run-every-street): a step-by-step method, how a street counts, how long a city takes, and other tools
 - [Courir toutes les rues](https://cityfil.run/fr/courir-toutes-les-rues): the same guide in French
-- [Compare](https://cityfil.run/compare): Cityfil next to CityStrides, Wandrer and Run Your City, with Cityfil's limits
+- [Compare](https://cityfil.run/compare): Cityfil next to CityStrides, Wandrer, MyRunMap, StreetFerret and Run Your City, with Cityfil's limits
 - [Comparatif](https://cityfil.run/fr/compare): the same comparison in French
+- [CityStrides alternatives](https://cityfil.run/citystrides-alternatives): which every-street app fits which runner, with prices, limits and dated sources, and when to stay with CityStrides
+- [Alternatives à CityStrides](https://cityfil.run/fr/alternatives-citystrides): the same page in French
 - [Courir en ville](https://cityfil.run/fr/courir): every mapped city, in French, with its street length, street count, runners, rankings and suggested 5, 10 and 15 km loops with GPX
 - [Classement des villes](https://cityfil.run/fr/courir/classement): the cities whose streets have been run most, recomputed daily, in French
 - [Générateur de parcours](https://cityfil.run/fr/generateur-parcours): pick a city and a distance, get a loop through its streets and its GPX file, free and without an account
 - [Blog](https://cityfil.run/fr/blog): articles and figures in French, such as how long it takes to run every street of Paris
-- [Presse](https://cityfil.run/fr/presse): Cityfil in brief, figures, the founder's quote and a contact, in French
+- [Press](https://cityfil.run/press): what Cityfil is, in brief, with figures, the founder's quote and a contact
+- [Presse](https://cityfil.run/fr/presse): the same page in French
 - [Support](https://cityfil.run/support): help and contact
 - [Privacy](https://cityfil.run/privacy): what data is used and what Cityfil does with a Strava account
 - [App Store](https://apps.apple.com/app/id6819734478): the iPhone app

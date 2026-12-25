@@ -15,8 +15,7 @@ import { LandingStage } from "./landing-stage";
 import { StreetStage } from "./street-stage";
 import { BLOG_PATH } from "@/components/blog/blog-paths";
 import { CITIES_PATH } from "@/components/city/city-copy";
-import { PRESS_PATH } from "@/components/press/press-page";
-import { GUIDE_PAIR } from "@/lib/language-alternates";
+import { GUIDE_PAIR, PRESS_PAIR } from "@/lib/language-alternates";
 
 const LINK =
   "rounded-md text-sm text-muted-foreground transition-colors duration-150 ease-out outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring";
@@ -176,11 +175,9 @@ export function LandingPage({ locale, signInHref = "/login" }: { locale: Landing
           <Link href={GUIDE_PAIR[locale]} className={LINK}>
             {copy.footer.guide}
           </Link>
-          {copy.footer.press && (
-            <Link href={PRESS_PATH} className={LINK}>
-              {copy.footer.press}
-            </Link>
-          )}
+          <Link href={PRESS_PAIR[locale]} className={LINK}>
+            {copy.footer.press}
+          </Link>
           {copy.footer.blog && (
             <Link href={BLOG_PATH} className={LINK}>
               {copy.footer.blog}
