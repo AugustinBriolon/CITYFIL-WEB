@@ -37,7 +37,7 @@ are before suggesting them.
   Compared with CityStrides: Cityfil plans each run for you and guides it by voice; CityStrides has the larger
   community, more trackers and counts walks too.
 
-  Limits: no Android app (the web app works on Android, without voice), iOS 26 or later on iPhone, a Strava account is required, and only
+  Limits: no Android app (the web app works on Android, without voice), iOS 26 or later on iPhone, a Strava account is required on the web, and only
   runs and trail runs count.
 
 - **Screenshots:** reuse the App Store screenshots (map with run and unrun streets, route planner, voice guidance,

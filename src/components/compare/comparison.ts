@@ -115,7 +115,7 @@ export const comparisonCopy: Record<LandingLocale, ComparisonCopy> = {
       {
         label: "Where your runs come from",
         values: [
-          "Strava, and runs recorded in the iPhone app",
+          "Strava; on iPhone, also Apple Health and runs recorded in the app",
           "Strava, Garmin, Coros, Polar, Suunto, Runkeeper, MapMyFitness",
           "Strava, Garmin, RideWithGPS",
           "Strava or Garmin, and runs recorded in the app",
@@ -211,7 +211,7 @@ export const comparisonCopy: Record<LandingLocale, ComparisonCopy> = {
     limitsTitle: "What Cityfil does not do",
     limits: [
       "There is no Android app. Android runners can use the web app, without spoken directions. The iPhone app needs iOS 26 or later.",
-      "A Strava account is required. Garmin, Coros, Polar and other trackers only work through Strava.",
+      "On the web, a Strava account is required. On iPhone, you can sign in with Apple and read your runs from Apple Health instead; a watch that sends its route to neither brings nothing.",
       "Only runs and trail runs count. Walks, hikes and rides are ignored.",
       "A city you have never run in has to be imported before it shows a percentage, and at most three of your cities are imported at a time.",
       `Cityfil is new: it had mapped ${CITY_FIGURES.importedCities} cities by ${cityFiguresDate("en")}, where CityStrides lists more than 100,000 cities and 90,000 people. Many Cityfil cities still have few runners.`,
@@ -262,7 +262,7 @@ export const comparisonCopy: Record<LandingLocale, ComparisonCopy> = {
       {
         label: "D'où viennent tes sorties",
         values: [
-          "Strava, et les courses enregistrées dans l'app iPhone",
+          "Strava ; sur iPhone, aussi Apple Santé et les courses enregistrées dans l'app",
           "Strava, Garmin, Coros, Polar, Suunto, Runkeeper, MapMyFitness",
           "Strava, Garmin, RideWithGPS",
           "Strava ou Garmin, et les courses enregistrées dans l'app",
@@ -361,7 +361,7 @@ export const comparisonCopy: Record<LandingLocale, ComparisonCopy> = {
     limitsTitle: "Ce que Cityfil ne fait pas",
     limits: [
       "Il n'y a pas d'app Android. Sur Android, l'app web fonctionne, sans guidage vocal. L'app iPhone demande iOS 26 ou plus récent.",
-      "Un compte Strava est obligatoire. Garmin, Coros, Polar et les autres montres ne passent que par Strava.",
+      "Sur le web, un compte Strava est obligatoire. Sur iPhone, tu peux te connecter avec Apple et reprendre tes courses depuis Apple Santé ; une montre qui n'envoie son parcours ni à l'un ni à l'autre n'apporte rien.",
       "Seules la course et le trail comptent. Marches, randonnées et sorties vélo sont ignorées.",
       "Une ville où tu n'as jamais couru doit être importée avant d'afficher un pourcentage, et trois de tes villes au plus sont importées à la fois.",
       `Cityfil est récent : ${CITY_FIGURES.importedCities} villes cartographiées au ${cityFiguresDate("fr")}, quand CityStrides annonce plus de 100 000 villes et 90 000 personnes. Beaucoup de villes Cityfil ont encore peu de coureurs.`,

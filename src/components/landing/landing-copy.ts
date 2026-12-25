@@ -145,6 +145,11 @@ export const landingCopy: Record<LandingLocale, LandingCopy> = {
             "On the web it only reads your runs. The iPhone app can also send a run you recorded with it to Strava, when you end it. It never posts anything else.",
         },
         {
+          question: "Does Cityfil work without Strava?",
+          answer:
+            "On iPhone, yes: sign in with Apple, then bring your past runs from Apple Health or record them in the app. The web app needs a Strava account.",
+        },
+        {
           question: "Does Cityfil work on Android?",
           answer:
             "There is no Android app. The web app, app.cityfil.run, works in an Android browser: it shows your streets and plans your runs, without spoken directions. The iPhone app needs iOS 26 or later.",
@@ -162,7 +167,7 @@ export const landingCopy: Record<LandingLocale, LandingCopy> = {
     },
     closing: {
       title: "See how much of your city is already yours.",
-      body: "It takes a Strava account and about two minutes.",
+      body: "It takes about two minutes, with Strava or, on iPhone, with Apple.",
     },
     footer: {
       support: "Support",
@@ -268,6 +273,11 @@ export const landingCopy: Record<LandingLocale, LandingCopy> = {
             "Sur le web, il lit seulement tes courses. L'app iPhone peut aussi envoyer sur Strava une course enregistrée avec elle, quand tu la termines. Elle ne publie rien d'autre.",
         },
         {
+          question: "Cityfil marche sans Strava ?",
+          answer:
+            "Sur iPhone, oui : connecte-toi avec Apple, puis reprends tes anciennes courses depuis Apple Santé ou enregistre-les dans l'app. L'app web demande un compte Strava.",
+        },
+        {
           question: "Cityfil est-il sur Android ?",
           answer:
             "Il n'y a pas d'app Android. L'app web, app.cityfil.run, marche dans un navigateur Android : elle montre tes rues et trace tes sorties, sans guidage vocal. L'app iPhone demande iOS 26 ou plus récent.",
@@ -285,7 +295,7 @@ export const landingCopy: Record<LandingLocale, LandingCopy> = {
     },
     closing: {
       title: "Vois quelle part de ta ville est déjà à toi.",
-      body: "Il te faut un compte Strava et environ deux minutes.",
+      body: "Il te faut environ deux minutes, avec Strava ou, sur iPhone, avec Apple.",
     },
     footer: {
       support: "Aide",
