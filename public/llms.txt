@@ -8,7 +8,7 @@
 - Map data: OpenStreetMap
 - Features: completion percentage per city, a map of run and unrun streets, a route planner that draws a loop or a one-way route of a chosen distance through unrun streets, routes drawn by hand and saved, turn-by-turn voice guidance on iPhone, city and runner leaderboards, medals, and three city titles (Founder, Conqueror, Keeper)
 - Privacy: runners are anonymous on leaderboards until they choose a public profile, and can delete their account and data at any time
-- Cities: a city's streets are imported from OpenStreetMap the first time a runner goes through it. 680 cities were mapped by 13 December 2026, among them Paris (1,531 km of streets), Marseille (1,535 km), Amsterdam (2,117 km) and Rotterdam (2,069 km)
+- Cities: a city's streets are imported from OpenStreetMap the first time a runner goes through it. 2226 cities were mapped by 25 December 2026, among them Paris (1,531 km of streets), Marseille (1,535 km), Amsterdam (2,117 km) and Rotterdam (2,069 km)
 - How a street counts: streets are cut into pieces of 50 m at most; a piece counts once 85% of it lies within 20 m of a run
 - Languages: English and French
 - Name: Cityfil, one word. No link with CityStrides (another every-street app) or Cityflo (a bus service)

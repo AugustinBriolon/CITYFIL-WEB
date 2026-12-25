@@ -31,8 +31,8 @@ are before suggesting them.
 
   Streets come from OpenStreetMap and are cut into pieces of 50 m at most; a piece counts once 85% of it lies within
   20 m of a run. Each city has a leaderboard and three titles: Founder (first to run every street), Conqueror
-  (finished the city in the fewest kilometres) and Keeper (ran the most of it this month). 680 cities were mapped by
-  13 December 2026.
+  (finished the city in the fewest kilometres) and Keeper (ran the most of it this month). 2226 cities were mapped by
+  25 December 2026.
 
   Compared with CityStrides: Cityfil plans each run for you and guides it by voice; CityStrides has the larger
   community, more trackers and counts walks too.
@@ -73,7 +73,7 @@ Nothing below is invented; headquarters, status and founder name were confirmed 
   completion percentage for each. Streets come from OpenStreetMap and are cut into pieces of 50 m at most; a piece
   counts once 85% of it lies within 20 m of a run. Given a distance, the app draws a loop from where the runner
   stands through streets they have not run yet, and on iPhone it calls each turn aloud. Each city has a leaderboard
-  and three titles: Founder, Conqueror and Keeper. Cityfil had mapped 680 cities by 13 December 2026. It is
+  and three titles: Founder, Conqueror and Keeper. Cityfil had mapped 2226 cities by 25 December 2026. It is
   available in English and French.
 - **Founder:** Augustin, founder (first name only, as on the site)
 - **Contact:** contact@cityfil.run (the address the site already publishes)

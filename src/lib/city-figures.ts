@@ -5,8 +5,8 @@ import { formatLongDate } from "@/lib/format";
  * that shows it. `public/llms.txt` repeats the sentence: a test keeps the two together.
  */
 export const CITY_FIGURES = {
-  asOf: "2026-12-13",
-  importedCities: 680,
+  asOf: "2026-12-25",
+  importedCities: 2226,
   /** Kilometres of street in a few well-known cities, as imported from OpenStreetMap. */
   streetKilometers: [
     { city: "Paris", kilometers: 1531 },
