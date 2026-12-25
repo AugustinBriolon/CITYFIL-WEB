@@ -43,6 +43,14 @@ export function seasonOf(id: string): SeasonWindow | null {
   return match ? keeperSeason(new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, 1))) : null;
 }
 
+/** Runs synced late still count for this long after the month: a Strava sync looks back a week, then half a day to match. */
+const LATE_SYNC_MS = 7.5 * 24 * 60 * 60 * 1000;
+
+/** From when a finished month is final: noon UTC on the 8th of the next one. */
+export function finalFrom(season: SeasonWindow): Date {
+  return new Date(season.end.getTime() + LATE_SYNC_MS);
+}
+
 export type CityTitles = {
   founderUserId: string | null;
   keeperUserId: string | null;

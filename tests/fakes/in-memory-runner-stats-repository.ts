@@ -49,11 +49,9 @@ export function createInMemoryRunnerStatsRepository(): RunnerStatsRepository & {
     async listWornBadges(userIds) {
       return badges.filter((row) => row.worn && userIds.includes(row.userId));
     },
-    async insertSeasonResultsIfAbsent(seasonId, rows) {
-      for (const row of rows) {
-        if (seasonResults.some((kept) => kept.seasonId === seasonId && kept.userId === row.userId)) continue;
-        seasonResults.push({ seasonId, ...row, frozenAt: new Date() });
-      }
+    async replaceSeasonResults(seasonId, rows, frozenAt) {
+      const others = seasonResults.filter((row) => row.seasonId !== seasonId);
+      seasonResults.splice(0, seasonResults.length, ...others, ...rows.map((row) => ({ seasonId, frozenAt, ...row })));
     },
     async listSeasonResults(seasonId) {
       return seasonResults.filter((row) => row.seasonId === seasonId);

@@ -10,7 +10,7 @@ const PIPELINE = "/api/internal/cron/pipeline";
 const CRON_PATHS = {
   "*/30 * * * *": PIPELINE,
   "0 3 * * *": "/api/internal/cron/warm-city-pages",
-  "5 0 1 * *": "/api/internal/cron/freeze-season",
+  "5 0,12 1-9 * *": "/api/internal/cron/freeze-season",
   // 18:00 in Paris in winter, then in summer: the reminder itself checks the hour (ADR 0076).
   "0 16 * * *": "/api/internal/cron/remind-quiet-runners",
   "0 17 * * *": "/api/internal/cron/remind-quiet-runners",

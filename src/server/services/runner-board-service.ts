@@ -1,5 +1,5 @@
 import { nextBadges, type NextBadge } from "@/lib/conquest/badges";
-import { keeperSeason, pickCityTitles, previousSeason, seasonOf } from "@/lib/conquest/city-titles";
+import { finalFrom, keeperSeason, pickCityTitles, seasonOf } from "@/lib/conquest/city-titles";
 import {
   rankByMeters,
   rankRunnersByMeters,
@@ -19,6 +19,8 @@ import type { CoverageRepository } from "@/server/repositories/coverage-reposito
 import type { RunnerStatsRepository } from "@/server/repositories/runner-stats-repository";
 import type { UserRepository } from "@/server/repositories/user-repository";
 import { toProfileBadge, wornBadges, type ProfileBadge } from "@/server/conquest/profile-badge";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 export type Board = "season" | "alltime";
 
@@ -45,6 +47,8 @@ export type RunnerBoard = {
   seasons: string[];
   /** Latest refresh among the ranked runners (when the month was frozen, for a past one); null before any. */
   updatedAt: string | null;
+  /** On a past month still taking runs synced late, when it becomes final; null on every other board. */
+  finalAt: string | null;
   total: number;
   entries: BoardEntry[];
   /** Null when the viewer opted out of rankings. At 0 m, one place past the last: not ranked, not in `total`. */
@@ -91,8 +95,10 @@ export type RunnerBoardService = {
     seasonId?: string,
   ) => Promise<RunnerBoard>;
   /**
-   * Freezes a finished month once: every runner then, with the distinct streets they ran that month recomputed from
-   * coverage, and who came first in each city and neighbourhood. A month already frozen, the live one or a malformed id are left alone. Returns the rows written.
+   * Writes a finished month from coverage: every runner then, with the distinct streets they ran that month. Written
+   * again at each call, so that runs synced late count, until `finalFrom`; the first call from then on also records who
+   * came first in each city and neighbourhood, and is the last to change anything. The live month and a malformed id
+   * are left alone. Returns the rows written.
    */
   freezeSeason: (seasonId: string) => Promise<number>;
   /** Null when the runner does not exist or the viewer may not see them: the same answer, so ids cannot be probed. */
@@ -147,21 +153,21 @@ export function createRunnerBoardService({
 
   async function freezeSeason(seasonId: string): Promise<number> {
     const season = seasonOf(seasonId);
-    if (!season || season.end > now()) return 0;
-    if ((await runnerStats.listSeasonResults(seasonId)).length > 0) return 0;
-    // Before the results: those are what marks the month as frozen, so a freeze cut short is done again.
-    await conquests.recordSeasonChampions(season, await users.listHiddenFromRankingIds());
-    const [runners, earned] = await Promise.all([
-      runnerStats.listStats(),
-      coverage.listSeasonMeters(season.start, season.end),
-    ]);
-    const meters = new Map(earned.map((row) => [row.userId, row.meters]));
+    const at = now();
+    if (!season || season.end > at) return 0;
+    const [kept] = await runnerStats.listSeasonResults(seasonId);
+    if (kept && kept.frozenAt >= finalFrom(season)) return 0;
+    if (at >= finalFrom(season)) {
+      // Runs received but not matched yet count too: the next freeze closes the month. A day later it closes anyway.
+      if (at.getTime() < finalFrom(season).getTime() + DAY_MS && (await coverage.hasPendingMatch())) return 0;
+      // Before the results: those are what marks the month as final, so a freeze cut short is done again.
+      await conquests.recordSeasonChampions(season, await users.listHiddenFromRankingIds());
+    }
+    const earned = await coverage.listSeasonMeters(season.start, season.end);
+    const accounts = new Map((await users.findByIds(earned.map((row) => row.userId))).map((user) => [user.id, user]));
     // Runners who joined after the month closed were not on its board.
-    const accounts = await users.findByIds(runners.map((runner) => runner.userId));
-    const rows = accounts
-      .filter((account) => account.createdAt < season.end)
-      .map((account) => ({ userId: account.id, meters: meters.get(account.id) ?? 0 }));
-    await runnerStats.insertSeasonResultsIfAbsent(seasonId, rows);
+    const rows = earned.filter((row) => (accounts.get(row.userId)?.createdAt ?? season.end) < season.end);
+    await runnerStats.replaceSeasonResults(seasonId, rows, at);
     return rows.length;
   }
 
@@ -228,18 +234,12 @@ export function createRunnerBoardService({
 
     async getBoard(viewerId, board, scope, limit, requestedSeasonId) {
       const liveSeasonId = keeperSeason(now()).id;
-      // The month that just closed is frozen by a cron on the 1st; if that run was missed, the first reader does it.
-      const justClosed = previousSeason(now()).id;
-      let frozen = await runnerStats.listFrozenSeasonIds();
-      if (!frozen.includes(justClosed)) {
-        await freezeSeason(justClosed);
-        frozen = await runnerStats.listFrozenSeasonIds();
-      }
       const past = board === "season" && requestedSeasonId !== undefined && requestedSeasonId < liveSeasonId;
       const seasonId = past ? requestedSeasonId : liveSeasonId;
-      const [{ rows, field, hidden, newMeters }, rivalIds] = await Promise.all([
+      const [{ rows, field, hidden, newMeters }, rivalIds, frozen] = await Promise.all([
         past ? frozenField(seasonId) : rankedField(board, seasonId),
         conquests.listAllRivalIds(viewerId),
+        runnerStats.listFrozenSeasonIds(),
       ]);
       const rivalSet = new Set(rivalIds);
       const inScope = field.filter(
@@ -281,12 +281,15 @@ export function createRunnerBoardService({
         (max, row) => (max === null || row.updatedAt > max ? row.updatedAt : max),
         null,
       );
+      const closing = past ? seasonOf(seasonId) : null;
+      const finalAt = closing && latest && latest < finalFrom(closing) ? finalFrom(closing) : null;
       return {
         board,
         scope,
         seasonId,
         seasons: [liveSeasonId, ...frozen],
         updatedAt: latest?.toISOString() ?? null,
+        finalAt: finalAt?.toISOString() ?? null,
         total,
         entries: top.map(toEntry),
         you: you ? toEntry(you) : null,

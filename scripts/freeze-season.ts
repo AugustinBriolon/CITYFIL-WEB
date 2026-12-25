@@ -6,8 +6,8 @@ import { createUserRepository } from "../src/server/repositories/user-repository
 import { createRunnerBoardService } from "../src/server/services/runner-board-service";
 
 /**
- * Freezes one finished month of the season board, for months that ended before the monthly cron existed:
- * `tsx --env-file=.env.local scripts/freeze-season.ts 2026-11`. A month already frozen is left as it is.
+ * Freezes one finished month of the season board, for months the cron missed:
+ * `tsx --env-file=.env.local scripts/freeze-season.ts 2026-11`. A month already final is left as it is.
  */
 async function main() {
   const seasonId = process.argv[2];

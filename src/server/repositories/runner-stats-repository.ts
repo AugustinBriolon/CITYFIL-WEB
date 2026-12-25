@@ -31,8 +31,12 @@ export type RunnerStatsRepository = {
   wearBadge: (userId: string, badgeId: string | null) => Promise<boolean>;
   /** At most one row per runner. */
   listWornBadges: (userIds: readonly string[]) => Promise<RunnerBadge[]>;
-  /** A month already frozen keeps its rows: freezing is done once. */
-  insertSeasonResultsIfAbsent: (seasonId: string, rows: readonly { userId: string; meters: number }[]) => Promise<void>;
+  /** Puts these rows in place of the month's, all at once: a reader never sees half a month. */
+  replaceSeasonResults: (
+    seasonId: string,
+    rows: readonly { userId: string; meters: number }[],
+    frozenAt: Date,
+  ) => Promise<void>;
   listSeasonResults: (seasonId: string) => Promise<RunnerSeasonResult[]>;
   /** Months that have been frozen, latest first. */
   listFrozenSeasonIds: () => Promise<string[]>;
@@ -102,12 +106,12 @@ export function createRunnerStatsRepository(database: Database): RunnerStatsRepo
         .from(runnerBadges)
         .where(and(inArray(runnerBadges.userId, [...userIds]), eq(runnerBadges.worn, true)));
     },
-    async insertSeasonResultsIfAbsent(seasonId, rows) {
-      if (rows.length === 0) return;
-      await database
-        .insert(runnerSeasonResults)
-        .values(rows.map((row) => ({ seasonId, ...row })))
-        .onConflictDoNothing({ target: [runnerSeasonResults.seasonId, runnerSeasonResults.userId] });
+    async replaceSeasonResults(seasonId, rows, frozenAt) {
+      await database.transaction(async (transaction) => {
+        await transaction.delete(runnerSeasonResults).where(eq(runnerSeasonResults.seasonId, seasonId));
+        if (rows.length === 0) return;
+        await transaction.insert(runnerSeasonResults).values(rows.map((row) => ({ seasonId, frozenAt, ...row })));
+      });
     },
     async listSeasonResults(seasonId) {
       return database.select().from(runnerSeasonResults).where(eq(runnerSeasonResults.seasonId, seasonId));

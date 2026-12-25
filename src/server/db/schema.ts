@@ -464,7 +464,7 @@ export const runnerBadges = pgTable(
 );
 
 /**
- * A finished month of the season board, frozen once it is over: one row per runner ranked then, 0 m included.
+ * A finished month of the season board, one row per runner who ran then: written again for a week, then final (ADR 0102).
  * The live month is computed from `runner_stats`; a past one is only ever read from here.
  */
 export const runnerSeasonResults = pgTable(

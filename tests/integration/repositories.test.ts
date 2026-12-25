@@ -310,16 +310,23 @@ describe("Postgres repositories", () => {
       expect(await runnerStats.listWornBadges([ada.id])).toHaveLength(1);
     });
 
-    it("freezes a month once: a second freeze changes nothing, and months list latest first", async () => {
+    it("replaces a finished month's rows, that month's only, and lists months latest first", async () => {
       const ada = await linkAthlete(68, "Ada");
+      const bob = await linkAthlete(69, "Bob");
+      const at = new Date("2027-01-03T00:05:00Z");
 
-      await runnerStats.insertSeasonResultsIfAbsent("2026-11", [{ userId: ada.id, meters: 4_000 }]);
-      await runnerStats.insertSeasonResultsIfAbsent("2026-11", [{ userId: ada.id, meters: 9_999 }]);
-      await runnerStats.insertSeasonResultsIfAbsent("2026-12", [{ userId: ada.id, meters: 1_000 }]);
-      await runnerStats.insertSeasonResultsIfAbsent("2026-12", []);
+      await runnerStats.replaceSeasonResults("2026-11", [{ userId: ada.id, meters: 4_000 }], at);
+      await runnerStats.replaceSeasonResults("2026-12", [{ userId: ada.id, meters: 1_000 }], at);
+      await runnerStats.replaceSeasonResults("2026-12", [{ userId: bob.id, meters: 2_000 }], at);
 
       expect(await runnerStats.listSeasonResults("2026-11")).toMatchObject([{ userId: ada.id, meters: 4_000 }]);
+      expect(await runnerStats.listSeasonResults("2026-12")).toEqual([
+        { seasonId: "2026-12", userId: bob.id, meters: 2_000, frozenAt: at },
+      ]);
       expect(await runnerStats.listFrozenSeasonIds()).toEqual(["2026-12", "2026-11"]);
+
+      await runnerStats.replaceSeasonResults("2026-12", [], at);
+      expect(await runnerStats.listFrozenSeasonIds()).toEqual(["2026-11"]);
     });
 
     it("lists every runner's row for the board", async () => {
