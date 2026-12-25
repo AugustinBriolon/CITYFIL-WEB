@@ -26,6 +26,12 @@ describe("GuidePage", () => {
     expect(screen.getByText(/about 51 weeks/)).toBeVisible();
   });
 
+  it.each(locales)("answers how to plan a run through streets not run yet (%s)", (locale) => {
+    render(<GuidePage locale={locale} />);
+    expect(screen.getByRole("heading", { level: 2, name: guideCopy[locale].planTitle })).toBeVisible();
+    for (const paragraph of guideCopy[locale].plan) expect(screen.getByText(paragraph)).toBeVisible();
+  });
+
   it.each(locales)("links the other tools, the comparison and the other language (%s)", (locale) => {
     const copy = guideCopy[locale];
     render(<GuidePage locale={locale} />);

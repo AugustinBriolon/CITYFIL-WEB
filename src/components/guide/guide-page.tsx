@@ -55,6 +55,17 @@ export function GuidePage({ locale }: { locale: LandingLocale }) {
         </ol>
       </section>
 
+      <section aria-labelledby="plan" className="flex flex-col gap-3">
+        <h2 id="plan" className={PROSE_SECTION_TITLE}>
+          {copy.planTitle}
+        </h2>
+        {copy.plan.map((paragraph) => (
+          <p key={paragraph} className={PROSE_BODY}>
+            {paragraph}
+          </p>
+        ))}
+      </section>
+
       <section aria-labelledby="time" className="flex flex-col gap-3">
         <h2 id="time" className={PROSE_SECTION_TITLE}>
           {copy.timeTitle}

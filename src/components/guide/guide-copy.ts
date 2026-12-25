@@ -16,6 +16,9 @@ export type GuideCopy = {
   stepsTitle: string;
   /** The method, in order. Also the steps of the page's HowTo structured data. */
   steps: readonly { name: string; text: string }[];
+  /** The question runners ask most once a city is half done, answered with and without Cityfil. */
+  planTitle: string;
+  plan: readonly string[];
   timeTitle: string;
   timeText: string;
   toolsTitle: string;
@@ -72,6 +75,12 @@ export const guideCopy: Record<LandingLocale, GuideCopy> = {
         text: "The last per cent is short cul-de-sacs and side streets every loop skipped. Check the map for the gold streets left, and plan a run that collects them.",
       },
     ],
+    planTitle: "How to plan a run through streets you haven't run",
+    plan: [
+      "You need two things: a map of the streets you have already run, and a route that joins the others. A street-completion app gives the first. Strava's heatmap shows where you ran, but not which streets are left.",
+      "By hand: open that map, pick a cluster of unrun streets near home, and draw a route through them in any planner that exports GPX. Group neighbouring streets, and accept repeating a few to link them.",
+      "With Cityfil, for free: give a distance, and it draws the loop from where you stand through streets you have not run. Then the iPhone calls the turns. CityStrides, Wandrer and MyRunMap also have route tools, in their paid plans.",
+    ],
     timeTitle: "How long it takes",
     timeText: `It depends on the city. Cityfil's import counts ${number.en.format(paris.kilometers)} km of streets in ${paris.city} (${cityFiguresDate("en")}). At ${WEEKLY_KILOMETERS} km a week, all of it on streets you have never run, that is about ${parisWeeks} weeks. In practice it takes longer, because each run also repeats streets to link the new ones.`,
     toolsTitle: "Other ways to do it",
@@ -92,7 +101,7 @@ export const guideCopy: Record<LandingLocale, GuideCopy> = {
         href: "https://github.com/matejker/everystreet",
       },
     ],
-    compare: { href: "/compare", label: "See Cityfil, CityStrides, Wandrer and Run Your City compared" },
+    compare: { href: "/compare", label: "See Cityfil, CityStrides, Wandrer, MyRunMap and others compared" },
   },
   fr: {
     path: GUIDE_PAIR.fr,
@@ -132,6 +141,12 @@ export const guideCopy: Record<LandingLocale, GuideCopy> = {
         text: "Le dernier pour cent, ce sont les petites impasses et les rues de côté qu'aucune boucle n'a prises. Repère sur la carte les rues dorées qui restent et trace une sortie qui les ramasse.",
       },
     ],
+    planTitle: "Comment préparer une sortie par des rues jamais courues",
+    plan: [
+      "Il te faut deux choses : une carte des rues que tu as déjà courues, et un parcours qui relie les autres. Une appli de complétion de rues donne la première. La carte de chaleur de Strava montre où tu es passé, pas les rues qui restent.",
+      "À la main : ouvre cette carte, choisis un groupe de rues jamais courues près de chez toi, et dessine un parcours qui les traverse dans un outil qui exporte en GPX. Regroupe les rues voisines, et accepte de repasser par quelques-unes pour les relier.",
+      "Avec Cityfil, gratuitement : donne une distance, et il trace la boucle depuis là où tu es, par des rues que tu n'as jamais courues. L'iPhone annonce ensuite les virages. CityStrides, Wandrer et MyRunMap ont aussi des outils de parcours, dans leurs offres payantes.",
+    ],
     timeTitle: "Combien de temps ça prend",
     timeText: `Ça dépend de la ville. L'import de Cityfil compte ${number.fr.format(paris.kilometers)} km de rues à ${paris.city} (au ${cityFiguresDate("fr")}). À ${WEEKLY_KILOMETERS} km par semaine, uniquement dans des rues jamais courues, cela fait environ ${parisWeeks} semaines. En pratique c'est plus long, car chaque sortie repasse aussi par des rues déjà courues pour relier les nouvelles.`,
     toolsTitle: "Les autres façons de faire",
@@ -152,6 +167,6 @@ export const guideCopy: Record<LandingLocale, GuideCopy> = {
         href: "https://github.com/matejker/everystreet",
       },
     ],
-    compare: { href: "/fr/compare", label: "Voir le comparatif Cityfil, CityStrides, Wandrer et Run Your City" },
+    compare: { href: "/fr/compare", label: "Voir le comparatif Cityfil, CityStrides, Wandrer, MyRunMap et les autres" },
   },
 };
