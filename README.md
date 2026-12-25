@@ -91,8 +91,11 @@ scripts/seed-review-account.ts --confirm`: runs planned on real streets in two c
   installed `/share/*` and `/invite/*` links open the app (`/.well-known/apple-app-site-association`;
   [ADR 0032](docs/adr/0032-share-links-open-the-app-in-the-sender-s-language.md)).
 - Global board, profiles and badges ([ADR 0044](docs/adr/0044-global-ranking-on-unique-street-km-runner-profiles-and-badges.md)):
-  `GET /api/mobile/rankings` ranks every runner on unique street km (`?board=season`, the default: new streets this
-  UTC month; `alltime`; `?scope=rivals`: you and your rivals from any city). A line carries a `profileId` only when
+  `GET /api/mobile/rankings` ranks every runner on unique street km (`?board=season`, the default: the streets
+  of this UTC month, each counted once and starting again at 0 every month; `alltime`; `?scope=rivals`: you and your
+  rivals from any city). Nobody is ranked at 0 m. Cities (`/ranking?board=season`) and neighbourhoods follow the same
+  rule, and whoever came first of each finished month is kept
+  ([ADR 0101](docs/adr/0101-start-every-board-again-each-month.md)). A line carries a `profileId` only when
   you may open it: yourself, public profiles and your rivals. `GET /api/mobile/runners/:profileId` returns stats,
   ranks, titles held and badges, with the same 404 for a hidden runner and a missing one. `GET
 /api/mobile/badges/conquest/:areaId` gives the street path a Conquest badge draws. Figures live in `runner_stats`
