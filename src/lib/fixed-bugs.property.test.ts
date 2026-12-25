@@ -79,8 +79,8 @@ describe("rankings (c7fdd48, 1161226)", () => {
       (random) => ({ list: runners(random), total: random.pick([0, -1, 1_000, 4_000]) }),
       ({ list, total }) => {
         const ranked = rankRunners(list, total);
-        expect(ranked.map((runner) => runner.rank)).toEqual(list.map((_, index) => index + 1));
-        expect(ranked.every((runner) => runner.share >= 0 && runner.share <= 1)).toBe(true);
+        expect(ranked.map((runner) => runner.rank)).toEqual(ranked.map((_, index) => index + 1));
+        expect(ranked.every((runner) => runner.share > 0 && runner.share <= 1)).toBe(true);
         for (let index = 1; index < ranked.length; index++) {
           expect(ranked[index - 1]!.share).toBeGreaterThanOrEqual(ranked[index]!.share);
         }
@@ -89,7 +89,7 @@ describe("rankings (c7fdd48, 1161226)", () => {
     );
   });
 
-  it("always rank the viewer, and count them once", () => {
+  it("always place the viewer, and count only runners who ran", () => {
     forAll(
       RUNS,
       (random) => ({
@@ -100,7 +100,9 @@ describe("rankings (c7fdd48, 1161226)", () => {
         const window = rankingWindow(list, viewer, 4_000, 3);
         expect(window.you.userId).toBe(viewer.userId);
         const listed = list.some((runner) => runner.userId === viewer.userId);
-        expect(window.total).toBe(list.length + (listed ? 0 : 1));
+        const everyone = listed ? list : [...list, viewer];
+        expect(window.total).toBe(everyone.filter((runner) => runner.coveredMeters > 0).length);
+        expect(window.you.rank).toBeLessThanOrEqual(window.total + (window.you.share > 0 ? 0 : 1));
         expect(window.top.length).toBeLessThanOrEqual(3);
 
         const board = rankRunnersByMeters(
@@ -110,7 +112,7 @@ describe("rankings (c7fdd48, 1161226)", () => {
         );
         expect(board.you.userId).toBe(viewer.userId);
         expect(board.you.rank).toBeGreaterThanOrEqual(1);
-        expect(board.you.rank).toBeLessThanOrEqual(board.total);
+        expect(board.you.rank).toBeLessThanOrEqual(board.total + (board.you.meters > 0 ? 0 : 1));
       },
     );
   });

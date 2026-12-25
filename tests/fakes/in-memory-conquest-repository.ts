@@ -1,18 +1,33 @@
 import { orderedUserPair } from "@/lib/conquest/visibility";
 import type { CityConquest, CityInvite } from "@/server/db/schema";
-import type { ConquestRepository } from "@/server/repositories/conquest-repository";
+import type { ConquestRepository, SeasonChampion } from "@/server/repositories/conquest-repository";
 
 export function createInMemoryConquestRepository(): ConquestRepository & {
   conquests: CityConquest[];
   invites: CityInvite[];
+  recordedSeasons: string[];
+  cityChampions: (SeasonChampion & { areaId: number })[];
 } {
   const conquests: CityConquest[] = [];
   const invites: CityInvite[] = [];
+  const recordedSeasons: string[] = [];
+  const cityChampions: (SeasonChampion & { areaId: number })[] = [];
   const rivalries: Array<{ areaId: number; userLow: string; userHigh: string }> = [];
 
   return {
     conquests,
     invites,
+    recordedSeasons,
+    cityChampions,
+    async recordSeasonChampions(season) {
+      recordedSeasons.push(season.id);
+    },
+    async listCityChampions(areaId) {
+      return cityChampions.filter((row) => row.areaId === areaId);
+    },
+    async listZoneChampions() {
+      return [];
+    },
     async insertConquestIfAbsent(row) {
       if (conquests.some((entry) => entry.userId === row.userId && entry.areaId === row.areaId)) return;
       conquests.push(row);

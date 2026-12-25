@@ -10,9 +10,6 @@ export const SPLIT_CITY_METERS = 15_000;
  */
 export const ZONE_CONQUERED_SHARE = 0.95;
 
-/** Street metres in a month before a runner can be a neighbourhood's Keeper: crossing it once is not keeping it. */
-export const ZONE_KEEPER_MIN_METERS = 1_000;
-
 export function zoneCount(streetLengthMeters: number): number {
   return streetLengthMeters < SPLIT_CITY_METERS ? 1 : Math.round(streetLengthMeters / ZONE_TARGET_METERS);
 }

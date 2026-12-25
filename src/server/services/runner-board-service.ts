@@ -1,7 +1,11 @@
 import { nextBadges, type NextBadge } from "@/lib/conquest/badges";
 import { keeperSeason, pickCityTitles, previousSeason, seasonOf } from "@/lib/conquest/city-titles";
-import { rankDescending } from "@/lib/conquest/ranking";
-import { rankRunnersByMeters, type RankedRunnerMeters, type RunnerMeters } from "@/lib/conquest/runner-score";
+import {
+  rankByMeters,
+  rankRunnersByMeters,
+  type RankedRunnerMeters,
+  type RunnerMeters,
+} from "@/lib/conquest/runner-score";
 import {
   canSeeRunner,
   DEFAULT_PROFILE_VISIBILITY,
@@ -43,8 +47,10 @@ export type RunnerBoard = {
   updatedAt: string | null;
   total: number;
   entries: BoardEntry[];
-  /** Null when the viewer opted out of rankings. */
+  /** Null when the viewer opted out of rankings. At 0 m, one place past the last: not ranked, not in `total`. */
   you: BoardEntry | null;
+  /** Of the viewer's metres on the live month, those on streets they had never run; null on the other boards. */
+  yourNewMeters: number | null;
 };
 
 export type ProfileTitle = { areaId: number; cityName: string; title: "founder" | "conqueror" | "keeper" };
@@ -61,6 +67,8 @@ export type RunnerProfile = {
     citiesCompleted: number;
     seasonId: string;
     seasonMeters: number;
+    /** Of `seasonMeters`, those never run before that month: what the month's badges count. */
+    seasonNewMeters: number;
     updatedAt: string;
   } | null;
   /** Null for a runner who opted out of rankings. */
@@ -83,8 +91,8 @@ export type RunnerBoardService = {
     seasonId?: string,
   ) => Promise<RunnerBoard>;
   /**
-   * Freezes a finished month once: every runner on the board then, with the new streets of that month recomputed
-   * from coverage. A month already frozen, the live one or a malformed id are left alone. Returns the rows written.
+   * Freezes a finished month once: every runner then, with the distinct streets they ran that month recomputed from
+   * coverage, and who came first in each city and neighbourhood. A month already frozen, the live one or a malformed id are left alone. Returns the rows written.
    */
   freezeSeason: (seasonId: string) => Promise<number>;
   /** Null when the runner does not exist or the viewer may not see them: the same answer, so ids cannot be probed. */
@@ -103,6 +111,10 @@ type Dependencies = {
 function metersOn(board: Board, row: RunnerStats, seasonId: string): number {
   if (board === "alltime") return row.uniqueMeters;
   return row.seasonId === seasonId ? row.seasonMeters : 0;
+}
+
+function newMetersIn(seasonId: string, row: RunnerStats): number {
+  return row.seasonId === seasonId ? row.seasonNewMeters : 0;
 }
 
 function canOpen(viewerId: string, target: User, rivalIds: ReadonlySet<string>): boolean {
@@ -125,16 +137,23 @@ export function createRunnerBoardService({
       userId: row.userId,
       meters: metersOn(board, row, seasonId),
     }));
-    return { rows: visible, field, hidden };
+    return {
+      rows: visible,
+      field,
+      hidden,
+      newMeters: new Map(visible.map((row) => [row.userId, newMetersIn(seasonId, row)])),
+    };
   }
 
   async function freezeSeason(seasonId: string): Promise<number> {
     const season = seasonOf(seasonId);
     if (!season || season.end > now()) return 0;
     if ((await runnerStats.listSeasonResults(seasonId)).length > 0) return 0;
+    // Before the results: those are what marks the month as frozen, so a freeze cut short is done again.
+    await conquests.recordSeasonChampions(season, await users.listHiddenFromRankingIds());
     const [runners, earned] = await Promise.all([
       runnerStats.listStats(),
-      coverage.listNewStreetMeters(season.start, season.end),
+      coverage.listSeasonMeters(season.start, season.end),
     ]);
     const meters = new Map(earned.map((row) => [row.userId, row.meters]));
     // Runners who joined after the month closed were not on its board.
@@ -153,24 +172,40 @@ export function createRunnerBoardService({
       users.listHiddenFromRankingIds(),
     ]);
     const rows = withoutHidden(results, hidden).map((row) => ({ ...row, updatedAt: row.frozenAt }));
-    return { rows, field: rows.map(({ userId, meters }): RunnerMeters => ({ userId, meters })), hidden };
+    return {
+      rows,
+      field: rows.map(({ userId, meters }): RunnerMeters => ({ userId, meters })),
+      hidden,
+      newMeters: null,
+    };
   }
 
   async function titlesOf(userId: string, hidden: ReadonlySet<string>): Promise<ProfileTitle[]> {
     const season = keeperSeason(now());
-    const held = await conquests.listConquestsForUser(userId);
+    const [held, cities] = await Promise.all([
+      conquests.listConquestsForUser(userId),
+      coverage.listProfileCities(userId),
+    ]);
+    const finished = new Set(held.map((conquest) => conquest.areaId));
+    const seasonRows = withoutHidden(
+      await coverage.listSeasonCoveredMeters(
+        [...new Set([...finished, ...cities.map((city) => city.areaId)])],
+        season.start,
+        season.end,
+      ),
+      hidden,
+    );
+    const contested = seasonRows.filter((row) => row.userId === userId).map((row) => row.areaId);
     const titles = await Promise.all(
-      held.map(async ({ areaId }) => {
-        const [conquestRows, seasonRows, city] = await Promise.all([
-          conquests.listConquestsForArea(areaId),
-          coverage.listSeasonCoveredMeters(areaId, season.start, season.end),
-          coverage.findCityOnProfile(userId, areaId),
-        ]);
+      [...new Set([...finished, ...contested])].map(async (areaId) => {
         const picked = pickCityTitles(
-          withoutHidden(conquestRows, hidden),
-          new Map(withoutHidden(seasonRows, hidden).map((row) => [row.userId, row.meters])),
+          finished.has(areaId) ? withoutHidden(await conquests.listConquestsForArea(areaId), hidden) : [],
+          new Map(seasonRows.filter((row) => row.areaId === areaId).map((row) => [row.userId, row.meters])),
         );
-        const cityName = city?.name ?? "";
+        const holds =
+          picked.founderUserId === userId || picked.conquerorUserIds[0] === userId || picked.keeperUserId === userId;
+        if (!holds) return [];
+        const cityName = (await coverage.findCityOnProfile(userId, areaId))?.name ?? "";
         const titles: ProfileTitle[] = [];
         if (picked.founderUserId === userId) titles.push({ areaId, cityName, title: "founder" });
         if (picked.conquerorUserIds[0] === userId) titles.push({ areaId, cityName, title: "conqueror" });
@@ -199,7 +234,7 @@ export function createRunnerBoardService({
       if (!known.includes(justClosed)) await freezeSeason(justClosed);
       const past = board === "season" && requestedSeasonId !== undefined && requestedSeasonId < liveSeasonId;
       const seasonId = past ? requestedSeasonId : liveSeasonId;
-      const [{ rows, field, hidden }, rivalIds, frozen] = await Promise.all([
+      const [{ rows, field, hidden, newMeters }, rivalIds, frozen] = await Promise.all([
         past ? frozenField(seasonId) : rankedField(board, seasonId),
         conquests.listAllRivalIds(viewerId),
         runnerStats.listFrozenSeasonIds(),
@@ -213,7 +248,7 @@ export function createRunnerBoardService({
       let total: number;
       if (hidden.has(viewerId)) {
         // An opted-out viewer sees the others but holds no place, as on city boards (ADR 0033).
-        const ranked = rankDescending(inScope, (runner) => runner.meters);
+        const ranked = rankByMeters(inScope);
         [top, you, total] = [ranked.slice(0, limit), null, ranked.length];
       } else {
         ({ top, you, total } = rankRunnersByMeters(inScope, viewerId, limit));
@@ -253,6 +288,7 @@ export function createRunnerBoardService({
         total,
         entries: top.map(toEntry),
         you: you ? toEntry(you) : null,
+        yourNewMeters: you && board === "season" && newMeters ? (newMeters.get(viewerId) ?? 0) : null,
       };
     },
 
@@ -294,6 +330,7 @@ export function createRunnerBoardService({
               citiesCompleted: stats.citiesCompleted,
               seasonId,
               seasonMeters: metersOn("season", stats, seasonId),
+              seasonNewMeters: newMetersIn(seasonId, stats),
               updatedAt: stats.updatedAt.toISOString(),
             }
           : null,
@@ -307,7 +344,7 @@ export function createRunnerBoardService({
             ? {
                 uniqueMeters: stats.uniqueMeters,
                 communesExplored: stats.communesExplored,
-                season: { id: seasonId, meters: metersOn("season", stats, seasonId) },
+                season: { id: seasonId, meters: newMetersIn(seasonId, stats) },
               }
             : { uniqueMeters: 0, communesExplored: 0, season: null },
         ),

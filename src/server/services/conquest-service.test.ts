@@ -58,10 +58,11 @@ describe("createConquestService", () => {
         );
       },
       async listSeasonCoveredMeters() {
-        return [...season.entries()].map(([userId, meters]) => ({ userId, meters }));
+        return [...season.entries()].map(([userId, meters]) => ({ areaId: RENNES, userId, meters }));
       },
-      async sumNewStreetMeters(userId) {
-        return newStreets.get(userId) ?? 0;
+      async sumSeasonMeters(userId) {
+        const newMeters = newStreets.get(userId) ?? 0;
+        return { meters: newMeters + 1_000, newMeters };
       },
     };
     const citiesByUser = new Map<string, { osmRelationId: number; name: string }[]>();
@@ -138,7 +139,8 @@ describe("createConquestService", () => {
         communesExplored: 2,
         citiesCompleted: 1,
         seasonId: "2026-10",
-        seasonMeters: 6_000,
+        seasonMeters: 7_000,
+        seasonNewMeters: 6_000,
       });
     });
 
@@ -202,7 +204,7 @@ describe("createConquestService", () => {
   it("makes two runners rivals and shows the private opponent only to them", async () => {
     const ada = await addUser("Ada", 3_000);
     const grace = await addUser("Grace", 10_000);
-    harness.season.set(grace.id, 400);
+    harness.season.set(grace.id, 4_000);
     await harness.service.refreshForUser(grace.id);
 
     const { token } = await harness.service.createInvite(ada.id, RENNES);
@@ -253,7 +255,7 @@ describe("createConquestService", () => {
     });
 
     const grace = await addUser("Grace", 10_000);
-    harness.season.set(grace.id, 400);
+    harness.season.set(grace.id, 4_000);
     await harness.service.refreshForUser(grace.id);
 
     await expect(harness.service.previewInvite(token)).resolves.toMatchObject({
@@ -370,7 +372,7 @@ describe("createConquestService", () => {
       expect(ranking?.you).toMatchObject({ rank: 2, isYou: true });
       expect(JSON.stringify(ranking)).not.toContain("Grace");
       await expect(harness.service.getCityRanks(ada.id)).resolves.toEqual({
-        cities: [{ areaId: RENNES, rank: 2, total: 2 }],
+        cities: [{ areaId: RENNES, rank: 2, total: 2, season: null }],
       });
     });
 
@@ -453,6 +455,37 @@ describe("createConquestService", () => {
     });
   });
 
+  it("ranks a city on this month's streets, whoever leads since the first run (ADR 0101)", async () => {
+    const ada = await addUser("Ada", 9_000);
+    const grace = await addUser("Grace", 3_000);
+    harness.season.set(ada.id, 500);
+    harness.season.set(grace.id, 2_000);
+
+    const month = await harness.service.getCityRanking(ada.id, RENNES, 50, "everyone", "season");
+    expect(month).toMatchObject({ board: "season", total: 2, you: { rank: 2, meters: 500, share: 0.05 } });
+    expect((await harness.service.getCityRanking(ada.id, RENNES, 50))?.you).toMatchObject({ rank: 1, meters: 9_000 });
+    expect((await harness.service.getCityRanks(ada.id)).cities).toEqual([
+      { areaId: RENNES, rank: 1, total: 2, season: { rank: 2, total: 2 } },
+    ]);
+  });
+
+  it("lists who came first each month, unnamed when private, without a runner who left the rankings", async () => {
+    const ada = await addUser("Ada");
+    const grace = await addUser("Grace");
+    const bea = await addUser("Bea");
+    await harness.repositories.users.updateRankingPreferences(bea.id, { appearInRankings: false });
+    harness.conquests.cityChampions.push(
+      { areaId: RENNES, seasonId: "2026-09", userId: ada.id, meters: 4_000 },
+      { areaId: RENNES, seasonId: "2026-08", userId: grace.id, meters: 3_000 },
+      { areaId: RENNES, seasonId: "2026-07", userId: bea.id, meters: 9_000 },
+    );
+
+    expect((await harness.service.getCityBoard(ada.id, RENNES))?.hall.champions).toEqual([
+      { seasonId: "2026-09", meters: 4_000, isYou: true, displayName: "Ada" },
+      { seasonId: "2026-08", meters: 3_000, isYou: false, displayName: null },
+    ]);
+  });
+
   describe("getCityRanks", () => {
     it("gives the viewer's rank in every city at once, out of the runners there", async () => {
       const ada = await addUser("Ada", 3_000);
@@ -465,9 +498,9 @@ describe("createConquestService", () => {
       const { cities } = await harness.service.getCityRanks(ada.id);
 
       expect(cities).toEqual([
-        { areaId: RENNES, rank: 2, total: 2 },
-        // Alone in a city and nothing run yet: first, but out of one.
-        { areaId: 8, rank: 1, total: 1 },
+        { areaId: RENNES, rank: 2, total: 2, season: null },
+        // Nothing run there yet, by anyone: nobody is ranked.
+        { areaId: 8, rank: 1, total: 0, season: null },
       ]);
     });
 
@@ -479,7 +512,7 @@ describe("createConquestService", () => {
       const { cities } = await harness.service.getCityRanks(ada.id);
       const ranking = await harness.service.getCityRanking(ada.id, RENNES, 50);
 
-      expect(cities).toEqual([{ areaId: RENNES, rank: ranking!.you!.rank, total: ranking!.total }]);
+      expect(cities).toEqual([{ areaId: RENNES, rank: ranking!.you!.rank, total: ranking!.total, season: null }]);
     });
   });
 });

@@ -1,6 +1,6 @@
-import { includeViewer, rankDescending, windowAround, type RankingWindow } from "./ranking";
+import { rankDescending, windowAround, type RankingWindow } from "./ranking";
 
-/** Street metres a runner has credited: all their cities (all-time board) or this month's new streets (season). */
+/** Street metres a runner has credited, each street once: since the first run (all-time board) or this month (season). */
 export type RunnerMeters = { userId: string; meters: number };
 
 export type RankedRunnerMeters = RunnerMeters & { rank: number };
@@ -20,12 +20,22 @@ export function exploredCommunes(cities: readonly CityMeters[]): number {
   return cities.filter((city) => city.coveredMeters >= EXPLORED_COMMUNE_MIN_METERS).length;
 }
 
-/** The global board: the first `limit` runners by metres plus the viewer, ranked at 0 m when they have no row. */
+/** Below this a board would print 0 m: not enough to be ranked. */
+export const RANKED_MIN_METERS = 10;
+
+/** Runners by metres; one who has run nothing is not ranked (ADR 0101). */
+export function rankByMeters(runners: readonly RunnerMeters[]): RankedRunnerMeters[] {
+  return rankDescending(
+    runners.filter((runner) => runner.meters >= RANKED_MIN_METERS),
+    (runner) => runner.meters,
+  );
+}
+
+/** The first `limit` runners by metres plus the viewer, at 0 m after them when they are not ranked. */
 export function rankRunnersByMeters(
   runners: readonly RunnerMeters[],
   viewerId: string,
   limit: number,
 ): RankingWindow<RankedRunnerMeters> {
-  const ranked = rankDescending(includeViewer(runners, { userId: viewerId, meters: 0 }), (runner) => runner.meters);
-  return windowAround(ranked, viewerId, limit);
+  return windowAround(rankByMeters(runners), { userId: viewerId, meters: 0 }, limit);
 }

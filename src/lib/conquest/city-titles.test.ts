@@ -50,14 +50,21 @@ describe("pickCityTitles", () => {
     expect(titles.keeperUserId).toBeNull();
   });
 
-  it("gives Keeper to the finisher who re-ran the most streets this season", () => {
-    const titles = pickCityTitles(
-      [ada, grace],
-      new Map([
-        ["ada", 100],
-        ["grace", 500],
-      ]),
-    );
-    expect(titles.keeperUserId).toBe("grace");
+  it("gives Keeper to whoever ran the most streets this month, finished city or not", () => {
+    const month = new Map([
+      ["ada", 1_100],
+      ["newcomer", 5_000],
+    ]);
+    expect(pickCityTitles([ada, grace], month).keeperUserId).toBe("newcomer");
+    expect(pickCityTitles([], month)).toEqual({ founderUserId: null, keeperUserId: "newcomer", conquerorUserIds: [] });
+  });
+
+  it("leaves Keeper open under a kilometre, and breaks a tie on id", () => {
+    expect(pickCityTitles([ada], new Map([["ada", 999]])).keeperUserId).toBeNull();
+    const tie = new Map([
+      ["grace", 2_000],
+      ["ada", 2_000],
+    ]);
+    expect(pickCityTitles([], tie).keeperUserId).toBe("ada");
   });
 });

@@ -63,9 +63,14 @@ describe("rankRunnersByMeters", () => {
     expect(window.total).toBe(3);
   });
 
-  it("ranks a viewer with no row last at 0 m", () => {
-    const window = rankRunnersByMeters(field, "me", 10);
+  it("leaves runners at 0 m out, and puts such a viewer past the last place, uncounted", () => {
+    const window = rankRunnersByMeters(
+      [...field, { userId: "idle", meters: 0 }, { userId: "me", meters: 4 }],
+      "me",
+      10,
+    );
     expect(window.you).toEqual({ userId: "me", meters: 0, rank: 4 });
-    expect(window.total).toBe(4);
+    expect(window.total).toBe(3);
+    expect(window.top.map((runner) => runner.userId)).toEqual(["c", "a", "b"]);
   });
 });

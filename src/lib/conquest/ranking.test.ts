@@ -19,9 +19,10 @@ describe("rankRunners", () => {
     ]);
   });
 
-  it("clamps shares and survives an empty city", () => {
+  it("clamps shares, and ranks nobody at 0", () => {
     expect(rankRunners([{ userId: "a", coveredMeters: 2_000 }], 1_000)[0]?.share).toBe(1);
-    expect(rankRunners([{ userId: "a", coveredMeters: 10 }], 0)[0]?.share).toBe(0);
+    expect(rankRunners([{ userId: "a", coveredMeters: 10 }], 0)).toEqual([]);
+    expect(rankRunners([{ userId: "a", coveredMeters: 0 }], 1_000)).toEqual([]);
   });
 });
 
@@ -39,9 +40,9 @@ describe("rankingWindow", () => {
     expect(window.total).toBe(60);
   });
 
-  it("adds a viewer with no ranking row at the end", () => {
+  it("puts a viewer who ran nothing past the last place, without counting them", () => {
     const window = rankingWindow(field, { userId: "me", coveredMeters: 0 }, 1_000, 50);
     expect(window.you).toMatchObject({ userId: "me", rank: 61, share: 0 });
-    expect(window.total).toBe(61);
+    expect(window.total).toBe(60);
   });
 });

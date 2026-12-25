@@ -248,7 +248,13 @@ describe("Postgres repositories", () => {
   });
 
   describe("runner stats and badges", () => {
-    const figures = { uniqueMeters: 12_400, communesExplored: 2, citiesCompleted: 1, seasonId: "2026-12" };
+    const figures = {
+      uniqueMeters: 12_400,
+      communesExplored: 2,
+      citiesCompleted: 1,
+      seasonId: "2026-12",
+      seasonNewMeters: 0,
+    };
 
     it("keeps one stats row per runner, replaced on each refresh", async () => {
       const ada = await linkAthlete(64, "Ada");

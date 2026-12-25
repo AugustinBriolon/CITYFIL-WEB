@@ -13,18 +13,28 @@ const NOW = new Date("2026-12-10T10:00:00Z");
 const RENNES = 7;
 
 function setup(clock: { now: Date } = { now: NOW }) {
-  /** New streets per runner for the month being frozen, as coverage would compute them. */
+  /** Distinct streets per runner for the month being frozen, as coverage would compute them. */
   const monthMeters = new Map<string, number>();
   const repositories = createInMemoryRepositories();
   const conquests = createInMemoryConquestRepository();
   const runnerStats = createInMemoryRunnerStatsRepository();
   const { coverage: base } = createInMemoryCoverageRepository(repositories.activityRows);
+  /** Distinct streets in Rennes this month. */
+  const inRennes = new Map<string, number>();
   const coverage: CoverageRepository = {
     ...base,
+    async listSeasonCoveredMeters(areaIds) {
+      return areaIds.includes(RENNES)
+        ? [...inRennes].map(([userId, meters]) => ({ areaId: RENNES, userId, meters }))
+        : [];
+    },
+    async listProfileCities() {
+      return [{ areaId: RENNES, totalMeters: 180_000 }];
+    },
     async findCityOnProfile(_userId, areaId) {
       return areaId === RENNES ? { name: "Rennes", totalMeters: 180_000 } : null;
     },
-    async listNewStreetMeters() {
+    async listSeasonMeters() {
       return [...monthMeters].map(([userId, meters]) => ({ userId, meters }));
     },
   };
@@ -39,7 +49,7 @@ function setup(clock: { now: Date } = { now: NOW }) {
   async function runner(
     name: string,
     uniqueKm: number,
-    options: { public?: boolean; seasonKm?: number; noStats?: boolean } = {},
+    options: { public?: boolean; seasonKm?: number; newKm?: number; noStats?: boolean } = {},
   ) {
     const user = await repositories.accounts.createWithUser(
       { displayName: name, avatarUrl: null },
@@ -59,11 +69,12 @@ function setup(clock: { now: Date } = { now: NOW }) {
       citiesCompleted: 0,
       seasonId: "2026-12",
       seasonMeters: (options.seasonKm ?? 0) * 1_000,
+      seasonNewMeters: (options.newKm ?? 0) * 1_000,
     });
     return user;
   }
 
-  return { repositories, conquests, runnerStats, service, runner, monthMeters };
+  return { repositories, conquests, runnerStats, service, runner, monthMeters, inRennes };
 }
 
 describe("createRunnerBoardService", () => {
@@ -142,18 +153,21 @@ describe("createRunnerBoardService", () => {
       expect((await world.service.getProfile(ada.id, grace.id))?.wornBadgeId).toBe(`conquest:${RENNES}`);
     });
 
-    it("ranks the season on this month's new streets; a row from an earlier month counts 0", async () => {
-      const ada = await world.runner("Ada", 60, { seasonKm: 4 });
+    it("ranks the month on its own streets, says how many were new, and leaves out a row from an earlier month", async () => {
+      const ada = await world.runner("Ada", 60, { seasonKm: 4, newKm: 1 });
       const grace = await world.runner("Grace", 480, { seasonKm: 9 });
       world.runnerStats.stats.set(grace.id, { ...world.runnerStats.stats.get(grace.id)!, seasonId: "2026-11" });
 
       const board = await world.service.getBoard(ada.id, "season", "everyone", 50);
 
       expect(board.seasonId).toBe("2026-12");
-      expect(board.entries.map((entry) => [entry.isYou, entry.meters])).toEqual([
-        [true, 4_000],
-        [false, 0],
-      ]);
+      expect(board.entries.map((entry) => [entry.isYou, entry.meters])).toEqual([[true, 4_000]]);
+      expect(board).toMatchObject({ total: 1, yourNewMeters: 1_000 });
+      expect((await world.service.getBoard(grace.id, "season", "everyone", 50)).you).toMatchObject({
+        rank: 2,
+        meters: 0,
+      });
+      expect((await world.service.getBoard(ada.id, "alltime", "everyone", 50)).yourNewMeters).toBeNull();
     });
 
     it("keeps an opted-out runner off everyone's board, and gives an opted-out viewer no place", async () => {
@@ -221,6 +235,8 @@ describe("createRunnerBoardService", () => {
       expect(live.seasonId).toBe("2027-02");
       expect(live.seasons).toEqual(["2027-02", "2027-01"]);
 
+      expect(world.conquests.recordedSeasons).toEqual(["2027-01"]);
+
       // Coverage moves on (a late import, a rematch): the frozen month must not.
       world.monthMeters.set(ada.id, 99_000);
       expect(await world.service.freezeSeason("2027-01")).toBe(0);
@@ -269,7 +285,7 @@ describe("createRunnerBoardService", () => {
   describe("getProfile", () => {
     it("opens a public runner's stats, ranks, badges and titles", async () => {
       const ada = await world.runner("Ada", 60);
-      const grace = await world.runner("Grace", 480, { public: true, seasonKm: 9 });
+      const grace = await world.runner("Grace", 480, { public: true, seasonKm: 12, newKm: 9 });
       await world.runnerStats.insertBadgesIfAbsent(
         grace.id,
         ["explorer:250", `conquest:${RENNES}`, "season:2026-12:5"],
@@ -289,8 +305,8 @@ describe("createRunnerBoardService", () => {
         isYou: false,
         isPublic: true,
         displayName: "Grace",
-        stats: { uniqueMeters: 480_000, seasonId: "2026-12", seasonMeters: 9_000 },
-        ranks: { season: { rank: 1, total: 2 }, alltime: { rank: 1, total: 2 } },
+        stats: { uniqueMeters: 480_000, seasonId: "2026-12", seasonMeters: 12_000, seasonNewMeters: 9_000 },
+        ranks: { season: { rank: 1, total: 1 }, alltime: { rank: 1, total: 2 } },
         nextBadges: [
           { family: "explorer", tier: 5, tierCount: 8, threshold: 500, value: 480 },
           { family: "season", tier: 1, tierCount: 3, threshold: 15, value: 9 },
@@ -312,6 +328,17 @@ describe("createRunnerBoardService", () => {
         }),
         expect.objectContaining({ id: "season:2026-12:5", family: "season", tier: 0, seasonId: "2026-12" }),
       ]);
+    });
+
+    it("makes a runner Keeper of a city they never finished", async () => {
+      const ada = await world.runner("Ada", 60);
+      const grace = await world.runner("Grace", 480);
+      world.inRennes.set(ada.id, 6_000).set(grace.id, 5_000);
+
+      expect((await world.service.getProfile(ada.id, ada.id))?.titles).toEqual([
+        { areaId: RENNES, cityName: "Rennes", title: "keeper" },
+      ]);
+      expect((await world.service.getProfile(grace.id, grace.id))?.titles).toEqual([]);
     });
 
     it("shows a runner with no stats yet the first tier of each family", async () => {

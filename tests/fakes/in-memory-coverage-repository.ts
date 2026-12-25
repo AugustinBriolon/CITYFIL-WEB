@@ -98,10 +98,10 @@ export function createInMemoryCoverageRepository(
     async listCityRankings() {
       return [];
     },
-    async sumNewStreetMeters() {
-      return 0;
+    async sumSeasonMeters() {
+      return { meters: 0, newMeters: 0 };
     },
-    async listNewStreetMeters() {
+    async listSeasonMeters() {
       return [];
     },
   };

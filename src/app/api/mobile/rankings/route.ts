@@ -8,7 +8,7 @@ const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 100;
 
 /**
- * The global board on unique street km (ADR 0044): `board=season` (this month's new streets, the default) or
+ * The global board on unique street km (ADR 0044): `board=season` (this month's streets, each once, the default: ADR 0101) or
  * `alltime`; `season=2026-11` reads a past month as it was frozen (the response lists the months available);
  * `scope=rivals` keeps you and your rivals from any city. A line carries a `profileId` only when you may
  * open that profile. Runners who opted out of rankings are never listed.

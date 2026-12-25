@@ -122,36 +122,47 @@ describe("twin carriageways", () => {
     });
     expect(await coverage.findCityOnProfile(runner.id, 999)).toBeNull();
     expect(await coverage.listProfileCities(runner.id)).toEqual([{ areaId: 1002, totalMeters: city!.totalMeters }]);
-    const season = await coverage.listSeasonCoveredMeters(1002, new Date("2000-01-01"), new Date("2100-01-01"));
-    expect(season).toEqual([{ userId: runner.id, meters: expect.any(Number) }]);
+    const season = await coverage.listSeasonCoveredMeters([1002], new Date("2000-01-01"), new Date("2100-01-01"));
+    expect(season).toEqual([{ areaId: 1002, userId: runner.id, meters: expect.closeTo(city!.strictCoveredMeters, 0) }]);
   });
 
-  it("counts a street as new in the month it was first run, twins included, and never again", async () => {
+  it("counts each street once a month, twins included, and starts again the next month", async () => {
     const runner = await runTheSouthCarriageway(9); // the fixture run starts on 2026-09-01
     const [city] = await coverage.listCityCoverage(runner.id);
+    const [september, october, november] = ["2026-09-01", "2026-10-01", "2026-11-01"].map((day) => new Date(day));
 
-    const september = await coverage.sumNewStreetMeters(runner.id, new Date("2026-09-01"), new Date("2026-10-01"));
-    expect(september).toBeCloseTo(city!.strictCoveredMeters, 0);
+    const first = await coverage.sumSeasonMeters(runner.id, september!, october!);
+    expect(first.meters).toBeCloseTo(city!.strictCoveredMeters, 0);
+    expect(first.newMeters).toBe(first.meters);
     // Freezing a month asks for every runner at once: the same figure, and nobody listed for an empty month.
     // Close, not equal: the two queries add the same lengths in an order Postgres is free to choose.
-    expect(await coverage.listNewStreetMeters(new Date("2026-09-01"), new Date("2026-10-01"))).toEqual([
-      { userId: runner.id, meters: expect.closeTo(september, 6) },
+    expect(await coverage.listSeasonMeters(september!, october!)).toEqual([
+      { userId: runner.id, meters: expect.closeTo(first.meters, 6) },
     ]);
-    expect(await coverage.listNewStreetMeters(new Date("2026-10-01"), new Date("2026-11-01"))).toEqual([]);
-    expect(await coverage.sumNewStreetMeters(runner.id, new Date("2026-10-01"), new Date("2026-11-01"))).toBe(0);
+    expect(await coverage.listSeasonMeters(october!, november!)).toEqual([]);
+    expect(await coverage.sumSeasonMeters(runner.id, october!, november!)).toEqual({ meters: 0, newMeters: 0 });
 
     const trace = polyline.encode([
       [RUN_LATITUDE, 2.0005],
       [RUN_LATITUDE, 2.0095],
     ]);
-    const rerun = buildStravaActivity({
-      id: "90",
-      start_date: "2026-10-05T06:30:00Z",
-      map: { summary_polyline: trace },
-    });
-    await activities.upsertMany([toActivityRecord(rerun, runner.id)]);
+    // The same loop twice in October: once on the board, and nothing new in it.
+    for (const day of ["05", "12"]) {
+      const rerun = buildStravaActivity({
+        id: `90${day}`,
+        start_date: `2026-10-${day}T06:30:00Z`,
+        map: { summary_polyline: trace },
+      });
+      await activities.upsertMany([toActivityRecord(rerun, runner.id)]);
+    }
     await coverage.matchPendingActivities({ userId: runner.id });
-    expect(await coverage.sumNewStreetMeters(runner.id, new Date("2026-10-01"), new Date("2026-11-01"))).toBe(0);
+    const again = await coverage.sumSeasonMeters(runner.id, october!, november!);
+    expect(again.meters).toBeCloseTo(first.meters, 0);
+    expect(again.newMeters).toBe(0);
+    expect((await coverage.listSeasonCoveredMeters([1002], october!, november!))[0]!.meters).toBeCloseTo(
+      first.meters,
+      0,
+    );
   });
 
   it("leaves only the other street to plan", async () => {

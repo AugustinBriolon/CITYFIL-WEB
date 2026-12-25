@@ -10,7 +10,8 @@ const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 100;
 
 /**
- * Everyone ranked on one city by share covered (`scope=rivals`: only you and your rivals there); only public
+ * Everyone ranked on one city by share covered, since their first run or, with `board=season`, on this month's distinct
+ * streets (ADR 0101) (`scope=rivals`: only you and your rivals there); only public
  * profiles and your rivals carry a name. Runners who opted out of rankings are never listed.
  */
 export async function GET(request: Request, context: RouteContext) {
@@ -26,7 +27,13 @@ export async function GET(request: Request, context: RouteContext) {
   const scope = parseRankingScope(params.get("scope")) ?? DEFAULT_RANKING_SCOPE;
   const limit = Number.isInteger(requested) ? Math.min(MAX_LIMIT, Math.max(1, requested)) : DEFAULT_LIMIT;
 
-  const ranking = await getServices().conquest.getCityRanking(userOrError.id, areaId, limit, scope);
+  const ranking = await getServices().conquest.getCityRanking(
+    userOrError.id,
+    areaId,
+    limit,
+    scope,
+    params.get("board") === "season" ? "season" : "alltime",
+  );
   if (!ranking) return NextResponse.json({ error: "city_not_on_profile" }, { status: 404 });
   return NextResponse.json(ranking);
 }

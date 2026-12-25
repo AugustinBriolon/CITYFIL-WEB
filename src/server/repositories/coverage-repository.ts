@@ -111,15 +111,19 @@ export type CoverageRepository = {
   getFinishMeters: (userId: string, areaId: number, start?: LngLat, loop?: boolean) => Promise<number | null>;
   /** GPS distance of every run that touched at least one street in the city. */
   sumActivityDistanceInArea: (userId: string, areaId: number) => Promise<number>;
-  /** Unique street metres matched by each runner in the city during [from, to). */
-  listSeasonCoveredMeters: (areaId: number, from: Date, to: Date) => Promise<{ userId: string; meters: number }[]>;
+  /** Metres of distinct streets each runner ran in these cities during [from, to). */
+  listSeasonCoveredMeters: (
+    areaIds: readonly number[],
+    from: Date,
+    to: Date,
+  ) => Promise<{ areaId: number; userId: string; meters: number }[]>;
   /**
-   * Street metres of the runner's cities first hard-covered during [from, to): new streets only, re-runs count for
-   * nothing (the season board of ADR 0044).
+   * The runner's streets during [from, to), each once, in the cities of their profile (ADR 0101), and how many of
+   * those metres they had never run before.
    */
-  sumNewStreetMeters: (userId: string, from: Date, to: Date) => Promise<number>;
-  /** `sumNewStreetMeters` for every runner at once, to freeze a finished month; runners with nothing are absent. */
-  listNewStreetMeters: (from: Date, to: Date) => Promise<{ userId: string; meters: number }[]>;
+  sumSeasonMeters: (userId: string, from: Date, to: Date) => Promise<{ meters: number; newMeters: number }>;
+  /** The metres of `sumSeasonMeters` for every runner, to freeze a finished month; runners with nothing are absent. */
+  listSeasonMeters: (from: Date, to: Date) => Promise<{ userId: string; meters: number }[]>;
   /** One city of the runner's profile, without any coverage maths: its name and street length. */
   findCityOnProfile: (userId: string, areaId: number) => Promise<{ name: string; totalMeters: number } | null>;
   /** Every city of the runner's profile, likewise without coverage maths. */
@@ -155,6 +159,28 @@ export const CREDITED_SEGMENTS_SQL = sql`(
   FROM activity_street_segments AS matched
   JOIN street_segment_twins AS twin ON twin.segment_id = matched.segment_id
 )`;
+
+/**
+ * The streets each runner ran during [from, to), as (user_id, segment_id), twins included and each once: a loop run
+ * twenty times in a month counts once (ADR 0101). The one definition behind every board of the month.
+ * shortcut: reads every runner's runs of the window, fine for thousands of runs a month; filter by city past that.
+ */
+export function streetsRunDuring(from: Date, to: Date, minCoveredShare: number, runs: SQL = sql`true`): SQL {
+  return sql`(
+    WITH ran AS MATERIALIZED (
+      SELECT DISTINCT activities.user_id, matched.segment_id
+      FROM activities
+      JOIN activity_street_segments AS matched ON matched.activity_id = activities.strava_activity_id
+      WHERE activities.start_date >= ${from.toISOString()}::timestamptz
+        AND activities.start_date < ${to.toISOString()}::timestamptz
+        AND matched.covered_share >= ${minCoveredShare}::float8
+        AND ${runs}
+    )
+    SELECT user_id, segment_id FROM ran
+    UNION
+    SELECT ran.user_id, twin.twin_id FROM ran JOIN street_segment_twins AS twin ON twin.segment_id = ran.segment_id
+  )`;
+}
 
 /**
  * Streets reported unreachable are left out altogether: approved for everyone, pending for their reporter.
@@ -379,8 +405,6 @@ export function createCoverageRepository(
    */
   const mapGeoJson = (lines: ReturnType<typeof sql>) =>
     sql`ST_AsGeoJSON(ST_SimplifyPreserveTopology(ST_LineMerge(ST_Collect(${lines})), 0.00001), 5)`;
-
-  const creditedSegments = CREDITED_SEGMENTS_SQL;
 
   /**
    * {@link CREDITED_SEGMENTS_SQL} for one runner, with each run's start date. It starts from the runner's runs and
@@ -969,57 +993,49 @@ export function createCoverageRepository(
       }));
     },
 
-    async listSeasonCoveredMeters(areaId, from, to) {
-      const rows = await database.execute<{ user_id: string; meters: number }>(sql`
-        SELECT activities.user_id,
-               coalesce(sum(segment.length_meters), 0)::float8 AS meters
-        FROM activities
-        JOIN activity_street_segments AS covered ON covered.activity_id = activities.strava_activity_id
-        JOIN street_segments AS segment ON segment.id = covered.segment_id
-        WHERE segment.area_id = ${areaId}
-          AND segment.counts_for_coverage
-          AND activities.start_date >= ${from.toISOString()}::timestamptz
-          AND activities.start_date < ${to.toISOString()}::timestamptz
-        GROUP BY activities.user_id
+    async listSeasonCoveredMeters(areaIds, from, to) {
+      if (areaIds.length === 0) return [];
+      const rows = await database.execute<{ area_id: string; user_id: string; meters: number }>(sql`
+        SELECT segment.area_id, ran.user_id, sum(segment.length_meters)::float8 AS meters
+        FROM ${streetsRunDuring(from, to, rules.minCoveredShare)} AS ran
+        JOIN street_segments AS segment ON segment.id = ran.segment_id AND segment.counts_for_coverage
+        WHERE segment.area_id IN (${sql.join(
+          areaIds.map((areaId) => sql`${areaId}`),
+          sql`, `,
+        )})
+        GROUP BY segment.area_id, ran.user_id
       `);
-      return rows.map((row) => ({ userId: row.user_id, meters: row.meters }));
+      return rows.map((row) => ({ areaId: Number(row.area_id), userId: row.user_id, meters: row.meters }));
     },
 
-    async sumNewStreetMeters(userId, from, to) {
-      const [row] = await database.execute<{ meters: number }>(sql`
-        WITH first_run AS (
+    async sumSeasonMeters(userId, from, to) {
+      const [row] = await database.execute<{ meters: number; new_meters: number }>(sql`
+        WITH run AS (
           SELECT covered.segment_id, min(covered.start_date) AS first_at
           FROM ${creditedSegmentsOf(userId)} AS covered
           WHERE covered.covered_share >= ${rules.minCoveredShare}::float8
+            AND covered.start_date < ${to.toISOString()}::timestamptz
           GROUP BY covered.segment_id
+          HAVING max(covered.start_date) >= ${from.toISOString()}::timestamptz
         )
-        SELECT coalesce(sum(segment.length_meters), 0)::float8 AS meters
-        FROM first_run
-        JOIN street_segments AS segment ON segment.id = first_run.segment_id AND segment.counts_for_coverage
+        SELECT coalesce(sum(segment.length_meters), 0)::float8 AS meters,
+               coalesce(
+                 sum(segment.length_meters) FILTER (WHERE run.first_at >= ${from.toISOString()}::timestamptz), 0
+               )::float8 AS new_meters
+        FROM run
+        JOIN street_segments AS segment ON segment.id = run.segment_id AND segment.counts_for_coverage
         JOIN user_cities ON user_cities.user_id = ${userId} AND user_cities.osm_relation_id = segment.area_id
-        WHERE first_run.first_at >= ${from.toISOString()}::timestamptz
-          AND first_run.first_at < ${to.toISOString()}::timestamptz
       `);
-      return row?.meters ?? 0;
+      return { meters: row?.meters ?? 0, newMeters: row?.new_meters ?? 0 };
     },
 
-    async listNewStreetMeters(from, to) {
+    async listSeasonMeters(from, to) {
       const rows = await database.execute<{ user_id: string; meters: number }>(sql`
-        WITH first_run AS (
-          SELECT activities.user_id, covered.segment_id, min(activities.start_date) AS first_at
-          FROM ${creditedSegments} AS covered
-          JOIN activities ON activities.strava_activity_id = covered.activity_id
-          WHERE covered.covered_share >= ${rules.minCoveredShare}::float8
-          GROUP BY activities.user_id, covered.segment_id
-        )
-        SELECT first_run.user_id, sum(segment.length_meters)::float8 AS meters
-        FROM first_run
-        JOIN street_segments AS segment ON segment.id = first_run.segment_id AND segment.counts_for_coverage
-        JOIN user_cities
-          ON user_cities.user_id = first_run.user_id AND user_cities.osm_relation_id = segment.area_id
-        WHERE first_run.first_at >= ${from.toISOString()}::timestamptz
-          AND first_run.first_at < ${to.toISOString()}::timestamptz
-        GROUP BY first_run.user_id
+        SELECT ran.user_id, sum(segment.length_meters)::float8 AS meters
+        FROM ${streetsRunDuring(from, to, rules.minCoveredShare)} AS ran
+        JOIN street_segments AS segment ON segment.id = ran.segment_id AND segment.counts_for_coverage
+        JOIN user_cities ON user_cities.user_id = ran.user_id AND user_cities.osm_relation_id = segment.area_id
+        GROUP BY ran.user_id
       `);
       return rows.map((row) => ({ userId: row.user_id, meters: row.meters }));
     },

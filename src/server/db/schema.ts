@@ -373,8 +373,9 @@ export const cityConquests = pgTable(
 );
 
 /**
- * A runner's figures for the global board (ADR 0044), refreshed after each coverage match. `season_meters` counts
- * streets first hard-covered during `season_id`; a row from an earlier month reads as 0 for the current season.
+ * A runner's figures for the global board (ADR 0044), refreshed after each coverage match. `season_meters` counts every
+ * street run during `season_id` once, `season_new_meters` those never run before (ADR 0101); a row from an earlier month
+ * reads as 0 for the current season.
  */
 export const runnerStats = pgTable("runner_stats", {
   userId: uuid()
@@ -385,6 +386,7 @@ export const runnerStats = pgTable("runner_stats", {
   citiesCompleted: integer().notNull(),
   seasonId: text().notNull(),
   seasonMeters: doublePrecision().notNull(),
+  seasonNewMeters: doublePrecision().notNull().default(0),
   /** Weeks in a row with a new street, ending at `streakLastWeek`, a UTC Monday (`src/lib/conquest/streak.ts`). */
   streakWeeks: integer().notNull().default(0),
   streakLastWeek: text(),
@@ -476,6 +478,38 @@ export const runnerSeasonResults = pgTable(
     frozenAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [primaryKey({ columns: [table.seasonId, table.userId] })],
+);
+
+/** First of a finished month in a city, kept for good (ADR 0101). */
+export const citySeasonChampions = pgTable(
+  "city_season_champions",
+  {
+    seasonId: text().notNull(),
+    areaId: bigint({ mode: "number" })
+      .notNull()
+      .references(() => areas.osmRelationId, { onDelete: "cascade" }),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    meters: doublePrecision().notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.areaId, table.seasonId] })],
+);
+
+/** First of a finished month in a neighbourhood, from Cityfil's own runs only (ADR 0092). */
+export const zoneSeasonChampions = pgTable(
+  "zone_season_champions",
+  {
+    seasonId: text().notNull(),
+    zoneId: bigint({ mode: "number" })
+      .notNull()
+      .references(() => cityZones.id, { onDelete: "cascade" }),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    meters: doublePrecision().notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.zoneId, table.seasonId] })],
 );
 
 /** One-time link to become rivals on a city. */

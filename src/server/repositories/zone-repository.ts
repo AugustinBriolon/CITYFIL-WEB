@@ -52,12 +52,15 @@ export type ZoneRepository = {
   ) => Promise<{ id: number; areaId: number; name: string; cityName: string; conqueredAt: Date } | null>;
   /** Pairs of these zones that touch, whatever their city. */
   listBorders: (zoneIds: readonly number[]) => Promise<[number, number][]>;
-  /** Distinct street metres each runner ran in each neighbourhood during [from, to), from Cityfil's own runs only. */
-  listSeasonMeters: (
+  /**
+   * Metres of distinct streets each runner ran in each neighbourhood, from Cityfil's own runs only: in all
+   * (`meters`), and during [from, to) (`seasonMeters`).
+   */
+  listRunMeters: (
     areaIds: readonly number[],
     from: Date,
     to: Date,
-  ) => Promise<{ zoneId: number; userId: string; meters: number }[]>;
+  ) => Promise<{ zoneId: number; userId: string; meters: number; seasonMeters: number }[]>;
   /** Mondays (UTC) of the weeks in which the runner ran a street for the first time. */
   listNewStreetWeeks: (userId: string) => Promise<string[]>;
 };
@@ -358,23 +361,45 @@ export function createZoneRepository(database: Database, rules: CoverageRules = 
       return rows.map((row) => [Number(row.one), Number(row.other)]);
     },
 
-    async listSeasonMeters(areaIds, from, to) {
-      const rows = await database.execute<{ zone_id: string; user_id: string; meters: number }>(sql`
-        SELECT zone_id, user_id, sum(length_meters)::float8 AS meters
-        FROM (
-          SELECT DISTINCT street.id, street.zone_id, street.length_meters, activities.user_id
-          FROM street_segments AS street
-          JOIN activity_street_segments AS matched ON matched.segment_id = street.id
-          JOIN activities ON activities.strava_activity_id = matched.activity_id
-          WHERE street.area_id = ANY(${idArray(areaIds)}) AND street.counts_for_coverage AND street.zone_id IS NOT NULL
-            AND matched.covered_share >= ${rules.minCoveredShare}::float8
-            AND activities.source = 'cityfil'
-            AND activities.start_date >= ${from.toISOString()}::timestamptz
-            AND activities.start_date < ${to.toISOString()}::timestamptz
-        ) AS run
-        GROUP BY zone_id, user_id
+    async listRunMeters(areaIds, from, to) {
+      const rows = await database.execute<{
+        zone_id: string;
+        user_id: string;
+        meters: number;
+        season_meters: number;
+      }>(sql`
+        WITH ran AS MATERIALIZED (
+          SELECT activities.user_id, matched.segment_id,
+                 bool_or(activities.start_date >= ${from.toISOString()}::timestamptz
+                         AND activities.start_date < ${to.toISOString()}::timestamptz) AS in_season
+          FROM activities
+          JOIN activity_street_segments AS matched ON matched.activity_id = activities.strava_activity_id
+          WHERE activities.source = 'cityfil' AND matched.covered_share >= ${rules.minCoveredShare}::float8
+          GROUP BY activities.user_id, matched.segment_id
+        ),
+        credited AS (
+          SELECT user_id, segment_id, bool_or(in_season) AS in_season
+          FROM (
+            SELECT user_id, segment_id, in_season FROM ran
+            UNION ALL
+            SELECT ran.user_id, twin.twin_id, ran.in_season
+            FROM ran JOIN street_segment_twins AS twin ON twin.segment_id = ran.segment_id
+          ) AS either
+          GROUP BY user_id, segment_id
+        )
+        SELECT street.zone_id, credited.user_id, sum(street.length_meters)::float8 AS meters,
+               coalesce(sum(street.length_meters) FILTER (WHERE credited.in_season), 0)::float8 AS season_meters
+        FROM credited
+        JOIN street_segments AS street ON street.id = credited.segment_id
+        WHERE street.area_id = ANY(${idArray(areaIds)}) AND street.counts_for_coverage AND street.zone_id IS NOT NULL
+        GROUP BY street.zone_id, credited.user_id
       `);
-      return rows.map((row) => ({ zoneId: Number(row.zone_id), userId: row.user_id, meters: row.meters }));
+      return rows.map((row) => ({
+        zoneId: Number(row.zone_id),
+        userId: row.user_id,
+        meters: row.meters,
+        seasonMeters: row.season_meters,
+      }));
     },
 
     async listNewStreetWeeks(userId) {

@@ -5,6 +5,12 @@ export function isCityComplete(share: number | null | undefined): boolean {
   return share != null && share >= COMPLETE_SHARE;
 }
 
+/**
+ * Street metres in a month before a runner can be first of the month in a city or a neighbourhood: crossing it once is
+ * not keeping it.
+ */
+export const KEEPER_MIN_METERS = 1_000;
+
 export type ConquestRecord = {
   userId: string;
   completedAt: Date;
@@ -45,31 +51,21 @@ export type CityTitles = {
 };
 
 /**
- * Titles for one city. Completing first is Founder (permanent). Later 100%s still
- * compete on efficiency (Conqueror) and on streets re-run this month (Keeper).
+ * Titles for one city. Completing first is Founder (permanent). Later 100%s still compete on efficiency (Conqueror).
+ * Keeper is open to everyone: the most distinct streets run this month, finished city or not (ADR 0101).
  */
 export function pickCityTitles(
   conquests: readonly ConquestRecord[],
   seasonMetersByUser: ReadonlyMap<string, number>,
 ): CityTitles {
-  if (conquests.length === 0) {
-    return { founderUserId: null, keeperUserId: null, conquerorUserIds: [] };
-  }
-
-  const founder = [...conquests].sort(byFounder)[0]!;
+  const founder = [...conquests].sort(byFounder)[0];
   const conquerorUserIds = [...conquests].sort(byConqueror).map((row) => row.userId);
 
-  let keeperUserId: string | null = null;
-  let bestMeters = 0;
-  for (const { userId } of conquests) {
-    const meters = seasonMetersByUser.get(userId) ?? 0;
-    if (meters > bestMeters) {
-      bestMeters = meters;
-      keeperUserId = userId;
-    }
-  }
+  const [keeper] = [...seasonMetersByUser]
+    .filter(([, meters]) => meters >= KEEPER_MIN_METERS)
+    .sort(([oneId, one], [otherId, other]) => other - one || oneId.localeCompare(otherId));
 
-  return { founderUserId: founder.userId, keeperUserId, conquerorUserIds };
+  return { founderUserId: founder?.userId ?? null, keeperUserId: keeper?.[0] ?? null, conquerorUserIds };
 }
 
 function byFounder(a: ConquestRecord, b: ConquestRecord): number {

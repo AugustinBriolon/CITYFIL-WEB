@@ -1,8 +1,23 @@
-import { and, eq, gt, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, sql } from "drizzle-orm";
 
+import { KEEPER_MIN_METERS, type SeasonWindow } from "@/lib/conquest/city-titles";
 import { orderedUserPair } from "@/lib/conquest/visibility";
+import { COVERAGE_RULES } from "@/server/coverage/coverage-rules";
 import type { Database } from "@/server/db/client";
-import { cityConquests, cityInvites, cityRivalries, type CityConquest, type CityInvite } from "@/server/db/schema";
+import {
+  cityConquests,
+  cityInvites,
+  cityRivalries,
+  citySeasonChampions,
+  zoneSeasonChampions,
+  type CityConquest,
+  type CityInvite,
+} from "@/server/db/schema";
+
+import { streetsRunDuring } from "./coverage-repository";
+
+/** Who came first in a city or a neighbourhood during a finished month (ADR 0101). */
+export type SeasonChampion = { seasonId: string; userId: string; meters: number };
 
 export type ConquestRepository = {
   insertConquestIfAbsent: (row: {
@@ -23,6 +38,15 @@ export type ConquestRepository = {
   listRivalries: (userId: string) => Promise<{ areaId: number; rivalId: string }[]>;
   /** Everyone the runner shares a rivalry with, on any city, each once. */
   listAllRivalIds: (userId: string) => Promise<string[]>;
+  /**
+   * Records who came first in every city and neighbourhood during a finished month, among runners in the rankings who
+   * had an account by its end. A place already recorded for that month keeps its champion.
+   */
+  recordSeasonChampions: (season: SeasonWindow, hiddenUserIds: ReadonlySet<string>) => Promise<void>;
+  /** Latest month first. */
+  listCityChampions: (areaId: number) => Promise<SeasonChampion[]>;
+  /** Latest month first. */
+  listZoneChampions: (zoneIds: readonly number[]) => Promise<(SeasonChampion & { zoneId: number })[]>;
 };
 
 export function createConquestRepository(database: Database): ConquestRepository {
@@ -86,6 +110,55 @@ export function createConquestRepository(database: Database): ConquestRepository
         WHERE user_low = ${userId} OR user_high = ${userId}
       `);
       return rows.map((row) => row.other_id);
+    },
+    async recordSeasonChampions({ id, start, end }, hiddenUserIds) {
+      const hidden = sql`ARRAY[${sql.join(
+        [...hiddenUserIds].map((userId) => sql`${userId}`),
+        sql`, `,
+      )}]::uuid[]`;
+      /** The runner with the most distinct streets in each place; `place` is a column of `street_segments`. */
+      const firstIn = (place: ReturnType<typeof sql>, runs?: ReturnType<typeof sql>) => sql`
+        SELECT DISTINCT ON (place) ${id}, place, user_id, meters
+        FROM (
+          SELECT ${place} AS place, ran.user_id, sum(street.length_meters)::float8 AS meters
+          FROM ${streetsRunDuring(start, end, COVERAGE_RULES.minCoveredShare, runs)} AS ran
+          JOIN users ON users.id = ran.user_id AND users.created_at < ${end.toISOString()}::timestamptz
+          JOIN street_segments AS street ON street.id = ran.segment_id AND street.counts_for_coverage
+          WHERE ran.user_id <> ALL(${hidden}) AND ${place} IS NOT NULL
+          GROUP BY ${place}, ran.user_id
+        ) AS run
+        WHERE meters >= ${KEEPER_MIN_METERS}
+        ORDER BY place, meters DESC, user_id
+      `;
+      await database.transaction(async (transaction) => {
+        await transaction.execute(sql`
+          INSERT INTO city_season_champions (season_id, area_id, user_id, meters)
+          ${firstIn(sql`street.area_id`)} ON CONFLICT DO NOTHING
+        `);
+        await transaction.execute(sql`
+          INSERT INTO zone_season_champions (season_id, zone_id, user_id, meters)
+          ${firstIn(sql`street.zone_id`, sql`activities.source = 'cityfil'`)} ON CONFLICT DO NOTHING
+        `);
+      });
+    },
+    async listCityChampions(areaId) {
+      return database
+        .select({
+          seasonId: citySeasonChampions.seasonId,
+          userId: citySeasonChampions.userId,
+          meters: citySeasonChampions.meters,
+        })
+        .from(citySeasonChampions)
+        .where(eq(citySeasonChampions.areaId, areaId))
+        .orderBy(desc(citySeasonChampions.seasonId));
+    },
+    async listZoneChampions(zoneIds) {
+      if (zoneIds.length === 0) return [];
+      return database
+        .select()
+        .from(zoneSeasonChampions)
+        .where(inArray(zoneSeasonChampions.zoneId, [...zoneIds]))
+        .orderBy(desc(zoneSeasonChampions.seasonId));
     },
   };
 }

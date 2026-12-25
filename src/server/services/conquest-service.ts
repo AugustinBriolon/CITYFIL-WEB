@@ -78,13 +78,17 @@ export type CityBoard = {
     founder: NamedRunner | null;
     keeper: NamedRunner | null;
     conquerors: Array<NamedRunner & { completionDistanceMeters: number; rank: number }>;
+    /** First of each finished month, latest first; a null name is a runner the viewer may not see. */
+    champions: Array<{ seasonId: string; meters: number; isYou: boolean; displayName: string | null }>;
   };
 };
 
 /** One line of a city ranking. A private runner has no name, avatar or id: nothing to trace back. */
 export type RankingEntry = {
   rank: number;
+  /** Share of the city's streets, run this month or since the first run depending on the board. */
   share: number;
+  meters: number;
   isYou: boolean;
   /** Set only when the viewer may open that runner's profile, as on the global board (ADR 0044). */
   profileId: string | null;
@@ -106,18 +110,33 @@ export type PublicCityBoard = {
   keeper: PublicTitleHolder | null;
 };
 
+/** The distinct streets of this month, or every street since the first run (ADR 0101). */
+export type CityRankingBoard = "season" | "alltime";
+
 export type CityRanking = {
   areaId: number;
   name: string;
   scope: RankingScope;
+  board: CityRankingBoard;
   total: number;
   entries: RankingEntry[];
-  /** Null when the viewer opted out of rankings: they see the others, never a place of their own. */
+  /**
+   * Null when the viewer opted out of rankings: they see the others, never a place of their own. At 0 m, one place past
+   * the last: not ranked, not in `total`.
+   */
   you: RankingEntry | null;
 };
 
 /** The viewer's place in each of their cities, out of how many runners: everything the Conquest list shows. */
-export type CityRanks = { cities: Array<{ areaId: number; rank: number; total: number }> };
+export type CityRanks = {
+  cities: Array<{
+    areaId: number;
+    rank: number;
+    total: number;
+    /** This month's place; null when they ran no street there yet this month. */
+    season: { rank: number; total: number } | null;
+  }>;
+};
 
 export type InvitePreview = {
   areaId: number;
@@ -155,6 +174,7 @@ export type ConquestService = {
     areaId: number,
     limit: number,
     scope?: RankingScope,
+    board?: CityRankingBoard,
   ) => Promise<CityRanking | null>;
   getCityRanks: (viewerId: string) => Promise<CityRanks>;
   previewScore: (userId: string, areaId: number) => Promise<ScorePreview | null>;
@@ -196,6 +216,13 @@ export function createConquestService({
   now = () => new Date(),
   randomToken = () => randomBytes(16).toString("hex"),
 }: Dependencies): ConquestService {
+  /** This month's runners of these cities, in the shape of the all-time ones. */
+  async function listSeasonRunners(areaIds: readonly number[]) {
+    const season = keeperSeason(now());
+    const rows = await coverage.listSeasonCoveredMeters(areaIds, season.start, season.end);
+    return rows.map(({ areaId, userId, meters }) => ({ areaId, userId, coveredMeters: meters }));
+  }
+
   /**
    * Board figures and badges (ADR 0044). Badges earned by a first history import are stamped with the import's
    * time like any other, and never taken back afterwards.
@@ -207,7 +234,7 @@ export function createConquestService({
     at: Date,
   ) {
     const season = keeperSeason(at);
-    const seasonMeters = await coverage.sumNewStreetMeters(userId, season.start, season.end);
+    const { meters: seasonMeters, newMeters } = await coverage.sumSeasonMeters(userId, season.start, season.end);
     const uniqueMeters = uniqueStreetMeters(cities);
     const communesExplored = exploredCommunes(cities);
     await runnerStats.upsertStats({
@@ -217,11 +244,13 @@ export function createConquestService({
       citiesCompleted: completed.length,
       seasonId: season.id,
       seasonMeters,
+      seasonNewMeters: newMeters,
     });
     const badges = earnedBadges({
       uniqueMeters,
       communesExplored,
-      season: { id: season.id, meters: seasonMeters },
+      // Badges reward discovery: a usual loop run every month earns its place on the board, not a badge (ADR 0101).
+      season: { id: season.id, meters: newMeters },
       completedCities: completed.map((city) => ({ areaId: city.areaId, streetLengthMeters: city.totalMeters })),
     });
     const inserted = await runnerStats.insertBadgesIfAbsent(
@@ -294,7 +323,7 @@ export function createConquestService({
         inviter ? userCities.listByUser(inviter.id) : Promise.resolve([]),
         inviter ? coverage.listCityCoverage(inviter.id) : Promise.resolve([]),
         conquests.listConquestsForArea(invite.areaId),
-        coverage.listSeasonCoveredMeters(invite.areaId, season.start, season.end),
+        coverage.listSeasonCoveredMeters([invite.areaId], season.start, season.end),
         users.listHiddenFromRankingIds(),
       ]);
       const city = cities.find((entry) => entry.osmRelationId === invite.areaId);
@@ -321,20 +350,26 @@ export function createConquestService({
     async getCityBoard(viewerId, areaId) {
       // One pass over the city's runners instead of the full coverage of the viewer, then of each rival.
       const season = keeperSeason(now());
-      const [viewer, city, runners, rivalIds, conquestRows, seasonRows, hidden] = await Promise.all([
+      const [viewer, city, runners, rivalIds, conquestRows, seasonRows, hidden, past] = await Promise.all([
         users.findById(viewerId),
         coverage.findCityOnProfile(viewerId, areaId),
         coverage.listCityRankings([areaId]),
         conquests.listRivalIds(viewerId, areaId),
         conquests.listConquestsForArea(areaId),
-        coverage.listSeasonCoveredMeters(areaId, season.start, season.end),
+        coverage.listSeasonCoveredMeters([areaId], season.start, season.end),
         users.listHiddenFromRankingIds(),
+        conquests.listCityChampions(areaId),
       ]);
       if (!viewer || !city) return null;
       const seasonMeters = new Map(seasonRows.map((row) => [row.userId, row.meters]));
       const titles = visibleCityTitles(conquestRows, seasonRows, hidden);
 
-      const relatedIds = [...new Set([viewerId, ...rivalIds, ...conquestRows.map((row) => row.userId)])];
+      const pastChampions = withoutHidden(past, hidden);
+      const titled = [...conquestRows, ...pastChampions].map((row) => row.userId);
+      // The Keeper need not have finished the city.
+      const relatedIds = [
+        ...new Set([viewerId, ...rivalIds, ...titled, ...(titles.keeperUserId ? [titles.keeperUserId] : [])]),
+      ];
       const profiles = new Map((await users.findByIds(relatedIds)).map((user) => [user.id, user]));
       const rivalSet = new Set(rivalIds);
       const conquestByUser = new Map(conquestRows.map((row) => [row.userId, row]));
@@ -392,16 +427,22 @@ export function createConquestService({
           founder: titles.founderUserId ? toNamed(titles.founderUserId, true) : null,
           keeper: titles.keeperUserId ? toNamed(titles.keeperUserId, true) : null,
           conquerors: hallConquerors.slice(0, 5),
+          champions: pastChampions.map(({ seasonId, userId, meters }) => ({
+            seasonId,
+            meters,
+            isYou: userId === viewerId,
+            displayName: toNamed(userId)?.displayName ?? null,
+          })),
         },
       };
     },
 
-    async getCityRanking(viewerId, areaId, limit, scope = "everyone") {
+    async getCityRanking(viewerId, areaId, limit, scope = "everyone", board = "alltime") {
       // The city alone, and alongside the rest: the viewer's coverage of all their cities was the slowest query
       // here and only served to find this one.
       const [city, allRunners, rivalIds, hidden] = await Promise.all([
         coverage.findCityOnProfile(viewerId, areaId),
-        coverage.listCityRankings([areaId]),
+        board === "season" ? listSeasonRunners([areaId]) : coverage.listCityRankings([areaId]),
         conquests.listRivalIds(viewerId, areaId),
         users.listHiddenFromRankingIds(),
       ]);
@@ -441,6 +482,7 @@ export function createConquestService({
         return {
           rank,
           share,
+          meters: share * city.totalMeters,
           isYou: userId === viewerId,
           profileId: named ? userId : null,
           displayName: named ? profile.displayName : null,
@@ -449,7 +491,15 @@ export function createConquestService({
         };
       };
 
-      return { areaId, name: city.name, scope, total, entries: top.map(toEntry), you: you ? toEntry(you) : null };
+      return {
+        areaId,
+        name: city.name,
+        scope,
+        board,
+        total,
+        entries: top.map(toEntry),
+        you: you ? toEntry(you) : null,
+      };
     },
 
     async getCityRanks(viewerId) {
@@ -461,19 +511,24 @@ export function createConquestService({
       ]);
       // Opted out: no place anywhere, so the Conquest list shows no rank.
       if (hidden.has(viewerId)) return { cities: [] };
-      const runners = withoutHidden(await coverage.listCityRankings(cities.map((city) => city.areaId)), hidden);
-      const runnersIn = new Map<number, typeof runners>();
-      for (const runner of runners) runnersIn.set(runner.areaId, [...(runnersIn.get(runner.areaId) ?? []), runner]);
+      const areaIds = cities.map((city) => city.areaId);
+      const [everRan, ranThisMonth] = (
+        await Promise.all([coverage.listCityRankings(areaIds), listSeasonRunners(areaIds)])
+      ).map((runners) => Map.groupBy(withoutHidden(runners, hidden), (runner) => runner.areaId));
       return {
-        cities: cities.map((city) => {
-          const { you, total } = rankingWindow(
-            runnersIn.get(city.areaId) ?? [],
-            // Only used when the viewer has no credited street there.
-            { userId: viewerId, coveredMeters: 0 },
-            city.totalMeters,
-            0,
-          );
-          return { areaId: city.areaId, rank: you.rank, total };
+        cities: cities.map(({ areaId, totalMeters }) => {
+          const placeAmong = (runners: typeof everRan) => {
+            const { you, total } = rankingWindow(
+              runners?.get(areaId) ?? [],
+              // Only used when the viewer has no credited street there.
+              { userId: viewerId, coveredMeters: 0 },
+              totalMeters,
+              0,
+            );
+            return { rank: you.rank, total };
+          };
+          const season = placeAmong(ranThisMonth);
+          return { areaId, ...placeAmong(everRan), season: season.rank > season.total ? null : season };
         }),
       };
     },
@@ -483,7 +538,7 @@ export function createConquestService({
       const [runners, conquestRows, seasonRows, hidden] = await Promise.all([
         coverage.listCityRankings([areaId]),
         conquests.listConquestsForArea(areaId),
-        coverage.listSeasonCoveredMeters(areaId, season.start, season.end),
+        coverage.listSeasonCoveredMeters([areaId], season.start, season.end),
         users.listHiddenFromRankingIds(),
       ]);
       const titles = visibleCityTitles(conquestRows, seasonRows, hidden);
@@ -526,6 +581,8 @@ export function createConquestService({
         city.totalMeters,
         0,
       );
+      // Nothing run there: not ranked, so no score to show.
+      if (you.share === 0) return null;
       // The link outlives the moment it was shared: a profile turned private later stops naming its owner.
       const isPublic = parseProfileVisibility(runner.profileVisibility) === "public";
       return {

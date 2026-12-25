@@ -1,4 +1,4 @@
-import { keeperSeason } from "@/lib/conquest/city-titles";
+import { KEEPER_MIN_METERS, keeperSeason } from "@/lib/conquest/city-titles";
 import { currentStreak, streakOf } from "@/lib/conquest/streak";
 import {
   canSeeRunner,
@@ -6,7 +6,9 @@ import {
   parseProfileVisibility,
   withoutHidden,
 } from "@/lib/conquest/visibility";
-import { isZoneConquered, largestTerritory, ZONE_CONQUERED_SHARE, ZONE_KEEPER_MIN_METERS } from "@/lib/conquest/zones";
+import type { RankingWindow } from "@/lib/conquest/ranking";
+import { rankRunnersByMeters, type RankedRunnerMeters } from "@/lib/conquest/runner-score";
+import { isZoneConquered, largestTerritory, ZONE_CONQUERED_SHARE } from "@/lib/conquest/zones";
 import type { ConquestRepository } from "@/server/repositories/conquest-repository";
 import type { RunnerStatsRepository } from "@/server/repositories/runner-stats-repository";
 import type { UserRepository } from "@/server/repositories/user-repository";
@@ -26,6 +28,23 @@ export type ConqueredZone = { id: number; areaId: number; name: string; cityName
 /** A title holder. A null name is a runner the viewer may not see: the title stands, not who holds it. */
 export type ZoneTitle = { isYou: boolean; displayName: string | null };
 
+/** Lines of a neighbourhood's board sent with it; further down, only the viewer's own is added. */
+const ZONE_BOARD_LINES = 5;
+
+/** One line of a neighbourhood's board. A runner the viewer may not see has no name, avatar or id. */
+export type ZoneBoardEntry = ZoneTitle & {
+  rank: number;
+  meters: number;
+  profileId: string | null;
+  avatarUrl: string | null;
+};
+
+/**
+ * Sent with the neighbourhood, so tapping one asks nothing more (ADR 0101). `you` is null for a viewer who opted out of
+ * rankings; at 0 m, it comes one place past the last and is not in `total`.
+ */
+export type ZoneBoard = { total: number; entries: ZoneBoardEntry[]; you: ZoneBoardEntry | null };
+
 export type CityZone = {
   id: number;
   name: string;
@@ -40,6 +59,10 @@ export type CityZone = {
   outline: GeoJSON.MultiPolygon | GeoJSON.Polygon | null;
   founder: ZoneTitle | null;
   keeper: (ZoneTitle & { meters: number }) | null;
+  season: ZoneBoard;
+  alltime: ZoneBoard;
+  /** First of each finished month, latest first. */
+  champions: (ZoneTitle & { seasonId: string; meters: number })[];
 };
 
 export type Territory = { zones: number; meters: number };
@@ -72,7 +95,7 @@ export type ZoneService = {
 type Dependencies = {
   zones: ZoneRepository;
   users: Pick<UserRepository, "findByIds" | "listHiddenFromRankingIds">;
-  conquests: Pick<ConquestRepository, "listRivalries">;
+  conquests: Pick<ConquestRepository, "listRivalries" | "listZoneChampions">;
   runnerStats: Pick<RunnerStatsRepository, "saveStreak" | "findStats">;
   now?: () => Date;
 };
@@ -130,19 +153,23 @@ export function createZoneService({
     // Runs older than the split conquered it already: no new run is coming to record it.
     await recordConquered(viewerId, coverage);
     const season = keeperSeason(now());
-    const [outlines, held, seasonRows, hidden, rivalries] = await Promise.all([
+    const [outlines, held, runRows, hidden, rivalries, past] = await Promise.all([
       zones.listOutlines(areaIds),
       zones.listConquests({ areaIds }),
-      zones.listSeasonMeters(areaIds, season.start, season.end),
+      zones.listRunMeters(areaIds, season.start, season.end),
       users.listHiddenFromRankingIds(),
       conquests.listRivalries(viewerId),
+      conquests.listZoneChampions(coverage.map((zone) => zone.id)),
     ]);
-    const ranked = withoutHidden(seasonRows, hidden).filter((row) => row.meters >= ZONE_KEEPER_MIN_METERS);
+    const runners = Map.groupBy(withoutHidden(runRows, hidden), (row) => row.zoneId);
+    const pastChampions = Map.groupBy(withoutHidden(past, hidden), (row) => row.zoneId);
     // Titles are told to others, so they rest on runs Cityfil holds itself.
     const founders = withoutHidden(held, hidden)
       .filter((conquest) => conquest.ownConqueredAt)
       .sort((a, b) => a.ownConqueredAt!.getTime() - b.ownConqueredAt!.getTime() || a.userId.localeCompare(b.userId));
-    const holders = await users.findByIds([...new Set([...ranked, ...founders].map((row) => row.userId))]);
+    const holders = await users.findByIds([
+      ...new Set([viewerId, ...[...runRows, ...founders, ...past].map((row) => row.userId)]),
+    ]);
     const profiles = new Map(holders.map((user) => [user.id, user]));
 
     const title = (userId: string, areaId: number): ZoneTitle => {
@@ -156,12 +183,34 @@ export function createZoneService({
       return { isYou: userId === viewerId, displayName: visible ? (profile?.displayName ?? null) : null };
     };
 
+    const toEntry = ({ userId, rank, meters }: RankedRunnerMeters, areaId: number): ZoneBoardEntry => {
+      const named = title(userId, areaId);
+      const visible = named.displayName !== null;
+      return {
+        ...named,
+        rank,
+        meters,
+        profileId: visible ? userId : null,
+        avatarUrl: visible ? (profiles.get(userId)?.avatarUrl ?? null) : null,
+      };
+    };
+    const toBoard = ({ top, you, total }: RankingWindow<RankedRunnerMeters>, areaId: number): ZoneBoard => ({
+      total,
+      entries: top.map((row) => toEntry(row, areaId)),
+      you: hidden.has(viewerId) ? null : toEntry(you, areaId),
+    });
+
     const byCity = new Map<number, CityZone[]>();
     for (const zone of coverage) {
       const founder = founders.find((conquest) => conquest.zoneId === zone.id);
-      const keeper = ranked
-        .filter((row) => row.zoneId === zone.id)
-        .sort((a, b) => b.meters - a.meters || a.userId.localeCompare(b.userId))[0];
+      const here = runners.get(zone.id) ?? [];
+      const season = rankRunnersByMeters(
+        here.map(({ userId, seasonMeters }) => ({ userId, meters: seasonMeters })),
+        viewerId,
+        ZONE_BOARD_LINES,
+      );
+      const alltime = rankRunnersByMeters(here, viewerId, ZONE_BOARD_LINES);
+      const keeper = season.top.find((row) => row.meters >= KEEPER_MIN_METERS);
       // Kept once earned, even if the streets were imported again since.
       const own = held.find((conquest) => conquest.zoneId === zone.id && conquest.userId === viewerId);
       const list = byCity.get(zone.areaId) ?? [];
@@ -179,6 +228,13 @@ export function createZoneService({
         outline: outlines.get(zone.id) ?? null,
         founder: founder ? title(founder.userId, zone.areaId) : null,
         keeper: keeper ? { ...title(keeper.userId, zone.areaId), meters: keeper.meters } : null,
+        season: toBoard(season, zone.areaId),
+        alltime: toBoard(alltime, zone.areaId),
+        champions: (pastChampions.get(zone.id) ?? []).map(({ userId, seasonId, meters }) => ({
+          ...title(userId, zone.areaId),
+          seasonId,
+          meters,
+        })),
       });
     }
     return byCity;

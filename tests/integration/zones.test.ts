@@ -2,6 +2,7 @@ import polyline from "@mapbox/polyline";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 
+import { seasonOf } from "@/lib/conquest/city-titles";
 import { createActivityRepository } from "@/server/repositories/activity-repository";
 import { createAppleAccountRepository } from "@/server/repositories/apple-account-repository";
 import { createAreaRepository, type AreaImport } from "@/server/repositories/area-repository";
@@ -28,10 +29,11 @@ const zones = createZoneRepository(database);
 const stravaAccounts = createStravaAccountRepository(database);
 const tokens = { accessTokenEncrypted: "access", refreshTokenEncrypted: "refresh", tokenExpiresAt: new Date(0) };
 const NOW = new Date("2026-12-22T10:00:00Z");
+const conquests = createConquestRepository(database);
 const service = createZoneService({
   zones,
   users,
-  conquests: createConquestRepository(database),
+  conquests,
   runnerStats,
   now: () => NOW,
 });
@@ -116,6 +118,7 @@ async function runner(name: string) {
     citiesCompleted: 0,
     seasonId: "2026-12",
     seasonMeters: 0,
+    seasonNewMeters: 0,
   });
   return userId;
 }
@@ -283,6 +286,56 @@ describe("neighbourhoods", () => {
       founder: null,
       keeper: { isYou: true, displayName: "Cleo" },
     });
+  });
+
+  it("carry their board of the month and of all time, each street once", async () => {
+    await areas.replaceArea(city(2, 3));
+    const [ada, bob, idle] = [await runner("Ada"), await runner("Bob"), await runner("Idle")];
+    await users.updateVisibility(bob, "public");
+    await runStreets(ada, [0, 1, 2], { at: new Date("2026-11-20T10:00:00Z") });
+    // The same street twice this month counts once.
+    await runStreets(ada, [0]);
+    await runStreets(ada, [0]);
+    await runStreets(bob, [0, 1]);
+
+    const [zone] = (await service.getCityZones(ada, 2)).zones;
+    const kilometres = (board: typeof zone.season) =>
+      board.entries.map((entry) => [entry.rank, entry.displayName, Math.round(entry.meters / 1_000)]);
+    expect(kilometres(zone!.season)).toEqual([
+      [1, "Bob", 7],
+      [2, "Ada", 4],
+    ]);
+    expect(kilometres(zone!.alltime)).toEqual([
+      [1, "Ada", 11],
+      [2, "Bob", 7],
+    ]);
+    expect(zone!.season).toMatchObject({ total: 2, you: { rank: 2, isYou: true, profileId: ada } });
+
+    const [seen] = (await service.getCityZones(idle, 2)).zones;
+    expect(seen!.season).toMatchObject({ total: 2, you: { rank: 3, meters: 0 } });
+    // Ada is private: her place shows, nothing to trace her by.
+    expect(seen!.season.entries[1]).toMatchObject({ displayName: null, profileId: null, avatarUrl: null });
+    expect(JSON.stringify(seen)).not.toContain(ada);
+  });
+
+  it("keep who came first in a finished month, once, and never a runner out of the rankings", async () => {
+    await areas.replaceArea(city(2, 3));
+    const [ada, bob, cleo] = [await runner("Ada"), await runner("Bob"), await runner("Cleo")];
+    await database.execute(sql`UPDATE users SET created_at = '2026-10-01'`);
+    const november = new Date("2026-11-20T10:00:00Z");
+    await runStreets(ada, [0, 1], { at: november });
+    await runStreets(bob, [0], { at: november });
+    await runStreets(cleo, [0, 1, 2], { at: november });
+    const { id } = (await service.getCityZones(ada, 2)).zones[0]!;
+
+    await conquests.recordSeasonChampions(seasonOf("2026-11")!, new Set([cleo]));
+    await conquests.recordSeasonChampions(seasonOf("2026-11")!, new Set());
+
+    expect(await conquests.listCityChampions(2)).toMatchObject([{ seasonId: "2026-11", userId: ada }]);
+    expect(await conquests.listZoneChampions([id])).toMatchObject([{ seasonId: "2026-11", zoneId: id, userId: ada }]);
+    expect((await service.getCityZones(ada, 2)).zones[0]!.champions).toMatchObject([
+      { seasonId: "2026-11", isYou: true, displayName: "Ada" },
+    ]);
   });
 
   it("count the weeks with a new street, not those that only repeat one", async () => {
