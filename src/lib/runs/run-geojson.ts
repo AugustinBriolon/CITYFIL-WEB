@@ -1,6 +1,8 @@
 import polyline from "@mapbox/polyline";
 import type { Feature, FeatureCollection, LineString, Point, Position } from "geojson";
 
+import { boundsOfPositions } from "@/lib/geo/bounds";
+
 import type { LocateCountry } from "./run-stats";
 import type { RunSummary } from "./run-summary";
 
@@ -169,26 +171,8 @@ function densityFeature(coordinates: Position[], density: number): Feature<LineS
   };
 }
 
-function boundsOfPositions(positions: Position[]): LngLatBounds | null {
-  if (positions.length === 0) return null;
-
-  const longitudes = positions.map(([longitude]) => longitude!);
-  const latitudes = positions.map(([, latitude]) => latitude!);
-  return [
-    [Math.min(...longitudes), Math.min(...latitudes)],
-    [Math.max(...longitudes), Math.max(...latitudes)],
-  ];
-}
-
 export function getTracesBounds(traces: RunTraces): LngLatBounds | null {
   return boundsOfPositions(traces.features.flatMap((trace) => trace.geometry.coordinates));
-}
-
-/** True when a [lng, lat] position sits inside inclusive WGS84 bounds. */
-export function positionInBounds(position: Position, bounds: LngLatBounds): boolean {
-  const [[west, south], [east, north]] = bounds;
-  const [lng, lat] = position;
-  return lng! >= west && lng! <= east && lat! >= south && lat! <= north;
 }
 
 const BOUNDS_EPSILON = 1e-12;

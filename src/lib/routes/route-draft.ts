@@ -1,5 +1,6 @@
 import type { LineString, MultiLineString } from "geojson";
 
+import { boundsOfPositions } from "@/lib/geo/bounds";
 import type { LngLatBounds } from "@/lib/runs/run-geojson";
 
 import type { NewSavedRoute, SavedRoutePlan } from "./saved-route";
@@ -51,12 +52,5 @@ function streetPoints(streets: Streets) {
 
 /** The box the camera fits to show a whole route, or several; null without any point. */
 export function routeBounds(streets: Streets): LngLatBounds | null {
-  const points = streetPoints(streets);
-  if (points.length === 0) return null;
-  const lngs = points.map(([lng]) => lng!);
-  const lats = points.map(([, lat]) => lat!);
-  return [
-    [Math.min(...lngs), Math.min(...lats)],
-    [Math.max(...lngs), Math.max(...lats)],
-  ];
+  return boundsOfPositions(streetPoints(streets));
 }

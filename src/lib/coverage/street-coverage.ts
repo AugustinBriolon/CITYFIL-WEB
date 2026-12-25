@@ -1,5 +1,6 @@
 import type { FeatureCollection, LineString, MultiLineString, Position } from "geojson";
 
+import { boundsOfPositions } from "@/lib/geo/bounds";
 import type { LngLatBounds } from "@/lib/runs/run-geojson";
 
 /**
@@ -62,15 +63,9 @@ function positionsFromGeometry(geometry: LineString | MultiLineString): Position
 
 /** Bounding box of covered street traces for one city, or null if none. */
 export function getCoveredStreetsBounds(streets: CoveredStreets, areaId: number): LngLatBounds | null {
-  const positions = streets.features
-    .filter((feature) => feature.properties.areaId === areaId)
-    .flatMap((feature) => positionsFromGeometry(feature.geometry));
-  if (positions.length === 0) return null;
-
-  const longitudes = positions.map(([longitude]) => longitude!);
-  const latitudes = positions.map(([, latitude]) => latitude!);
-  return [
-    [Math.min(...longitudes), Math.min(...latitudes)],
-    [Math.max(...longitudes), Math.max(...latitudes)],
-  ];
+  return boundsOfPositions(
+    streets.features
+      .filter((feature) => feature.properties.areaId === areaId)
+      .flatMap((feature) => positionsFromGeometry(feature.geometry)),
+  );
 }
