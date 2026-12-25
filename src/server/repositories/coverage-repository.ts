@@ -48,8 +48,6 @@ export type CoverageRepository = {
   measurePendingStreetOffsets: (scope?: { userId: string }) => Promise<number>;
   /** True when at least one run still needs coverage matching (optionally for one user). */
   hasPendingMatch: (scope?: { userId: string }) => Promise<boolean>;
-  /** Forces every run to be matched again, e.g. after a global rules change. */
-  markAllActivitiesPending: () => Promise<void>;
   /**
    * Marks runs that already touched this city so they rematch after its streets are replaced.
    * Must run before `replaceArea` while the old segment rows still exist.
@@ -618,10 +616,6 @@ export function createCoverageRepository(
         );
         return pending.length;
       });
-    },
-
-    async markAllActivitiesPending() {
-      await database.execute(sql`UPDATE activities SET coverage_matched_at = NULL`);
     },
 
     async markActivitiesPendingForArea(areaId) {

@@ -193,7 +193,7 @@ describe("street coverage in PostGIS", () => {
       }
 
       for (let round = 0; round < 5; round++) {
-        await coverage.markAllActivitiesPending();
+        await testDatabase.database.execute(sql`UPDATE activities SET coverage_matched_at = NULL`);
         expect(await matchInLanes(() => coverage.matchPendingActivities({ userId: runner.id }), 20)).toBe(runs);
 
         expect(await coverage.hasPendingMatch({ userId: runner.id })).toBe(false);
@@ -405,7 +405,7 @@ describe("street coverage in PostGIS", () => {
       await recordRun(runner.id, 1, encodeRoute(MAIN_STREET_LATITUDE, 2.001, 2.009));
       await coverage.matchPendingActivities();
 
-      await coverage.markAllActivitiesPending();
+      await testDatabase.database.execute(sql`UPDATE activities SET coverage_matched_at = NULL`);
       expect(await coverage.matchPendingActivities()).toBe(1);
 
       await activities.deleteForUser(runner.id, "1");

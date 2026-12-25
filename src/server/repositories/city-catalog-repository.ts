@@ -15,7 +15,6 @@ export type CatalogCityBoundary = {
 export type CityCatalogRepository = {
   /** Upserts boundary-only cities (no street segments). */
   upsertBoundaries: (cities: CatalogCityBoundary[]) => Promise<number>;
-  listAll: () => Promise<Array<{ osmRelationId: number; name: string; adminLevel: number }>>;
   findContainingPoints: (
     points: LatLon[],
   ) => Promise<Array<{ osmRelationId: number; name: string; pointCount: number }>>;
@@ -26,17 +25,6 @@ const toLineGeoJson = (coordinates: Position[]) => ({ type: "LineString", coordi
 
 export function createCityCatalogRepository(database: Database): CityCatalogRepository {
   return {
-    async listAll() {
-      const rows = await database.execute<{ osm_relation_id: string; name: string; admin_level: number }>(sql`
-        SELECT osm_relation_id, name, admin_level FROM city_catalog ORDER BY name
-      `);
-      return rows.map((row) => ({
-        osmRelationId: Number(row.osm_relation_id),
-        name: row.name,
-        adminLevel: row.admin_level,
-      }));
-    },
-
     async upsertBoundaries(cities) {
       let upserted = 0;
       for (const city of cities) {

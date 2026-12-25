@@ -121,7 +121,6 @@ describe("createCityDetectionService", () => {
       finishTiledImport: vi.fn(async () => ({ segmentCount: 0, streetLengthMeters: 0 })),
     };
     catalog = {
-      listAll: vi.fn(async () => []),
       upsertBoundaries: vi.fn(async () => 0),
       findContainingPoints: vi.fn(async () => []),
       filterPointsOutside: vi.fn(async (points) => points),
