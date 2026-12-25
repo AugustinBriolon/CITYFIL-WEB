@@ -9,6 +9,7 @@ import {
   cityInvites,
   cityRivalries,
   citySeasonChampions,
+  cityZones,
   zoneSeasonChampions,
   type CityConquest,
   type CityInvite,
@@ -45,8 +46,8 @@ export type ConquestRepository = {
   recordSeasonChampions: (season: SeasonWindow, hiddenUserIds: ReadonlySet<string>) => Promise<void>;
   /** Latest month first. */
   listCityChampions: (areaId: number) => Promise<SeasonChampion[]>;
-  /** Latest month first. */
-  listZoneChampions: (zoneIds: readonly number[]) => Promise<(SeasonChampion & { zoneId: number })[]>;
+  /** Those of every neighbourhood of these cities, latest month first. */
+  listZoneChampions: (areaIds: readonly number[]) => Promise<(SeasonChampion & { zoneId: number })[]>;
 };
 
 export function createConquestRepository(database: Database): ConquestRepository {
@@ -152,12 +153,17 @@ export function createConquestRepository(database: Database): ConquestRepository
         .where(eq(citySeasonChampions.areaId, areaId))
         .orderBy(desc(citySeasonChampions.seasonId));
     },
-    async listZoneChampions(zoneIds) {
-      if (zoneIds.length === 0) return [];
+    async listZoneChampions(areaIds) {
       return database
-        .select()
+        .select({
+          seasonId: zoneSeasonChampions.seasonId,
+          zoneId: zoneSeasonChampions.zoneId,
+          userId: zoneSeasonChampions.userId,
+          meters: zoneSeasonChampions.meters,
+        })
         .from(zoneSeasonChampions)
-        .where(inArray(zoneSeasonChampions.zoneId, [...zoneIds]))
+        .innerJoin(cityZones, eq(cityZones.id, zoneSeasonChampions.zoneId))
+        .where(inArray(cityZones.areaId, [...areaIds]))
         .orderBy(desc(zoneSeasonChampions.seasonId));
     },
   };

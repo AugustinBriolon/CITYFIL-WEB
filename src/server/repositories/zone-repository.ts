@@ -20,7 +20,13 @@ export type ZoneCoverage = {
   bounds: [[number, number], [number, number]];
 };
 
-export type ZoneConquest = { userId: string; zoneId: number; conqueredAt: Date; ownConqueredAt: Date | null };
+export type ZoneConquest = {
+  userId: string;
+  zoneId: number;
+  zoneMeters: number;
+  conqueredAt: Date;
+  ownConqueredAt: Date | null;
+};
 
 export type ZoneRepository = {
   /**
@@ -305,21 +311,21 @@ export function createZoneRepository(database: Database, rules: CoverageRules = 
       const rows = await database.execute<{
         user_id: string;
         zone_id: string;
+        zone_meters: number;
         conquered_at: string | Date;
         own_conquered_at: string | Date | null;
       }>(sql`
-        SELECT held.user_id, held.zone_id, held.conquered_at, held.own_conquered_at
+        SELECT held.user_id, held.zone_id, zone.street_length_meters AS zone_meters, held.conquered_at,
+               held.own_conquered_at
         FROM zone_conquests AS held
-        ${
-          "userId" in scope
-            ? sql`WHERE held.user_id = ${scope.userId}`
-            : sql`JOIN city_zones AS zone ON zone.id = held.zone_id WHERE zone.area_id = ANY(${idArray(scope.areaIds)})`
-        }
+        JOIN city_zones AS zone ON zone.id = held.zone_id
+        WHERE ${"userId" in scope ? sql`held.user_id = ${scope.userId}` : sql`zone.area_id = ANY(${idArray(scope.areaIds)})`}
         ORDER BY held.conquered_at, held.zone_id
       `);
       return rows.map((row) => ({
         userId: row.user_id,
         zoneId: Number(row.zone_id),
+        zoneMeters: row.zone_meters,
         conqueredAt: new Date(row.conquered_at),
         ownConqueredAt: row.own_conquered_at ? new Date(row.own_conquered_at) : null,
       }));

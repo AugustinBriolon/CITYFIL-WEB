@@ -230,14 +230,16 @@ export function createRunnerBoardService({
       const liveSeasonId = keeperSeason(now()).id;
       // The month that just closed is frozen by a cron on the 1st; if that run was missed, the first reader does it.
       const justClosed = previousSeason(now()).id;
-      const known = await runnerStats.listFrozenSeasonIds();
-      if (!known.includes(justClosed)) await freezeSeason(justClosed);
+      let frozen = await runnerStats.listFrozenSeasonIds();
+      if (!frozen.includes(justClosed)) {
+        await freezeSeason(justClosed);
+        frozen = await runnerStats.listFrozenSeasonIds();
+      }
       const past = board === "season" && requestedSeasonId !== undefined && requestedSeasonId < liveSeasonId;
       const seasonId = past ? requestedSeasonId : liveSeasonId;
-      const [{ rows, field, hidden, newMeters }, rivalIds, frozen] = await Promise.all([
+      const [{ rows, field, hidden, newMeters }, rivalIds] = await Promise.all([
         past ? frozenField(seasonId) : rankedField(board, seasonId),
         conquests.listAllRivalIds(viewerId),
-        runnerStats.listFrozenSeasonIds(),
       ]);
       const rivalSet = new Set(rivalIds);
       const inScope = field.filter(

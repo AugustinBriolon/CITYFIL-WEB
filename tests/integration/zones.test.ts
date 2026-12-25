@@ -332,7 +332,7 @@ describe("neighbourhoods", () => {
     await conquests.recordSeasonChampions(seasonOf("2026-11")!, new Set());
 
     expect(await conquests.listCityChampions(2)).toMatchObject([{ seasonId: "2026-11", userId: ada }]);
-    expect(await conquests.listZoneChampions([id])).toMatchObject([{ seasonId: "2026-11", zoneId: id, userId: ada }]);
+    expect(await conquests.listZoneChampions([2])).toMatchObject([{ seasonId: "2026-11", zoneId: id, userId: ada }]);
     expect((await service.getCityZones(ada, 2)).zones[0]!.champions).toMatchObject([
       { seasonId: "2026-11", isYou: true, displayName: "Ada" },
     ]);
