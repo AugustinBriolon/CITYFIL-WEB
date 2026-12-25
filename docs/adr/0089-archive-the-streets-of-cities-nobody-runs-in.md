@@ -25,6 +25,9 @@ at $0.35 per GB-month, and Neon's free plan stops at 0.5 GB per project.
   (their twins with them) and marks it, in one transaction.
 - Before its streets go, everything its pages show (figures, street map, the three loops) is computed once more and
   kept in the bucket for good (`freeze`, ADR 0088). A city whose pages could not be kept keeps its streets.
+- `areas.archived_street_count` (migration 0040) keeps how many named streets the city had, written in that transaction.
+  The hub, the sitemap, the département pages, the rankings and the generator only list a city from 20 named streets on
+  (`MIN_STREETS_TO_INDEX`), and an archived city has none left to count. It is cleared with the mark.
 - An archived city counts as not imported (`hasStreetsImported`, `enqueueMissing`): a runner's run there queues it,
   and its import, which writes the row again, clears the mark. When an import completes, what its pages kept is
   dropped (`forgetCityPages`), so they show the new streets.
@@ -41,3 +44,18 @@ at $0.35 per GB-month, and Neon's free plan stops at 0.5 GB per project.
   gone until it is imported again.
 - `pnpm osm:import-city` (local, without the bucket) imports a city again without dropping its frozen pages: they keep
   the old figures until the next import through the queue.
+
+## Amendment, 25 December 2026
+
+The first version kept no street count. `citySelect` counted an archived city's segments, found none, and the city left
+the hub, the sitemap, its département page and the generator: on 24 December the hub listed 188 cities, against 684 on
+13 December, while the pages themselves still answered. Their loops left the sitemap with them.
+
+- Cities archived before migration 0040 get their count from their frozen page, through
+  `GET /api/internal/cron/backfill-archived-street-counts`, run by hand with the cron secret. It writes nothing without
+  `write=1`, only ever fills an empty count, and leaves the streets archived. The steps are in
+  [the runbook](../runbooks/list-archived-cities-again.md).
+- An archive job delivered twice no longer freezes the pages of a city whose streets are already gone.
+- Parks and watersides are not read for an archived city: they are measured on its streets.
+- `PUBLIC_CACHE_VERSION` must not be bumped while cities are archived: frozen pages are found under it, and their streets
+  are no longer there to compute them again.
