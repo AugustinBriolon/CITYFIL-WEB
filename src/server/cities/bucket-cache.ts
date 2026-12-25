@@ -2,6 +2,7 @@ import type { StreetBucket } from "@/server/streets/bound-city-street-files";
 
 /**
  * Bump when a cached value changes shape: a value written by an older deploy is read by the new one (ADR 0088).
+ * Archived cities' frozen pages are found under it and cannot be computed again: move them first (ADR 0089).
  */
 export const PUBLIC_CACHE_VERSION = 1;
 
@@ -15,6 +16,8 @@ export type CacheBucket = StreetBucket & { delete: (key: string) => Promise<unkn
 export type CachedLoader<A extends unknown[], R> = ((...args: A) => Promise<R>) & {
   /** Computes the value now and keeps it until forgotten; false without a bucket to keep it in. */
   freeze: (...args: A) => Promise<boolean>;
+  /** The value kept for good, or undefined: never computes one. */
+  frozen: (...args: A) => Promise<R | undefined>;
   /** Drops the kept value, frozen or not, so the next read computes it. */
   forget: (...args: A) => Promise<void>;
 };
@@ -52,19 +55,19 @@ export function createBucketCache({ findBucket, fallback, now = Date.now }: Depe
       await bucket.put(key, new TextEncoder().encode(JSON.stringify(stored)));
     }
 
+    async function read(bucket: CacheBucket, key: string) {
+      const file = await bucket.get(key);
+      return file ? (JSON.parse(new TextDecoder().decode(await file.arrayBuffer())) as Stored<R>) : null;
+    }
+
     async function load(...args: A): Promise<R> {
       const bucket = findBucket();
       if (!bucket) return withoutBucket(...args);
       const key = bucketCacheKey(name, args);
-      const stored = await bucket
-        .get(key)
-        .then(async (file) =>
-          file ? (JSON.parse(new TextDecoder().decode(await file.arrayBuffer())) as Stored<R>) : null,
-        )
-        .catch((error: unknown) => {
-          console.warn(`Public cache unreadable: ${key}`, error);
-          return null;
-        });
+      const stored = await read(bucket, key).catch((error: unknown) => {
+        console.warn(`Public cache unreadable: ${key}`, error);
+        return null;
+      });
       if (stored && (stored.frozen || now() - stored.storedAt < maxAgeSeconds * 1000)) return stored.value;
       const value = await compute(...args);
       await store(bucket, key, { storedAt: now(), value }).catch((error: unknown) =>
@@ -83,6 +86,11 @@ export function createBucketCache({ findBucket, fallback, now = Date.now }: Depe
           frozen: true,
         });
         return true;
+      },
+      async frozen(...args: A) {
+        const bucket = findBucket();
+        const stored = bucket && (await read(bucket, bucketCacheKey(name, args)));
+        return stored?.frozen ? stored.value : undefined;
       },
       async forget(...args: A) {
         await findBucket()?.delete(bucketCacheKey(name, args));

@@ -5,7 +5,9 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createActivityRepository } from "@/server/repositories/activity-repository";
 import { createAreaRepository, type AreaImport } from "@/server/repositories/area-repository";
 import { createCityImportQueueRepository } from "@/server/repositories/city-import-queue-repository";
+import { createCityPlaceRepository } from "@/server/repositories/city-place-repository";
 import { createCoverageRepository } from "@/server/repositories/coverage-repository";
+import { createPublicCityRepository } from "@/server/repositories/public-city-repository";
 import { createStravaAccountRepository } from "@/server/repositories/strava-account-repository";
 import { toActivityRecord } from "@/server/strava/run-activity";
 
@@ -20,6 +22,8 @@ const importQueue = createCityImportQueueRepository(database);
 const coverage = createCoverageRepository(database);
 const activities = createActivityRepository(database);
 const accounts = createStravaAccountRepository(database);
+const publicCities = createPublicCityRepository(database);
+const cityPlaces = createCityPlaceRepository(database);
 
 /** A 0.01° square town at `west`, crossed by one street along its middle. */
 function town(osmRelationId: number, west: number): AreaImport {
@@ -133,5 +137,55 @@ describe("archiving the streets of cities nobody runs in", () => {
       await database.$client`SELECT streets_archived_at FROM areas WHERE osm_relation_id = ${NOBODY.osmRelationId}`;
     expect(row!.streets_archived_at).toBeNull();
     expect(await segmentCount(NOBODY.osmRelationId)).toBeGreaterThan(0);
+  });
+
+  it("lists an archived city exactly as before, then with its new streets once imported again", async () => {
+    const before = await publicCities.listCities();
+    expect(before).toHaveLength(4);
+    expect(before.every((city) => city.streetCount === 1)).toBe(true);
+
+    await areas.archiveCityStreets(NOBODY.osmRelationId);
+    expect(await publicCities.listCities()).toEqual(before);
+
+    const [mainStreet] = NOBODY.streets;
+    const newStreet = {
+      osmWayId: 999,
+      name: "New Street",
+      highway: "residential",
+      coordinates: mainStreet!.coordinates.map(([lng, lat]) => [lng!, lat! + 0.002]),
+    };
+    await areas.replaceArea({ ...NOBODY, streets: [mainStreet!, newStreet] });
+    const slug = await publicCities.slugOf(NOBODY.osmRelationId);
+    await expect(publicCities.findBySlug(slug!)).resolves.toMatchObject({ streetCount: 2 });
+    const [row] =
+      await database.$client`SELECT archived_street_count FROM areas WHERE osm_relation_id = ${NOBODY.osmRelationId}`;
+    expect(row!.archived_street_count).toBeNull();
+  });
+
+  it("gives a city archived without its street count the one found, once, and leaves its streets archived", async () => {
+    await areas.archiveCityStreets(NOBODY.osmRelationId);
+    await database.execute(sql`UPDATE areas SET archived_street_count = NULL`);
+    const slug = await publicCities.slugOf(NOBODY.osmRelationId);
+    await expect(publicCities.findBySlug(slug!)).resolves.toMatchObject({ streetCount: 0 });
+
+    const page = { after: 0, limit: 10 };
+    await expect(areas.listArchivedWithoutStreetCount(page)).resolves.toEqual([
+      { osmRelationId: NOBODY.osmRelationId, slug },
+    ]);
+    await expect(areas.listArchivedWithoutStreetCount({ ...page, after: NOBODY.osmRelationId })).resolves.toEqual([]);
+
+    await expect(areas.storeArchivedStreetCount(NOBODY.osmRelationId, 42)).resolves.toBe(true);
+    await expect(areas.storeArchivedStreetCount(NOBODY.osmRelationId, 7)).resolves.toBe(false);
+    await expect(areas.storeArchivedStreetCount(RUN_IN.osmRelationId, 7)).resolves.toBe(false);
+    await expect(areas.listArchivedWithoutStreetCount(page)).resolves.toEqual([]);
+    await expect(publicCities.findBySlug(slug!)).resolves.toMatchObject({ streetCount: 42 });
+    await expect(areas.hasStreetsImported(NOBODY.osmRelationId)).resolves.toBe(false);
+  });
+
+  it("does not read the places of an archived city: there is no street left to measure them on", async () => {
+    const waiting = async () => (await cityPlaces.listPending(10)).map(({ areaId }) => areaId);
+    expect(await waiting()).toContain(NOBODY.osmRelationId);
+    await areas.archiveCityStreets(NOBODY.osmRelationId);
+    expect(await waiting()).not.toContain(NOBODY.osmRelationId);
   });
 });

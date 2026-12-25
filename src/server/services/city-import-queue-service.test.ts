@@ -46,6 +46,8 @@ function harness({
     hasStreetsImported: vi.fn(async () => imported),
     listArchivableCities: vi.fn(async () => []),
     archiveCityStreets: vi.fn(async () => false),
+    listArchivedWithoutStreetCount: vi.fn(async () => []),
+    storeArchivedStreetCount: vi.fn(async () => false),
     findAreasContainingPoints: vi.fn(async () => []),
     filterPointsOutsideAreas: vi.fn(async (points) => points),
     rebuildTwins: vi.fn(async () => 0),

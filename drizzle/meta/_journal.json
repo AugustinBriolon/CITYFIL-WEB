@@ -281,6 +281,13 @@
       "when": 1798800000000,
       "tag": "0039_worn_badge",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1798900000000,
+      "tag": "0040_archived_street_count",
+      "breakpoints": true
     }
   ]
 }

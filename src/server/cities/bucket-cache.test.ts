@@ -110,6 +110,17 @@ describe("bucket cache", () => {
     expect(compute).toHaveBeenCalledTimes(2);
   });
 
+  it("gives a frozen value, never one merely kept, and computes none", async () => {
+    const { load, compute } = setUp(memoryBucket());
+
+    await load("paris");
+    expect(await load.frozen("paris")).toBeUndefined();
+    expect(await load.frozen("lyon")).toBeUndefined();
+    await load.freeze("paris");
+    expect(await load.frozen("paris")).toMatchObject({ slug: "paris" });
+    expect(compute).toHaveBeenCalledTimes(2);
+  });
+
   it("cannot freeze without a bucket", async () => {
     const { load } = setUp(undefined);
     expect(await load.freeze("paris")).toBe(false);

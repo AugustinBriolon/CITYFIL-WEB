@@ -99,6 +99,13 @@ export type AreaRepository = {
    * when a runner arrived in between.
    */
   archiveCityStreets: (osmRelationId: number) => Promise<boolean>;
+  /** Cities archived before their street count was kept with them, by id, from the first past `after`. */
+  listArchivedWithoutStreetCount: (page: {
+    after: number;
+    limit: number;
+  }) => Promise<{ osmRelationId: number; slug: string | null }[]>;
+  /** Keeps the street count of such a city; false when it has one already or is no longer archived. */
+  storeArchivedStreetCount: (osmRelationId: number, streetCount: number) => Promise<boolean>;
   /** Unique imported cities whose boundary contains at least one of the points, with hit counts. */
   findAreasContainingPoints: (
     points: LatLon[],
@@ -220,6 +227,12 @@ function archivableSql(areaId: SQL) {
   )`;
 }
 
+/** Distinct named streets of a city that count for coverage, from the segments it holds. */
+export const namedStreetCountSql = (areaId: SQL) => sql`(
+  SELECT count(DISTINCT segment.name) FROM street_segments AS segment
+  WHERE segment.area_id = ${areaId} AND segment.counts_for_coverage AND segment.name IS NOT NULL
+)::int`;
+
 function upsertBoundarySql(area: AreaBoundary) {
   const boundaryLines = JSON.stringify(area.boundaryLines.map(toLineGeoJson));
   return sql`
@@ -230,7 +243,7 @@ function upsertBoundarySql(area: AreaBoundary) {
     FROM jsonb_array_elements(${boundaryLines}::jsonb) AS line
     ON CONFLICT (osm_relation_id) DO UPDATE
     SET name = excluded.name, admin_level = excluded.admin_level, boundary = excluded.boundary,
-        streets_archived_at = NULL, updated_at = now()
+        streets_archived_at = NULL, archived_street_count = NULL, updated_at = now()
   `;
 }
 
@@ -419,12 +432,30 @@ export function createAreaRepository(
           FROM areas AS area WHERE area.osm_relation_id = ${osmRelationId} FOR UPDATE
         `);
         if (!area?.archivable) return false;
+        await transaction.execute(sql`
+          UPDATE areas SET streets_archived_at = now(), archived_street_count = ${namedStreetCountSql(sql`${osmRelationId}`)}
+          WHERE osm_relation_id = ${osmRelationId}
+        `);
         await transaction.execute(sql`DELETE FROM street_segments WHERE area_id = ${osmRelationId}`);
-        await transaction.execute(
-          sql`UPDATE areas SET streets_archived_at = now() WHERE osm_relation_id = ${osmRelationId}`,
-        );
         return true;
       });
+    },
+    async listArchivedWithoutStreetCount({ after, limit }) {
+      const rows = await database.execute<{ osm_relation_id: string; slug: string | null }>(sql`
+        SELECT osm_relation_id, slug FROM areas
+        WHERE streets_archived_at IS NOT NULL AND archived_street_count IS NULL AND osm_relation_id > ${after}
+        ORDER BY osm_relation_id
+        LIMIT ${limit}
+      `);
+      return rows.map((row) => ({ osmRelationId: Number(row.osm_relation_id), slug: row.slug }));
+    },
+    async storeArchivedStreetCount(osmRelationId, streetCount) {
+      const rows = await database.execute(sql`
+        UPDATE areas SET archived_street_count = ${streetCount}
+        WHERE osm_relation_id = ${osmRelationId} AND streets_archived_at IS NOT NULL AND archived_street_count IS NULL
+        RETURNING osm_relation_id
+      `);
+      return rows.length > 0;
     },
     async findAreasContainingPoints(points) {
       if (points.length === 0) return [];

@@ -6,6 +6,7 @@ import type { CityStreetFiles } from "@/server/streets/city-street-files";
 import type { Position } from "geojson";
 
 import { planOuting, type PlanSegment } from "@/lib/coverage/run-plan-route";
+import { namedStreetCountSql } from "@/server/repositories/area-repository";
 import {
   CREDITED_SEGMENTS_SQL,
   loadPlanSegments,
@@ -98,9 +99,9 @@ const toPublicCity = (row: CityRow): PublicCity => ({
 const citySelect = (where: ReturnType<typeof sql>) => sql`
   SELECT area.osm_relation_id::float8 AS area_id, area.slug, area.name, area.insee_code, area.country_code,
          area.street_length_meters, area.updated_at,
-         (SELECT count(DISTINCT segment.name) FROM street_segments AS segment
-          WHERE segment.area_id = area.osm_relation_id AND segment.counts_for_coverage
-            AND segment.name IS NOT NULL)::int AS street_count,
+         -- An archived city's streets are gone: the count kept with it stands for them (ADR 0089).
+         CASE WHEN area.streets_archived_at IS NULL THEN ${namedStreetCountSql(sql`area.osm_relation_id`)}
+              ELSE coalesce(area.archived_street_count, 0) END AS street_count,
          (SELECT count(*) FROM user_cities WHERE user_cities.osm_relation_id = area.osm_relation_id)::int AS runner_count
   FROM areas AS area
   WHERE area.slug IS NOT NULL AND area.street_length_meters > 0 AND ${where}

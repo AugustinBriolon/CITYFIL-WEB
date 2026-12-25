@@ -31,6 +31,10 @@ export async function GET(request: Request) {
 
 async function archive(osmRelationId: number) {
   const { areas, publicCities } = getServices();
+  // A job delivered twice must not freeze the pages of a city already archived: they would show no street.
+  if (!(await areas.hasStreetsImported(osmRelationId))) {
+    return Response.json({ city: osmRelationId, archived: false, why: "its streets are not stored" });
+  }
   const slug = await publicCities.slugOf(osmRelationId);
   if (slug && !(await freezeCityPages(slug, osmRelationId))) {
     return Response.json({ city: osmRelationId, archived: false, why: "no bucket to keep its pages" }, { status: 503 });

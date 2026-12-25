@@ -19,7 +19,7 @@ export type CityPlaceRepository = {
   replace: (areaId: number, shapes: readonly PlaceShape[]) => Promise<void>;
   /** A city's places, unsorted. */
   list: (areaId: number) => Promise<CityPlace[]>;
-  /** Cities with a page whose places were never read, the largest first. */
+  /** Cities with a page and their streets whose places were never read, the largest first: places are measured on them. */
   listPending: (limit: number) => Promise<{ areaId: number; name: string }[]>;
 };
 
@@ -94,6 +94,7 @@ export function createCityPlaceRepository(database: Database): CityPlaceReposito
       const rows = await database.execute<{ area_id: number; name: string }>(sql`
         SELECT osm_relation_id::float8 AS area_id, name FROM areas
         WHERE slug IS NOT NULL AND street_length_meters > 0 AND places_imported_at IS NULL
+          AND streets_archived_at IS NULL
         ORDER BY street_length_meters DESC
         LIMIT ${limit}
       `);

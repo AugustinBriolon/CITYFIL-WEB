@@ -190,6 +190,11 @@ export const areas = pgTable(
      * Its pages are kept frozen in the bucket, and a runner's arrival imports it again.
      */
     streetsArchivedAt: timestamp({ withTimezone: true }),
+    /**
+     * Named streets the city had when it was archived: they can no longer be counted, and a city page is only listed
+     * from a number of them on (ADR 0037). Null while its streets are stored.
+     */
+    archivedStreetCount: integer(),
     ...timestamps,
   },
   (table) => [index().using("gist", table.boundary)],
