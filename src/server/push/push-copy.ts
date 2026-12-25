@@ -127,7 +127,7 @@ export function badgeEarnedCopy(badge: HeadlineBadge, others: number, locale: st
       return fr
         ? {
             title: `🏅 Badge de saison : ${badge.figure} km`,
-            body: `${badge.figure} km de rues nouvelles ce mois-ci. Continue !${more}`,
+            body: `${badge.figure} km de nouvelles rues ce mois-ci. Continue !${more}`,
           }
         : {
             title: `🏅 Season badge: ${badge.figure} km`,
@@ -136,6 +136,6 @@ export function badgeEarnedCopy(badge: HeadlineBadge, others: number, locale: st
     case "communes":
       return fr
         ? { title: `🏅 Badge Communes : ${badge.figure}`, body: `Tu as couru dans ${badge.figure} communes.${more}` }
-        : { title: `🏅 Communes badge: ${badge.figure}`, body: `You have run in ${badge.figure} communes.${more}` };
+        : { title: `🏅 Towns badge: ${badge.figure}`, body: `You have run in ${badge.figure} towns.${more}` };
   }
 }
