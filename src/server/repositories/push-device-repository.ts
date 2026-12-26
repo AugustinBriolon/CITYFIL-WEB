@@ -16,6 +16,10 @@ export type PushDeviceRepository = {
   register: (userId: string, device: PushDevice) => Promise<void>;
   unregister: (userId: string, token: string) => Promise<void>;
   listForUser: (userId: string) => Promise<PushDevice[]>;
+  /** Everyone who can be notified, each once. */
+  listRunnerIds: () => Promise<string[]>;
+  /** True for the first caller only: an announcement to everyone goes out once. */
+  claimAnnouncement: (id: string) => Promise<boolean>;
   /** APNs said the token is gone (app deleted, notifications turned off for good). */
   forget: (token: string) => Promise<void>;
 };
@@ -44,6 +48,16 @@ export function createPushDeviceRepository(database: Database): PushDeviceReposi
       return database.execute<PushDevice>(sql`
         SELECT token, topic, environment, locale FROM push_devices WHERE user_id = ${userId}
       `);
+    },
+    async listRunnerIds() {
+      const rows = await database.execute<{ user_id: string }>(sql`SELECT DISTINCT user_id FROM push_devices`);
+      return rows.map((row) => row.user_id);
+    },
+    async claimAnnouncement(id) {
+      const rows = await database.execute(sql`
+        INSERT INTO announcements (id) VALUES (${id}) ON CONFLICT DO NOTHING RETURNING id
+      `);
+      return rows.length > 0;
     },
     async forget(token) {
       await database.execute(sql`DELETE FROM push_devices WHERE token = ${token}`);

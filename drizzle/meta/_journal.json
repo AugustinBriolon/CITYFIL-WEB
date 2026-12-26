@@ -295,6 +295,13 @@
       "when": 1799000000000,
       "tag": "0041_monthly_boards",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1799100000000,
+      "tag": "0042_names_and_announcements",
+      "breakpoints": true
     }
   ]
 }

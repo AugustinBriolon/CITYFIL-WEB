@@ -47,6 +47,8 @@ const timestamps = {
 export const users = pgTable("users", {
   id: uuid().primaryKey().defaultRandom(),
   displayName: text().notNull(),
+  /** The runner picked `displayName` themselves: signing in with Strava again must not put theirs back (ADR 0103). */
+  nameChosen: boolean().notNull().default(false),
   avatarUrl: text(),
   /** Public profiles appear on a city's hall of fame; private ones only to invited rivals. */
   profileVisibility: text().notNull().default("private"),
@@ -605,6 +607,12 @@ export const storeTaps = pgTable(
   },
   (table) => [primaryKey({ columns: [table.day, table.source, table.locale] })],
 );
+
+/** What was announced to every runner, by id ("start:2027-01"): a job delivered twice announces it once (ADR 0103). */
+export const announcements = pgTable("announcements", {
+  id: text().primaryKey(),
+  announcedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+});
 
 /** Devices that accepted notifications, one row per APNs token. */
 export const pushDevices = pgTable(

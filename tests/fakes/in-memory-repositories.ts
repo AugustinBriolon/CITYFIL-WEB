@@ -28,7 +28,16 @@ export function createInMemoryRepositories() {
     },
     async updateProfile(userId, profile) {
       const user = userRows.get(userId);
-      if (user) userRows.set(userId, { ...user, ...profile });
+      if (!user) return;
+      userRows.set(userId, {
+        ...user,
+        ...profile,
+        displayName: user.nameChosen ? user.displayName : profile.displayName,
+      });
+    },
+    async chooseName(userId, displayName) {
+      const user = userRows.get(userId);
+      if (user) userRows.set(userId, { ...user, displayName, nameChosen: true });
     },
     async updateVisibility(userId, profileVisibility) {
       const user = userRows.get(userId);
@@ -100,6 +109,7 @@ export function createInMemoryRepositories() {
     const user: User = {
       id: `user-${nextUserNumber++}`,
       ...profile,
+      nameChosen: false,
       profileVisibility: "private",
       appearInRankings: true,
       rankingScope: "everyone",

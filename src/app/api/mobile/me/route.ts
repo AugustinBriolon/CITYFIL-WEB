@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { DEFAULT_RANKING_SCOPE, parseProfileVisibility, parseRankingScope } from "@/lib/conquest/visibility";
+import { parseRunnerName } from "@/lib/account/runner-name";
 import { toCoverageShare } from "@/lib/coverage/street-coverage";
 import { isNextResponse, requireMobileUser } from "@/server/mobile/request-auth";
 import { mobileSyncProgress, mobileSyncState } from "@/server/mobile/sync-state";
@@ -29,6 +30,7 @@ export async function GET(request: Request) {
     user: {
       id: userOrError.id,
       displayName: userOrError.displayName,
+      nameChosen: userOrError.nameChosen,
       avatarUrl: userOrError.avatarUrl,
       profileVisibility: userOrError.profileVisibility,
       appearInRankings: userOrError.appearInRankings,
@@ -58,6 +60,7 @@ export async function GET(request: Request) {
 
 const patchSchema = z
   .object({
+    displayName: z.string().max(200).optional(),
     profileVisibility: z.enum(["public", "private"]).optional(),
     // Expo tokens are about 40 characters: the bound only stops a client storing megabytes on its user row.
     expoPushToken: z.string().min(8).max(200).nullable().optional(),
@@ -67,7 +70,7 @@ const patchSchema = z
   })
   .refine((value) => Object.values(value).some((field) => field !== undefined));
 
-/** Update visibility, ranking preferences, the badge worn (null takes it off) and/or the Expo push token used when analysis finishes in the background. */
+/** Update the name picked, visibility, ranking preferences, the badge worn (null takes it off) and/or the Expo push token used when analysis finishes in the background. */
 export async function PATCH(request: Request) {
   const userOrError = await requireMobileUser(request);
   if (isNextResponse(userOrError)) return userOrError;
@@ -76,11 +79,14 @@ export async function PATCH(request: Request) {
   if (!parsed.success) return NextResponse.json({ error: "invalid_body" }, { status: 400 });
 
   const services = getServices();
-  // First, as the only change that can be refused: nothing else is saved when it is.
+  const name = parsed.data.displayName === undefined ? undefined : parseRunnerName(parsed.data.displayName);
+  // First, as the changes that can be refused: nothing else is saved when one is.
+  if (name === null) return NextResponse.json({ error: "name_refused" }, { status: 422 });
   if (parsed.data.wornBadgeId !== undefined) {
     const held = await services.runnerStats.wearBadge(userOrError.id, parsed.data.wornBadgeId);
     if (!held) return NextResponse.json({ error: "badge_not_held" }, { status: 409 });
   }
+  if (name) await services.users.chooseName(userOrError.id, name);
   if (parsed.data.profileVisibility) {
     const visibility = parseProfileVisibility(parsed.data.profileVisibility);
     if (!visibility) return NextResponse.json({ error: "invalid_body" }, { status: 400 });

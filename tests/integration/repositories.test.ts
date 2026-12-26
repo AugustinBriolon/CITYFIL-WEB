@@ -329,6 +329,27 @@ describe("Postgres repositories", () => {
       expect(await runnerStats.listFrozenSeasonIds()).toEqual(["2026-11"]);
     });
 
+    it("announces a month to everyone once, however many jobs ask at the same time", async () => {
+      const claims = await Promise.all([1, 2, 3].map(() => pushDevices.claimAnnouncement("start:2027-01")));
+
+      expect(claims.filter(Boolean)).toHaveLength(1);
+      expect(await pushDevices.claimAnnouncement("final:2026-12")).toBe(true);
+    });
+
+    it("keeps the name a runner picked when Strava sends theirs again", async () => {
+      const ada = await linkAthlete(70, "Ada Lovelace");
+      await users.updateProfile(ada.id, { displayName: "Ada King", avatarUrl: null });
+      expect((await users.findById(ada.id))?.displayName).toBe("Ada King");
+
+      await users.chooseName(ada.id, "La Comtesse");
+      await users.updateProfile(ada.id, { displayName: "Ada King", avatarUrl: "https://photo.test/ada.jpg" });
+      expect(await users.findById(ada.id)).toMatchObject({
+        displayName: "La Comtesse",
+        nameChosen: true,
+        avatarUrl: "https://photo.test/ada.jpg",
+      });
+    });
+
     it("lists every runner's row for the board", async () => {
       const ada = await linkAthlete(67, "Ada");
       const bob = await linkAthlete(68, "Bob");

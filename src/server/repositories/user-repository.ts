@@ -7,7 +7,10 @@ import { usageEvents, users, type User } from "@/server/db/schema";
 export type UserRepository = {
   findById: (userId: string) => Promise<User | undefined>;
   findByIds: (userIds: readonly string[]) => Promise<User[]>;
+  /** What Strava says of the runner. A name they picked themselves stays. */
   updateProfile: (userId: string, profile: Pick<User, "displayName" | "avatarUrl">) => Promise<void>;
+  /** The name the runner picked, already checked by `parseRunnerName`. */
+  chooseName: (userId: string, displayName: string) => Promise<void>;
   updateVisibility: (userId: string, profileVisibility: User["profileVisibility"]) => Promise<void>;
   updateRankingPreferences: (
     userId: string,
@@ -47,8 +50,17 @@ export function createUserRepository(database: Database): UserRepository {
       const unique = [...new Set(userIds)];
       return database.query.users.findMany({ where: inArray(users.id, unique) });
     },
-    async updateProfile(userId, profile) {
-      await database.update(users).set(profile).where(eq(users.id, userId));
+    async updateProfile(userId, { displayName, avatarUrl }) {
+      await database
+        .update(users)
+        .set({
+          avatarUrl,
+          displayName: sql`CASE WHEN ${users.nameChosen} THEN ${users.displayName} ELSE ${displayName} END`,
+        })
+        .where(eq(users.id, userId));
+    },
+    async chooseName(userId, displayName) {
+      await database.update(users).set({ displayName, nameChosen: true }).where(eq(users.id, userId));
     },
     async updateVisibility(userId, profileVisibility) {
       await database.update(users).set({ profileVisibility }).where(eq(users.id, userId));

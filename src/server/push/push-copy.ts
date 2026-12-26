@@ -83,6 +83,41 @@ export function passedCopy(pass: { name: string | null; city: string; rank: numb
       };
 }
 
+/** "Janvier" / "January": the month a season id names, ready to open a sentence. */
+function monthName(seasonId: string, locale: string): string {
+  const name = new Intl.DateTimeFormat(isFrench(locale) ? "fr" : "en", { month: "long", timeZone: "UTC" }).format(
+    new Date(`${seasonId}-01T00:00:00Z`),
+  );
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+/** The 1st: every board starts again, so anyone can lead. */
+export function monthStartedCopy(seasonId: string, locale: string): PushCopy {
+  const month = monthName(seasonId, locale);
+  return isFrench(locale)
+    ? { title: "🏁 Nouveau mois, tout le monde à 0", body: `${month} commence. Cours une rue et prends la tête.` }
+    : { title: "🏁 New month, everyone's at 0", body: `${month} starts now. Run a street and take the lead.` };
+}
+
+/** The 8th, once the month is final: where the runner finished. */
+export function monthFinishedCopy(
+  result: { seasonId: string; rank: number; total: number; meters: number },
+  locale: string,
+): PushCopy {
+  const month = monthName(result.seasonId, locale);
+  const emoji = result.rank === 1 ? "👑" : "🏆";
+  const distance = formatPushDistance(result.meters, locale);
+  return isFrench(locale)
+    ? {
+        title: `${emoji} ${month} : ${place(result.rank, locale)} place sur ${result.total}`,
+        body: `Le mois est terminé. Tu as couru ${distance} de rues.`,
+      }
+    : {
+        title: `${emoji} ${month}: ${place(result.rank, locale)} of ${result.total}`,
+        body: `The month is over. You ran ${distance} of streets.`,
+      };
+}
+
 /** A neighbourhood taken, and how many more came with it in the same refresh. */
 export function zoneConqueredCopy(zone: { name: string; cityName: string }, others: number, locale: string): PushCopy {
   const fr = isFrench(locale);
