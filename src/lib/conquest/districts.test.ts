@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { compassNames, groupDistricts, type District } from "./districts";
+import { compassNames, DISTRICT_MAX_METERS, groupDistricts, splitLargeZone, type District } from "./districts";
 
 const at = (name: string, meters: number, x: number, y = 0): District => ({ name, meters, center: [x, y] });
 const names = (groups: { name: string }[]) => groups.map((group) => group.name).sort();
@@ -61,6 +61,70 @@ describe("groupDistricts", () => {
       { name: "Roquette Sud", members: [0, 1, 2] },
       { name: "Roquette Nord", members: [3, 4, 5] },
     ]);
+  });
+});
+
+describe("splitLargeZone", () => {
+  const streets = (count: number, meters: number) =>
+    Array.from({ length: count }, (_, index) => ({ east: index * 100, north: index % 2, meters }));
+
+  it("leaves a place within reach whole", () => {
+    expect(splitLargeZone("Le Paradis", streets(4, 5_000))).toMatchObject([
+      { name: "Le Paradis", members: [0, 1, 2, 3] },
+    ]);
+  });
+
+  it("cuts one district into halves of equal length across its longer side, each named by where it lies", () => {
+    const parts = splitLargeZone("Le Paradis", streets(8, 5_000));
+
+    expect(parts.map(({ name, members }) => [name, members])).toEqual([
+      ["Le Paradis Ouest", [0, 1, 2, 3]],
+      ["Le Paradis Est", [4, 5, 6, 7]],
+    ]);
+    expect(parts[0]!.box.east).toBe(parts[1]!.box.west);
+  });
+
+  it("cuts a town across, not across the one long road that leaves it", () => {
+    const road = [5_000, 10_000].map((north) => ({ east: 0, north, meters: 5_000 }));
+    const parts = splitLargeZone("Le Paradis", [...streets(12, 2_500), ...road]);
+
+    expect(parts.map((part) => part.box.north)).toEqual([Infinity, Infinity]);
+    expect(parts.map((part) => part.name)).toEqual(["Le Paradis Ouest", "Le Paradis Est"]);
+  });
+
+  it("goes on until every part is within reach, keeping every street once and every name apart", () => {
+    const all = Array.from({ length: 1_300 }, (_, index) => ({
+      east: (index % 37) * 100,
+      north: Math.floor(index / 37) * 100,
+      meters: 100,
+    }));
+    const parts = splitLargeZone("Causses-Dourbie", all);
+
+    expect(parts.flatMap(({ members }) => members).sort((a, b) => a - b)).toEqual(all.map((_, index) => index));
+    expect(parts.every(({ members }) => members.length * 100 <= DISTRICT_MAX_METERS)).toBe(true);
+    expect(new Set(parts.map(({ name }) => name)).size).toBe(parts.length);
+    for (const { box, members } of parts) {
+      for (const { east, north } of members.map((index) => all[index]!)) {
+        expect(east >= box.west && east < box.east && north >= box.south && north < box.north).toBe(true);
+      }
+    }
+  });
+
+  it("gives letters to a name that says a side already", () => {
+    const named = (name: string) => splitLargeZone(name, streets(8, 5_000)).map((part) => part.name);
+
+    expect(named("Millau Ouest")).toEqual(["Millau Ouest A", "Millau Ouest B"]);
+    expect(named("Est")).toEqual(["Est A", "Est B"]);
+    expect(named("Yaiza Sud-Ouest 1")).toEqual(["Yaiza Sud-Ouest 1A", "Yaiza Sud-Ouest 1B"]);
+  });
+
+  it("keeps streets that all lie on one spot together", () => {
+    expect(
+      splitLargeZone(
+        "Quai",
+        Array.from({ length: 3 }, () => ({ east: 0, north: 0, meters: 9_000 })),
+      ),
+    ).toHaveLength(1);
   });
 });
 

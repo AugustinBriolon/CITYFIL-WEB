@@ -192,6 +192,43 @@ describe("neighbourhoods", () => {
     expect(known.map((zone) => Math.round(zone.totalMeters / 1_000))).toEqual([15, 15]);
   });
 
+  it("cut a district too large for one win, its outline close to the streets, never one already conquered", async () => {
+    await areas.replaceArea({ ...city(1, 8), inseeCode: "92035" });
+    // Two districts, one of six streets (22 km); the city reaches no further than its streets here.
+    const band = (code: string, name: string, from: number, to: number) =>
+      sql`(${code}, '92035', ${name}, ST_Multi(ST_MakeEnvelope(${WEST}, ${SOUTH + from * ROW_DEGREES}, ${WEST + LAST_COLUMN}, ${SOUTH + to * ROW_DEGREES}, 4326)))`;
+    await database.execute(sql`
+      INSERT INTO districts (code, insee_code, name, boundary)
+      VALUES ${band("1", "Le Paradis", 0, 6)}, ${band("2", "Vieille Ville", 6, 8)}
+    `);
+    const ada = await runner("Ada");
+
+    const { zones: cut } = await service.getCityZones(ada, 1);
+    expect(cut.map((zone) => zone.name).sort()).toEqual(["Le Paradis Est", "Le Paradis Ouest", "Vieille Ville"]);
+    expect(cut.every((zone) => zone.outline && zone.totalMeters <= 20_000)).toBe(true);
+    expect(cut.reduce((sum, zone) => sum + zone.totalMeters, 0)).toBeCloseTo(8 * 3_725, -3);
+    expect(await zones.listBorders(cut.map((zone) => zone.id))).toHaveLength(3);
+    expect(await zones.splitLargeZones(1)).toBe(0);
+
+    // One as large, from before the rule: cut when nobody holds it, left alone otherwise.
+    const whole = async () => {
+      await database.execute(sql`DELETE FROM city_zones`);
+      const [made] = await database.execute<{ id: string }>(sql`
+        INSERT INTO city_zones (area_id, name, center, boundary, street_length_meters)
+        SELECT osm_relation_id, 'Le Bourg', ST_PointOnSurface(boundary), boundary, street_length_meters
+        FROM areas WHERE osm_relation_id = 1 RETURNING id
+      `);
+      await database.execute(sql`UPDATE street_segments SET zone_id = ${made!.id}::bigint WHERE area_id = 1`);
+      return Number(made!.id);
+    };
+    await whole();
+    expect(await zones.splitLargeZones(1)).toBe(1);
+    expect((await service.getCityZones(ada, 1)).zones).toHaveLength(2);
+    const held = await whole();
+    await zones.recordConquests(ada, [{ zoneId: held, conqueredAt: NOW, own: true }], NOW);
+    expect(await zones.splitLargeZones(1)).toBe(0);
+  });
+
   it("are cut ahead for runners' cities, then read all at once, the same as city by city", async () => {
     await areas.replaceArea(city(1, 8));
     await areas.replaceArea(city(2, 3, SOUTH + 1));

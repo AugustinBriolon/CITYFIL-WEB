@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 
-import { compassNames, groupDistricts } from "@/lib/conquest/districts";
+import { compassNames, DISTRICT_MAX_METERS, groupDistricts, splitLargeZone } from "@/lib/conquest/districts";
 import { ZONE_CONQUERED_SHARE, zoneCount } from "@/lib/conquest/zones";
 import { STREAK_MIN_NEW_METERS } from "@/lib/conquest/streak";
 import { COVERAGE_RULES, type CoverageRules } from "@/server/coverage/coverage-rules";
@@ -34,6 +34,11 @@ export type ZoneRepository = {
    * the neighbourhoods already there, so a conquest never moves. Costs one query when there is nothing to do.
    */
   ensureZones: (areaId: number) => Promise<void>;
+  /**
+   * Cuts what is still too large for one win, unless a runner conquered it: a conquest never moves. Returns how many
+   * neighbourhoods were cut (ADR 0104).
+   */
+  splitLargeZones: (areaId: number) => Promise<number>;
   /** Cities where the runner covered streets that have no neighbourhood yet, most covered first. */
   listAreasToZone: (userId: string, limit: number) => Promise<number[]>;
   /** The runner's cities already cut into neighbourhoods. */
@@ -80,6 +85,11 @@ const middle = sql`ST_LineInterpolatePoint(street.path, 0.5)`;
 const withoutZone = sql`NOT EXISTS (SELECT 1 FROM city_zones AS placed WHERE placed.id = street.zone_id)`;
 /** Commune outlines share their points in OSM; this only forgives rounding. */
 const TOUCH_DEGREES = 0.00005;
+/** Where Web Mercator ends, for a part with no neighbour on that side. */
+const MERCATOR_EDGE = 20_037_508;
+/** Streets of one place this far apart, twice over, are drawn as one; the outline then stays this close to them. */
+const OUTLINE_REACH_METERS = 300;
+const OUTLINE_MARGIN_METERS = 150;
 
 const idArray = (ids: readonly number[]) =>
   sql`ARRAY[${sql.join(
@@ -112,7 +122,7 @@ export function createZoneRepository(database: Database, rules: CoverageRules = 
     async ensureZones(areaId) {
       await database.transaction(async (transaction) => {
         // Two runners opening the same city must not split it twice.
-        await transaction.execute(sql`SELECT pg_advisory_xact_lock(92, hashint8(${areaId}::bigint))`);
+        await lockCity(transaction, areaId);
         const [state] = await transaction.execute<{ to_place: boolean; zoned: boolean }>(sql`
           SELECT EXISTS (
                    SELECT 1 FROM street_segments AS street
@@ -148,17 +158,16 @@ export function createZoneRepository(database: Database, rules: CoverageRules = 
           ) AS nearest
           WHERE placed.id = nearest.id
         `);
-        await transaction.execute(sql`
-          UPDATE city_zones AS zone SET street_length_meters = coalesce(measured.meters, 0), updated_at = now()
-          FROM city_zones AS listed
-          LEFT JOIN (
-            SELECT zone_id, sum(length_meters) AS meters FROM street_segments
-            WHERE area_id = ${areaId} AND counts_for_coverage GROUP BY zone_id
-          ) AS measured ON measured.zone_id = listed.id
-          WHERE zone.id = listed.id AND listed.area_id = ${areaId}
-        `);
+        await measureZones(transaction, areaId);
+        if (!state.zoned) await splitLarge(transaction, areaId);
       });
     },
+
+    splitLargeZones: (areaId) =>
+      database.transaction(async (transaction) => {
+        await lockCity(transaction, areaId);
+        return splitLarge(transaction, areaId);
+      }),
 
     async listAreasToZone(userId, limit) {
       const rows = await database.execute<{ area_id: string }>(sql`
@@ -422,6 +431,76 @@ export function createZoneRepository(database: Database, rules: CoverageRules = 
       return rows.map((row) => row.week);
     },
   };
+}
+
+const lockCity = (transaction: Executor, areaId: number) =>
+  transaction.execute(sql`SELECT pg_advisory_xact_lock(92, hashint8(${areaId}::bigint))`);
+
+async function measureZones(transaction: Executor, areaId: number): Promise<void> {
+  await transaction.execute(sql`
+    UPDATE city_zones AS zone SET street_length_meters = coalesce(measured.meters, 0), updated_at = now()
+    FROM city_zones AS listed
+    LEFT JOIN (
+      SELECT zone_id, sum(length_meters) AS meters FROM street_segments
+      WHERE area_id = ${areaId} AND counts_for_coverage GROUP BY zone_id
+    ) AS measured ON measured.zone_id = listed.id
+    WHERE zone.id = listed.id AND listed.area_id = ${areaId}
+  `);
+}
+
+/** Each part takes its streets, and an outline that follows them: a town's woods are nobody's neighbourhood. */
+async function splitLarge(transaction: Executor, areaId: number): Promise<number> {
+  const large = await transaction.execute<{ id: string; name: string }>(sql`
+    SELECT zone.id, zone.name FROM city_zones AS zone
+    WHERE zone.area_id = ${areaId} AND zone.street_length_meters > ${DISTRICT_MAX_METERS}::float8
+      AND NOT EXISTS (SELECT 1 FROM zone_conquests AS held WHERE held.zone_id = zone.id)
+    ORDER BY zone.id
+  `);
+  let cut = 0;
+  for (const zone of large) {
+    const streets = await transaction.execute<{ id: string; east: number; north: number; meters: number }>(sql`
+      SELECT street.id, ST_X(${flat(middle)})::float8 AS east, ST_Y(${flat(middle)})::float8 AS north,
+             street.length_meters::float8 AS meters
+      FROM street_segments AS street
+      WHERE street.area_id = ${areaId} AND street.zone_id = ${zone.id}::bigint AND street.counts_for_coverage
+      ORDER BY street.id
+    `);
+    const parts = splitLargeZone(zone.name, streets);
+    if (parts.length < 2) continue;
+    for (const { name, box, members } of parts) {
+      const ids = JSON.stringify(members.map((index) => streets[index]!.id));
+      const edge = (value: number) => Math.max(-MERCATOR_EDGE, Math.min(MERCATOR_EDGE, value));
+      await transaction.execute(sql`
+        WITH mine AS (SELECT value::bigint AS id FROM jsonb_array_elements_text(${ids}::jsonb)),
+        around AS (
+          -- Wide enough to close the gaps between streets, then drawn back in. A piece of street is 50 m at most:
+          -- its middle draws the same outline as the line, in a tenth of the time.
+          SELECT ST_Buffer(ST_Buffer(ST_Collect(${middle})::geography, ${OUTLINE_REACH_METERS}::float8, 3),
+                           ${OUTLINE_MARGIN_METERS - OUTLINE_REACH_METERS}::float8, 3)::geometry AS shape
+          FROM mine JOIN street_segments AS street ON street.id = mine.id
+        ),
+        made AS (
+          INSERT INTO city_zones (area_id, name, center, boundary)
+          SELECT ${areaId}, ${name}, ST_PointOnSurface(part.shape), part.shape
+          FROM (
+            SELECT ST_Multi(ST_CollectionExtract(ST_Intersection(
+                     ST_Intersection(whole.boundary, ST_MakeValid(around.shape)),
+                     ST_Transform(ST_MakeEnvelope(${edge(box.west)}::float8, ${edge(box.south)}::float8,
+                                                  ${edge(box.east)}::float8, ${edge(box.north)}::float8, 3857), 4326)
+                   ), 3)) AS shape
+            FROM city_zones AS whole CROSS JOIN around WHERE whole.id = ${zone.id}::bigint
+          ) AS part
+          RETURNING id
+        )
+        UPDATE street_segments AS placed SET zone_id = made.id
+        FROM made CROSS JOIN mine WHERE placed.id = mine.id
+      `);
+    }
+    await transaction.execute(sql`DELETE FROM city_zones WHERE id = ${zone.id}::bigint`);
+    cut += 1;
+  }
+  if (cut > 0) await measureZones(transaction, areaId);
+  return cut;
 }
 
 /** A city too small to cut is its own neighbourhood. */
