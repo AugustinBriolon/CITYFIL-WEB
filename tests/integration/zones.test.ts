@@ -294,19 +294,25 @@ describe("neighbourhoods", () => {
     expect((await zones.listConquests({ userId: ada })).length).toBe(3);
   });
 
-  it("give titles from Cityfil's own runs only, to runners in the rankings, unnamed when private", async () => {
+  it("rank every run, and give Founder from Cityfil's own, to runners in the rankings, unnamed when private", async () => {
     await areas.replaceArea(city(2, 3));
     const [ada, bob, cleo] = [await runner("Ada"), await runner("Bob"), await runner("Cleo")];
     await runStreets(ada, [0, 1, 2], { source: "strava" });
     await service.refreshForUser(ada);
 
-    // Ada's comes from Strava: hers to see, no title for anyone to read.
+    // Ada's runs come from Strava: she leads the neighbourhood, and founds nothing.
     expect((await service.getCityZones(ada, 2)).zones[0]).toMatchObject({
       share: expect.closeTo(1, 9),
       founder: null,
-      keeper: null,
+      keeper: { isYou: true },
+      season: { total: 1, you: { rank: 1 } },
+      alltime: { total: 1, you: { rank: 1 } },
     });
-    expect((await service.getCityZones(bob, 2)).zones[0]).toMatchObject({ founder: null, keeper: null });
+    expect((await service.getCityZones(bob, 2)).zones[0]).toMatchObject({
+      founder: null,
+      keeper: { isYou: false, displayName: null },
+    });
+    await users.updateRankingPreferences(ada, { appearInRankings: false });
 
     await runStreets(bob, [0, 1, 2]);
     await service.refreshForUser(bob);

@@ -439,7 +439,7 @@ export const zoneConquests = pgTable(
       .notNull()
       .references(() => cityZones.id, { onDelete: "cascade" }),
     conqueredAt: timestamp({ withTimezone: true }).notNull(),
-    /** When runs Cityfil holds itself were enough: only then does it count for a title others see. */
+    /** When runs Cityfil holds itself were enough: only then does it count for the Founder title. */
     ownConqueredAt: timestamp({ withTimezone: true }),
   },
   (table) => [primaryKey({ columns: [table.userId, table.zoneId] }), index().on(table.zoneId)],
@@ -498,7 +498,7 @@ export const citySeasonChampions = pgTable(
   (table) => [primaryKey({ columns: [table.areaId, table.seasonId] })],
 );
 
-/** First of a finished month in a neighbourhood, from Cityfil's own runs only (ADR 0092). */
+/** First of a finished month in a neighbourhood (ADR 0105). */
 export const zoneSeasonChampions = pgTable(
   "zone_season_champions",
   {

@@ -118,11 +118,11 @@ export function createConquestRepository(database: Database): ConquestRepository
         sql`, `,
       )}]::uuid[]`;
       /** The runner with the most distinct streets in each place; `place` is a column of `street_segments`. */
-      const firstIn = (place: ReturnType<typeof sql>, runs?: ReturnType<typeof sql>) => sql`
+      const firstIn = (place: ReturnType<typeof sql>) => sql`
         SELECT DISTINCT ON (place) ${id}, place, user_id, meters
         FROM (
           SELECT ${place} AS place, ran.user_id, sum(street.length_meters)::float8 AS meters
-          FROM ${streetsRunDuring(start, end, COVERAGE_RULES.minCoveredShare, runs)} AS ran
+          FROM ${streetsRunDuring(start, end, COVERAGE_RULES.minCoveredShare)} AS ran
           JOIN users ON users.id = ran.user_id AND users.created_at < ${end.toISOString()}::timestamptz
           JOIN street_segments AS street ON street.id = ran.segment_id AND street.counts_for_coverage
           WHERE ran.user_id <> ALL(${hidden}) AND ${place} IS NOT NULL
@@ -138,7 +138,7 @@ export function createConquestRepository(database: Database): ConquestRepository
         `);
         await transaction.execute(sql`
           INSERT INTO zone_season_champions (season_id, zone_id, user_id, meters)
-          ${firstIn(sql`street.zone_id`, sql`activities.source = 'cityfil'`)} ON CONFLICT DO NOTHING
+          ${firstIn(sql`street.zone_id`)} ON CONFLICT DO NOTHING
         `);
       });
     },

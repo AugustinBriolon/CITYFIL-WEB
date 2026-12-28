@@ -14,7 +14,7 @@ export type ZoneCoverage = {
   totalMeters: number;
   coveredMeters: number;
   strictCoveredMeters: number;
-  /** Fully covered by runs Cityfil holds itself, the only ones other runners may be told about (ADR 0092). */
+  /** Fully covered by runs Cityfil holds itself, the only ones a Founder title rests on (ADR 0092). */
   ownStrictCoveredMeters: number;
   center: [number, number];
   bounds: [[number, number], [number, number]];
@@ -64,8 +64,8 @@ export type ZoneRepository = {
   /** Pairs of these zones that touch, whatever their city. */
   listBorders: (zoneIds: readonly number[]) => Promise<[number, number][]>;
   /**
-   * Metres of distinct streets each runner ran in each neighbourhood, from Cityfil's own runs only: in all
-   * (`meters`), and during [from, to) (`seasonMeters`).
+   * Metres of distinct streets each runner ran in each neighbourhood: in all (`meters`), and during [from, to)
+   * (`seasonMeters`). Every run counts, Strava's included, as on a city's board (ADR 0105).
    */
   listRunMeters: (
     areaIds: readonly number[],
@@ -383,31 +383,30 @@ export function createZoneRepository(database: Database, rules: CoverageRules = 
         meters: number;
         season_meters: number;
       }>(sql`
-        WITH ran AS MATERIALIZED (
-          SELECT activities.user_id, matched.segment_id,
-                 bool_or(activities.start_date >= ${from.toISOString()}::timestamptz
-                         AND activities.start_date < ${to.toISOString()}::timestamptz) AS in_season
-          FROM activities
-          JOIN activity_street_segments AS matched ON matched.activity_id = activities.strava_activity_id
-          WHERE activities.source = 'cityfil' AND matched.covered_share >= ${rules.minCoveredShare}::float8
-          GROUP BY activities.user_id, matched.segment_id
+        -- From the streets to their runs: from the runs, every runner's whole history is read for one city.
+        WITH here AS MATERIALIZED (
+          SELECT id, zone_id, length_meters FROM street_segments
+          WHERE area_id = ANY(${idArray(areaIds)}) AND counts_for_coverage AND zone_id IS NOT NULL
+        ),
+        reached AS (
+          SELECT id AS run_id, id FROM here
+          UNION ALL
+          SELECT twin.segment_id, here.id FROM here JOIN street_segment_twins AS twin ON twin.twin_id = here.id
         ),
         credited AS (
-          SELECT user_id, segment_id, bool_or(in_season) AS in_season
-          FROM (
-            SELECT user_id, segment_id, in_season FROM ran
-            UNION ALL
-            SELECT ran.user_id, twin.twin_id, ran.in_season
-            FROM ran JOIN street_segment_twins AS twin ON twin.segment_id = ran.segment_id
-          ) AS either
-          GROUP BY user_id, segment_id
+          SELECT activities.user_id, reached.id,
+                 bool_or(activities.start_date >= ${from.toISOString()}::timestamptz
+                         AND activities.start_date < ${to.toISOString()}::timestamptz) AS in_season
+          FROM reached
+          JOIN activity_street_segments AS matched ON matched.segment_id = reached.run_id
+          JOIN activities ON activities.strava_activity_id = matched.activity_id
+          WHERE matched.covered_share >= ${rules.minCoveredShare}::float8
+          GROUP BY activities.user_id, reached.id
         )
-        SELECT street.zone_id, credited.user_id, sum(street.length_meters)::float8 AS meters,
-               coalesce(sum(street.length_meters) FILTER (WHERE credited.in_season), 0)::float8 AS season_meters
-        FROM credited
-        JOIN street_segments AS street ON street.id = credited.segment_id
-        WHERE street.area_id = ANY(${idArray(areaIds)}) AND street.counts_for_coverage AND street.zone_id IS NOT NULL
-        GROUP BY street.zone_id, credited.user_id
+        SELECT here.zone_id, credited.user_id, sum(here.length_meters)::float8 AS meters,
+               coalesce(sum(here.length_meters) FILTER (WHERE credited.in_season), 0)::float8 AS season_meters
+        FROM credited JOIN here ON here.id = credited.id
+        GROUP BY here.zone_id, credited.user_id
       `);
       return rows.map((row) => ({
         zoneId: Number(row.zone_id),

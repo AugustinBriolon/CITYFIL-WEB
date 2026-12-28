@@ -160,7 +160,7 @@ export function createZoneService({
     const [held, mine] = recorded ? await conquestsNow() : known;
     const runners = Map.groupBy(withoutHidden(runRows, hidden), (row) => row.zoneId);
     const pastChampions = Map.groupBy(withoutHidden(past, hidden), (row) => row.zoneId);
-    // Titles are told to others, so they rest on runs Cityfil holds itself.
+    // Founder stands for good, so it rests on runs Cityfil holds itself: Strava's go when an account leaves Strava.
     const founders = withoutHidden(held, hidden)
       .filter((conquest) => conquest.ownConqueredAt)
       .sort((a, b) => a.ownConqueredAt!.getTime() - b.ownConqueredAt!.getTime() || a.userId.localeCompare(b.userId));

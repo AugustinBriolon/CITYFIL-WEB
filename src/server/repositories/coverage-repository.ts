@@ -163,7 +163,7 @@ export const CREDITED_SEGMENTS_SQL = sql`(
  * twenty times in a month counts once (ADR 0101). The one definition behind every board of the month.
  * shortcut: reads every runner's runs of the window, fine for thousands of runs a month; filter by city past that.
  */
-export function streetsRunDuring(from: Date, to: Date, minCoveredShare: number, runs: SQL = sql`true`): SQL {
+export function streetsRunDuring(from: Date, to: Date, minCoveredShare: number): SQL {
   return sql`(
     WITH ran AS MATERIALIZED (
       SELECT DISTINCT activities.user_id, matched.segment_id
@@ -172,7 +172,6 @@ export function streetsRunDuring(from: Date, to: Date, minCoveredShare: number, 
       WHERE activities.start_date >= ${from.toISOString()}::timestamptz
         AND activities.start_date < ${to.toISOString()}::timestamptz
         AND matched.covered_share >= ${minCoveredShare}::float8
-        AND ${runs}
     )
     SELECT user_id, segment_id FROM ran
     UNION

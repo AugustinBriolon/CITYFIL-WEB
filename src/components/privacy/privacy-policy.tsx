@@ -104,11 +104,11 @@ export function PrivacyPolicy({ compact = false }: { compact?: boolean }) {
       <PolicySection title="How it is used" compact={compact}>
         <p>
           Your data is used to show your runs and street coverage, and to rank runners: everyone running the same city
-          by the share of its streets they covered, and all runners together by the kilometres of distinct streets they
-          have run, this month and in total. On those rankings you appear as an anonymous runner, without name or photo,
-          unless you set your profile to public; rivals you invited always see your name. In the iOS app you can pick
-          the name they see instead of the one Strava or Apple gave us. Data is not sold, not used for advertising and
-          not used to train AI models.
+          by the share of its streets they covered, everyone running the same neighbourhood by the metres of its streets
+          they covered, and all runners together by the kilometres of distinct streets they have run, this month and in
+          total. On those rankings you appear as an anonymous runner, without name or photo, unless you set your profile
+          to public; rivals you invited always see your name. In the iOS app you can pick the name they see instead of
+          the one Strava or Apple gave us. Data is not sold, not used for advertising and not used to train AI models.
         </p>
         <p>
           From those figures Cityfil also awards badges and keeps a profile: your distance of distinct streets, the
