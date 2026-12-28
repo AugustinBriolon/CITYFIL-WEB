@@ -23,6 +23,27 @@ describe("runUploadBodySchema", () => {
     expect(parsed.data.segments[0]?.[1]?.time).toBe(1_700_000_001_234);
   });
 
+  it("keeps a believable heart rate and drops an odd one, never the run", () => {
+    const body = { clientRunId: "run-abcd-12", name: "Cityfil" };
+    const rates = [151.6, 0, 900, "fast", undefined];
+    const parsed = runUploadBodySchema.parse({
+      ...body,
+      segments: [rates.map((heartRate) => ({ ...validPoint, heartRate }))],
+    });
+
+    expect(parsed.segments[0]!.map((point) => point.heartRate)).toEqual([152, null, null, null, null]);
+  });
+
+  it("reads the Strava note's language, and ignores one it does not know", () => {
+    const run = { clientRunId: "run-abcd-12", name: "Cityfil", segments: [[validPoint, validPoint]] };
+
+    expect(runUploadBodySchema.parse({ ...run, stravaNote: { language: "fr" } }).stravaNote).toEqual({
+      language: "fr",
+    });
+    expect(runUploadBodySchema.parse({ ...run, stravaNote: { language: "de" } }).stravaNote).toBeNull();
+    expect(runUploadBodySchema.parse(run).stravaNote).toBeUndefined();
+  });
+
   it("turns non-finite altitude into null instead of rejecting the run", () => {
     const parsed = runUploadBodySchema.safeParse({
       clientRunId: "run-abcd-12",

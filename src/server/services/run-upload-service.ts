@@ -1,5 +1,6 @@
 import type { ActivityRepository } from "@/server/repositories/activity-repository";
 import type { StravaAccountRepository } from "@/server/repositories/strava-account-repository";
+import { cityConquests, stravaNote, type CityConquest, type StravaNoteLanguage } from "@/server/runs/city-conquests";
 import { recordedRunExternalId } from "@/server/runs/recorded-run-id";
 import { summarizeRecordedRun } from "@/server/runs/recorded-run-summary";
 import { buildRunGpx, type RecordedRun } from "@/server/strava/gpx";
@@ -11,7 +12,7 @@ import type { StravaTokenService } from "./strava-token-service";
 
 export type RunUploadState =
   | { status: "processing"; uploadId: number }
-  | { status: "ready"; uploadId: number; activityId: StravaId }
+  | { status: "ready"; uploadId: number; activityId: StravaId; cities?: CityConquest[] }
   | { status: "failed"; uploadId: number; reason: string };
 
 /** The athlete signed in before Cityfil asked for `activity:write`: they must reconnect Strava. */
@@ -46,6 +47,8 @@ export function toRunUploadState(upload: StravaUpload): RunUploadState {
 export type UploadRunInput = RecordedRun & {
   /** Generated on the device when the run starts; makes retries idempotent. */
   clientRunId: string;
+  /** The runner lets Cityfil write what the run conquered on its Strava copy, in this language. */
+  stravaNote?: { language: StravaNoteLanguage } | null;
 };
 
 export type RunUploadService = {
@@ -92,10 +95,19 @@ export function createRunUploadService({
    * Best effort: the runner keeps a copy in Strava when one is linked with write access. Its import comes back as a
    * duplicate the activity repository skips. Answers the Strava upload id, or 0 when no copy was sent.
    */
-  async function copyToStrava(userId: string, run: RecordedRun, externalId: string): Promise<number> {
+  async function copyToStrava(
+    userId: string,
+    run: RecordedRun & { description?: string },
+    externalId: string,
+  ): Promise<number> {
     if (!(await accounts.findByUserId(userId))) return 0;
     return withAccount(userId, async (_athleteId, accessToken) => {
-      const upload = await strava.uploadActivity(accessToken, { gpx: buildRunGpx(run), name: run.name, externalId });
+      const upload = await strava.uploadActivity(accessToken, {
+        gpx: buildRunGpx(run),
+        name: run.name,
+        description: run.description,
+        externalId,
+      });
       return upload.id;
     }).catch((error: unknown) => {
       if (!(error instanceof StravaWritePermissionError)) console.error("Strava copy of a recorded run failed", error);
@@ -104,11 +116,11 @@ export function createRunUploadService({
   }
 
   return {
-    async uploadRun(userId, { clientRunId, name, segments }) {
+    async uploadRun(userId, { clientRunId, name, segments, stravaNote: note }) {
       const externalId = recordedRunExternalId(clientRunId);
       const summary = summarizeRecordedRun(segments);
       let activityId: StravaId = "";
-      await storeAndAnnounceRun(effects, userId, async () => {
+      const change = await storeAndAnnounceRun(effects, userId, async () => {
         activityId = await activities.insertRecorded({
           userId,
           name,
@@ -125,8 +137,10 @@ export function createRunUploadService({
           deviceName: "Cityfil",
         });
       });
-      const uploadId = await copyToStrava(userId, { name, segments }, externalId);
-      return { status: "ready", uploadId, activityId };
+      const cities = change ? cityConquests(change.before, change.after) : [];
+      const description = note && cities.length > 0 ? stravaNote(cities, note.language) : undefined;
+      const uploadId = await copyToStrava(userId, { name, segments, description }, externalId);
+      return { status: "ready", uploadId, activityId, cities };
     },
 
     getUploadState(userId, uploadId) {

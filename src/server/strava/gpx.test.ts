@@ -23,6 +23,24 @@ describe("buildRunGpx", () => {
     expect(gpx).toContain("<metadata><time>2026-10-02T07:00:00.000Z</time></metadata>");
   });
 
+  it("writes heart rate the way Strava reads it, only on the points that have one", () => {
+    const gpx = buildRunGpx({
+      name: "Run",
+      segments: [
+        [
+          { lat: 1, lng: 2, time: START, heartRate: 152 },
+          { lat: 1, lng: 2, time: START + 1_000, heartRate: null },
+        ],
+      ],
+    });
+
+    expect(gpx).toContain('xmlns:gpxtpx="http://www.garmin.com/xmlschemas/TrackPointExtension/v1"');
+    expect(gpx.match(/<gpxtpx:hr>/g)).toHaveLength(1);
+    expect(gpx).toContain(
+      "</time><extensions><gpxtpx:TrackPointExtension><gpxtpx:hr>152</gpxtpx:hr></gpxtpx:TrackPointExtension></extensions></trkpt>",
+    );
+  });
+
   it("escapes the run name and skips empty segments", () => {
     const gpx = buildRunGpx({ name: `Rennes <run> & "fun"`, segments: [[], [{ lat: 1, lng: 2, time: START }]] });
 

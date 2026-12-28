@@ -70,6 +70,7 @@ describe("createRunUploadService", () => {
       status: "ready",
       uploadId: 500,
       activityId: "-1",
+      cities: [],
     });
 
     expect(harness.activityRows.get("-1")).toMatchObject({
@@ -84,6 +85,38 @@ describe("createRunUploadService", () => {
     expect(accessToken).toBe("access");
     expect(input.externalId).toBe("planet-run-3f1c9a2b-0d4e");
     expect(input.gpx).toContain("<trkseg>");
+  });
+
+  describe("what the run conquered", () => {
+    const colombes = {
+      areaId: 1,
+      name: "Colombes",
+      status: "ready" as const,
+      coveredMeters: 34_000,
+      strictCoveredMeters: 0,
+      totalMeters: 100_000,
+      bounds: null,
+    };
+
+    beforeEach(() => {
+      vi.spyOn(harness.coverage, "listCityCoverage")
+        .mockResolvedValueOnce([colombes])
+        .mockResolvedValueOnce([{ ...colombes, coveredMeters: 34_500 }]);
+    });
+
+    it("is answered to the app, and written on Strava when the runner lets it", async () => {
+      const state = await service.uploadRun(harness.user.id, { ...RUN, stravaNote: { language: "en" } });
+
+      expect(state).toMatchObject({ cities: [{ areaId: 1, name: "Colombes", share: 0.345, gain: 0.005 }] });
+      expect(harness.strava.uploadActivity.mock.calls[0]![1].description).toBe(
+        "👑 Colombes: 34.5% of its streets conquered (+0.50%)\ncityfil.run",
+      );
+    });
+
+    it("stays off Strava when the runner did not, as for older apps", async () => {
+      await service.uploadRun(harness.user.id, RUN);
+      expect(harness.strava.uploadActivity.mock.calls[0]![1].description).toBeUndefined();
+    });
   });
 
   it("answers the same run when the app sends it again", async () => {
@@ -110,6 +143,7 @@ describe("createRunUploadService", () => {
       status: "ready",
       uploadId: 0,
       activityId: "-1",
+      cities: [],
     });
     expect(harness.strava.uploadActivity).not.toHaveBeenCalled();
   });

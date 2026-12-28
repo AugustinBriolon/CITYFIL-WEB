@@ -20,6 +20,14 @@ export const runUploadPointSchema = z.object({
   ),
 });
 
+/** A sensor's odd reading is dropped, never the run it belongs to. */
+const recordedPointSchema = runUploadPointSchema.extend({
+  heartRate: z.preprocess(
+    (value) => (typeof value === "number" && value >= 25 && value <= 250 ? Math.round(value) : null),
+    z.number().nullable(),
+  ),
+});
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
@@ -37,7 +45,12 @@ export const runUploadBodySchema = z
   .object({
     clientRunId: z.string().regex(/^[A-Za-z0-9-]{8,64}$/),
     name: z.string().trim().min(1).max(120),
-    segments: z.array(z.array(runUploadPointSchema)).min(1),
+    segments: z.array(z.array(recordedPointSchema)).min(1),
+    /** Sent when the runner lets Cityfil write what the run conquered in the Strava copy's description. */
+    stravaNote: z
+      .object({ language: z.enum(["en", "fr"]) })
+      .nullish()
+      .catch(null),
   })
   .refine(({ segments }) => {
     const count = segments.reduce((total, segment) => total + segment.length, 0);

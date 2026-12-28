@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-export const PRIVACY_LAST_UPDATED = "December 27, 2026";
+export const PRIVACY_LAST_UPDATED = "December 28, 2026";
 export const PRIVACY_CONTACT_EMAIL = "contact@cityfil.run";
 
 const INLINE_LINK_CLASS =
@@ -72,9 +72,19 @@ export function PrivacyPolicy({ compact = false }: { compact?: boolean }) {
         <p>
           While you record a run, the app keeps tracking your location with the screen locked, so the run is complete
           and turn-by-turn guidance keeps working. When you finish, Cityfil stores the run with your account: its
-          points, time, distance and climb. If your Strava account allows uploads, a copy is also sent to it; Cityfil
-          does not import that copy back, so the run counts once. A run recorded in Cityfil stays in Cityfil when you
-          delete it on Strava, and is deleted with your account.
+          points, time, distance and climb. If your Strava account allows uploads, a copy is also sent to it, with the
+          share of each city the run conquered in its description unless you turn that off in the app&apos;s Strava
+          settings; Cityfil does not import that copy back, so the run counts once. A run recorded in Cityfil stays in
+          Cityfil when you delete it on Strava, and is deleted with your account.
+        </p>
+      </PolicySection>
+
+      <PolicySection title="Heart rate sensors" compact={compact}>
+        <p>
+          Connecting a Bluetooth heart rate sensor during a run is optional. The app shows your heart rate, and saves it
+          with the run on your iPhone until the run is sent. Our server only passes it on to your own Strava account, in
+          the copy of the run, if you connected one that allows uploads. Cityfil does not store it, shows it to nobody
+          and never uses it for advertising.
         </p>
       </PolicySection>
 

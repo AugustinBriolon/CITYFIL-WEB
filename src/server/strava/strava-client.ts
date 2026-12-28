@@ -67,6 +67,7 @@ export type ListActivitiesOptions = {
 export type UploadActivityInput = {
   gpx: string;
   name: string;
+  description?: string;
   /** Stable per recorded run so a retried upload is reported as a duplicate, not a second activity. */
   externalId: string;
 };
@@ -125,12 +126,13 @@ export function createStravaClient({
       return request(`${API_BASE_URL}/activities/${activityId}`, authorized(accessToken), stravaActivitySchema);
     },
 
-    uploadActivity(accessToken, { gpx, name, externalId }) {
+    uploadActivity(accessToken, { gpx, name, description, externalId }) {
       const body = new FormData();
       body.set("file", new Blob([gpx], { type: "application/gpx+xml" }), `${externalId}.gpx`);
       body.set("data_type", "gpx");
       body.set("sport_type", "Run");
       body.set("name", name);
+      if (description) body.set("description", description);
       body.set("external_id", externalId);
       return request(
         `${API_BASE_URL}/uploads`,
