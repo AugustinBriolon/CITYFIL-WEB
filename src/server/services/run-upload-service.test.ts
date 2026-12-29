@@ -108,14 +108,17 @@ describe("createRunUploadService", () => {
       const state = await service.uploadRun(harness.user.id, { ...RUN, stravaNote: { language: "en" } });
 
       expect(state).toMatchObject({ cities: [{ areaId: 1, name: "Colombes", share: 0.345, gain: 0.005 }] });
-      expect(harness.strava.uploadActivity.mock.calls[0]![1].description).toBe(
-        "👑 Colombes: 34.5% of its streets conquered (+0.50%)\ncityfil.run",
-      );
+      expect(harness.strava.uploadActivity.mock.calls[0]![1]).toMatchObject({
+        name: "👑 Cityfil · Colombes +0.50%",
+        description:
+          "👑 Colombes: 34.5% of its streets conquered (+0.50%)\n👑 Conquered with Cityfil: https://cityfil.run/app",
+      });
+      expect(harness.activityRows.get("-1")?.name).toBe(RUN.name);
     });
 
     it("stays off Strava when the runner did not, as for older apps", async () => {
       await service.uploadRun(harness.user.id, RUN);
-      expect(harness.strava.uploadActivity.mock.calls[0]![1].description).toBeUndefined();
+      expect(harness.strava.uploadActivity.mock.calls[0]![1]).toMatchObject({ name: RUN.name, description: undefined });
     });
   });
 

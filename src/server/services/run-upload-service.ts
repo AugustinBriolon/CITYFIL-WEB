@@ -97,15 +97,16 @@ export function createRunUploadService({
    */
   async function copyToStrava(
     userId: string,
-    run: RecordedRun & { description?: string },
+    run: RecordedRun,
+    copy: { title: string; description?: string },
     externalId: string,
   ): Promise<number> {
     if (!(await accounts.findByUserId(userId))) return 0;
     return withAccount(userId, async (_athleteId, accessToken) => {
       const upload = await strava.uploadActivity(accessToken, {
         gpx: buildRunGpx(run),
-        name: run.name,
-        description: run.description,
+        name: copy.title,
+        description: copy.description,
         externalId,
       });
       return upload.id;
@@ -138,8 +139,8 @@ export function createRunUploadService({
         });
       });
       const cities = change ? cityConquests(change.before, change.after) : [];
-      const description = note && cities.length > 0 ? stravaNote(cities, note.language) : undefined;
-      const uploadId = await copyToStrava(userId, { name, segments, description }, externalId);
+      const copy = note ? stravaNote(name, cities, note.language) : { title: name };
+      const uploadId = await copyToStrava(userId, { name, segments }, copy, externalId);
       return { status: "ready", uploadId, activityId, cities };
     },
 

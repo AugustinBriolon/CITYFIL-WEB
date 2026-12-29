@@ -1,5 +1,7 @@
 import type { NextConfig } from "next";
 
+import { IOS_APP_STORE_URL } from "./src/lib/ios-app-store";
+
 /**
  * Built from what the pages were seen to load, not from a guess: everything comes from this site except the
  * CARTO basemap (style, tiles, glyphs), and avatars, which Strava serves from hosts it does not list.
@@ -49,7 +51,11 @@ const nextConfig: NextConfig = {
   },
   async redirects() {
     // The French guide moved to a French address (ADR 0038); 301 so search engines carry its ranking over.
-    return [{ source: "/fr/run-every-street", destination: "/fr/courir-toutes-les-rues", statusCode: 301 }];
+    return [
+      { source: "/fr/run-every-street", destination: "/fr/courir-toutes-les-rues", statusCode: 301 },
+      // The link on Strava copies of runs (ADR 0106). Temporary, so it can lead elsewhere later.
+      { source: "/app", destination: IOS_APP_STORE_URL, statusCode: 302 },
+    ];
   },
 };
 

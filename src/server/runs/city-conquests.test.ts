@@ -31,15 +31,31 @@ describe("stravaNote", () => {
     { areaId: 2, name: "Bois-Colombes", share: 0.12, gain: 0.00005 },
   ];
 
-  it("writes one line per city, without a gain that would read 0", () => {
-    expect(stravaNote(cities, "en")).toBe(
-      "👑 Colombes: 34.2% of its streets conquered (+0.31%)\n👑 Bois-Colombes: 12.0% of its streets conquered\ncityfil.run",
-    );
+  const plain = (text: string) => text.replace(/[\u00a0\u202f]/g, " ");
+
+  it("signs the title and every line with the crown, and ends with the app's link", () => {
+    expect(stravaNote("Cityfil · Colombes", cities, "en")).toEqual({
+      title: "👑 Cityfil · Colombes +0.31% and 1 more city",
+      description: [
+        "👑 Colombes: 34.2% of its streets conquered (+0.31%)",
+        "👑 Bois-Colombes: 12.0% of its streets conquered",
+        "👑 Conquered with Cityfil: https://cityfil.run/app",
+      ].join("\n"),
+    });
   });
 
   it("speaks French to a French app", () => {
-    expect(stravaNote(cities, "fr").replace(/\s/g, " ")).toBe(
-      "👑 Colombes : 34,2 % des rues conquises (+0,31 %) 👑 Bois-Colombes : 12,0 % des rues conquises cityfil.run",
+    const note = stravaNote("Cityfil · Colombes", cities.slice(0, 1), "fr");
+    expect(plain(note.title)).toBe("👑 Cityfil · Colombes +0,31 %");
+    expect(plain(note.description)).toBe(
+      "👑 Colombes : 34,2 % des rues conquises (+0,31 %)\n👑 Conquis avec Cityfil : https://cityfil.run/app",
     );
+  });
+
+  it("keeps the same signature on a run without a new street", () => {
+    expect(stravaNote("Cityfil · Colombes", [], "fr")).toEqual({
+      title: "👑 Cityfil · Colombes",
+      description: "👑 Couru avec Cityfil : https://cityfil.run/app",
+    });
   });
 });

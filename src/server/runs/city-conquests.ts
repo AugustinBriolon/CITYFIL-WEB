@@ -27,21 +27,48 @@ export function cityConquests(before: CityCoverage[], after: CityCoverage[]): Ci
     }));
 }
 
-/** The description of the run's Strava copy: one line per city, then where it comes from. */
-export function stravaNote(cities: CityConquest[], language: StravaNoteLanguage): string {
+/** The address every Strava copy ends with: short, ours, and it opens the App Store (next.config.ts). */
+const APP_LINK = "https://cityfil.run/app";
+
+/**
+ * The title and description of a run's Strava copy. Always the same shape, so a run by Cityfil is recognised in a feed:
+ * a crown first on every line, the name, the city, and a last line that says where the run comes from.
+ */
+export function stravaNote(
+  runName: string,
+  cities: CityConquest[],
+  language: StravaNoteLanguage,
+): { title: string; description: string } {
+  const french = language === "fr";
   const lines = cities.map(({ name, share, gain }) => {
     const total = formatPercent(share, language);
     const added = formatGain(gain, language);
-    return language === "fr"
-      ? `👑 ${name} : ${total} des rues conquises${added}`
-      : `👑 ${name}: ${total} of its streets conquered${added}`;
+    const suffix = added && ` (${added})`;
+    return french
+      ? `👑 ${name} : ${total} des rues conquises${suffix}`
+      : `👑 ${name}: ${total} of its streets conquered${suffix}`;
   });
-  return [...lines, "cityfil.run"].join("\n");
+  const verb = cities.length > 0 ? (french ? "Conquis" : "Conquered") : french ? "Couru" : "Run";
+  const origin = french ? `👑 ${verb} avec Cityfil : ${APP_LINK}` : `👑 ${verb} with Cityfil: ${APP_LINK}`;
+  return {
+    title: `👑 Cityfil · ${titleSubject(runName, cities, language)}`,
+    description: [...lines, origin].join("\n"),
+  };
 }
 
-/** " (+0.31%)", or nothing when the run added too little to show at two decimals. */
+/** The city the run conquered most in and what it added there; the run's own name when it conquered nothing. */
+function titleSubject(runName: string, [first, ...others]: CityConquest[], language: StravaNoteLanguage): string {
+  if (!first) return runName.replace(/^Cityfil · /, "");
+  const headline = [first.name, formatGain(first.gain, language)].filter(Boolean).join(" ");
+  if (others.length === 0) return headline;
+  if (language === "fr")
+    return `${headline} et ${others.length} autre${others.length > 1 ? "s" : ""} ville${others.length > 1 ? "s" : ""}`;
+  return `${headline} and ${others.length} more ${others.length > 1 ? "cities" : "city"}`;
+}
+
+/** "+0.31%", or nothing when the run added too little to show at two decimals. */
 function formatGain(gain: number, language: StravaNoteLanguage): string {
   if (gain < 0.0001) return "";
   const value = (gain * 100).toLocaleString(language, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  return language === "fr" ? ` (+${value} %)` : ` (+${value}%)`;
+  return language === "fr" ? `+${value} %` : `+${value}%`;
 }
