@@ -16,9 +16,10 @@ The app can also read a Bluetooth heart rate sensor now, and Strava reads heart 
 
 ## Decision
 
-- **The title and description carry the figures, always in the same shape**: the crown opens the title ("👑 Cityfil ·
-  Colombes +0.31%") and every line, one line per city the run conquered at least 50 m in, the most first. The run is
-  matched before its copy is sent, so the text goes with the upload, in one call.
+- **The title and description carry the figures, short and always in the same shape**: "👑 Colombes +0.31% conquered",
+  then one line per city the run conquered at least 50 m in, the most first. The title does not name Cityfil: repeated
+  on every run, it would read as an ad to the runner's friends. The run is matched before its copy is sent, so the text
+  goes with the upload, in one call.
 - **The last line is a signature with a link**, `cityfil.run/app`, which redirects to the App Store. It says where the
   run comes from rather than inviting to download: Strava's API policy (5.12) forbids "unsolicited advertising or
   promotions". The run keeps its plain name in Cityfil.

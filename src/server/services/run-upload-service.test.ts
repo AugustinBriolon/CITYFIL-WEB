@@ -109,9 +109,8 @@ describe("createRunUploadService", () => {
 
       expect(state).toMatchObject({ cities: [{ areaId: 1, name: "Colombes", share: 0.345, gain: 0.005 }] });
       expect(harness.strava.uploadActivity.mock.calls[0]![1]).toMatchObject({
-        name: "👑 Cityfil · Colombes +0.50%",
-        description:
-          "👑 Colombes: 34.5% of its streets conquered (+0.50%)\n👑 Conquered with Cityfil: https://cityfil.run/app",
+        name: "👑 Colombes +0.50% conquered",
+        description: "Colombes: 34.5% of its streets (+0.50%)\n👑 Cityfil · https://cityfil.run/app",
       });
       expect(harness.activityRows.get("-1")?.name).toBe(RUN.name);
     });

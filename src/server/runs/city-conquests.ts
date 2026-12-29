@@ -31,8 +31,8 @@ export function cityConquests(before: CityCoverage[], after: CityCoverage[]): Ci
 const APP_LINK = "https://cityfil.run/app";
 
 /**
- * The title and description of a run's Strava copy. Always the same shape, so a run by Cityfil is recognised in a feed:
- * a crown first on every line, the name, the city, and a last line that says where the run comes from.
+ * The title and description of a run's Strava copy, kept short: friends read it on every run. The crown opens the title
+ * and the last line, always, so a run by Cityfil is recognised without naming it in the title.
  */
 export function stravaNote(
   runName: string,
@@ -41,29 +41,21 @@ export function stravaNote(
 ): { title: string; description: string } {
   const french = language === "fr";
   const lines = cities.map(({ name, share, gain }) => {
-    const total = formatPercent(share, language);
     const added = formatGain(gain, language);
-    const suffix = added && ` (${added})`;
-    return french
-      ? `👑 ${name} : ${total} des rues conquises${suffix}`
-      : `👑 ${name}: ${total} of its streets conquered${suffix}`;
+    const total = `${formatPercent(share, language)} ${french ? "des rues" : "of its streets"}`;
+    return `${name}${french ? " :" : ":"} ${total}${added && ` (${added})`}`;
   });
-  const verb = cities.length > 0 ? (french ? "Conquis" : "Conquered") : french ? "Couru" : "Run";
-  const origin = french ? `👑 ${verb} avec Cityfil : ${APP_LINK}` : `👑 ${verb} with Cityfil: ${APP_LINK}`;
   return {
-    title: `👑 Cityfil · ${titleSubject(runName, cities, language)}`,
-    description: [...lines, origin].join("\n"),
+    title: `👑 ${titleSubject(runName, cities[0], language)}`,
+    description: [...lines, `👑 Cityfil · ${APP_LINK}`].join("\n"),
   };
 }
 
-/** The city the run conquered most in and what it added there; the run's own name when it conquered nothing. */
-function titleSubject(runName: string, [first, ...others]: CityConquest[], language: StravaNoteLanguage): string {
+/** The city the run conquered most in and what it added there; the run's city alone when it conquered nothing. */
+function titleSubject(runName: string, first: CityConquest | undefined, language: StravaNoteLanguage): string {
   if (!first) return runName.replace(/^Cityfil · /, "");
-  const headline = [first.name, formatGain(first.gain, language)].filter(Boolean).join(" ");
-  if (others.length === 0) return headline;
-  if (language === "fr")
-    return `${headline} et ${others.length} autre${others.length > 1 ? "s" : ""} ville${others.length > 1 ? "s" : ""}`;
-  return `${headline} and ${others.length} more ${others.length > 1 ? "cities" : "city"}`;
+  const added = formatGain(first.gain, language);
+  return added ? `${first.name} ${added} ${language === "fr" ? "conquis" : "conquered"}` : first.name;
 }
 
 /** "+0.31%", or nothing when the run added too little to show at two decimals. */

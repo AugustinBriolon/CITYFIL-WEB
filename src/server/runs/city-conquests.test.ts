@@ -33,29 +33,27 @@ describe("stravaNote", () => {
 
   const plain = (text: string) => text.replace(/[\u00a0\u202f]/g, " ");
 
-  it("signs the title and every line with the crown, and ends with the app's link", () => {
+  it("puts the main city in the title, every city in the description, and signs with the crown", () => {
     expect(stravaNote("Cityfil · Colombes", cities, "en")).toEqual({
-      title: "👑 Cityfil · Colombes +0.31% and 1 more city",
+      title: "👑 Colombes +0.31% conquered",
       description: [
-        "👑 Colombes: 34.2% of its streets conquered (+0.31%)",
-        "👑 Bois-Colombes: 12.0% of its streets conquered",
-        "👑 Conquered with Cityfil: https://cityfil.run/app",
+        "Colombes: 34.2% of its streets (+0.31%)",
+        "Bois-Colombes: 12.0% of its streets",
+        "👑 Cityfil · https://cityfil.run/app",
       ].join("\n"),
     });
   });
 
   it("speaks French to a French app", () => {
     const note = stravaNote("Cityfil · Colombes", cities.slice(0, 1), "fr");
-    expect(plain(note.title)).toBe("👑 Cityfil · Colombes +0,31 %");
-    expect(plain(note.description)).toBe(
-      "👑 Colombes : 34,2 % des rues conquises (+0,31 %)\n👑 Conquis avec Cityfil : https://cityfil.run/app",
-    );
+    expect(plain(note.title)).toBe("👑 Colombes +0,31 % conquis");
+    expect(plain(note.description)).toBe("Colombes : 34,2 % des rues (+0,31 %)\n👑 Cityfil · https://cityfil.run/app");
   });
 
   it("keeps the same signature on a run without a new street", () => {
     expect(stravaNote("Cityfil · Colombes", [], "fr")).toEqual({
-      title: "👑 Cityfil · Colombes",
-      description: "👑 Couru avec Cityfil : https://cityfil.run/app",
+      title: "👑 Colombes",
+      description: "👑 Cityfil · https://cityfil.run/app",
     });
   });
 });
