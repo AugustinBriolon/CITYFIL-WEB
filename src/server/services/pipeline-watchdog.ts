@@ -1,3 +1,4 @@
+import type { StravaAccount } from "@/server/db/schema";
 import type { OverpassClient } from "@/server/osm/overpass-client";
 import type { PipelineHop } from "@/server/pipeline/pipeline-hop";
 import type { CityPlaceRepository } from "@/server/repositories/city-place-repository";
@@ -46,6 +47,15 @@ type Dependencies = {
 };
 
 /**
+ * The first import stopped mid-way, or before its first page was read: nothing but this restarts it. A runner who
+ * unticked activity access has to consent again first, which starts a sync by itself.
+ */
+function isHistoryUnfinished(account: StravaAccount) {
+  if (account.activityAccessDeniedAt) return false;
+  return account.historySyncPage !== null || account.lastSyncedAt === null;
+}
+
+/**
  * Restarts background work whose chain of hops died (a timeout, a refused hop) while the app is closed:
  * every runner still waiting for their analysis gets a hop, a few runs imported from Strava's list get their full
  * trace, imports whose hop died are put back in line, then the street queue is drained if a slot is free, and
@@ -74,7 +84,7 @@ export async function runPipelineWatchdog(
   more ||= pending.length > 0;
   for (const userId of pending) {
     const account = await accounts.findByUserId(userId);
-    await runHop({ kind: account?.historySyncPage ? "history" : "cities", userId, hop: 0 });
+    await runHop({ kind: account && isHistoryUnfinished(account) ? "history" : "cities", userId, hop: 0 });
   }
   // Best effort, like every coverage step: a Strava outage must not stop the street queue below.
   await fullTraces

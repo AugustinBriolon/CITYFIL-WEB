@@ -13,6 +13,8 @@ import {
 function harness({
   pending = [] as string[],
   historyPage = null as number | null,
+  lastSyncedAt = new Date("2026-12-01T00:00:00Z") as Date | null,
+  activityAccessDeniedAt = null as Date | null,
   hasWork = false,
   slotsFull = false,
   runners = [] as string[],
@@ -27,7 +29,11 @@ function harness({
   const runHop = vi.fn(async (hop: PipelineHop) => void hop);
   const dependencies = {
     users: { listAnalysisPendingIds: vi.fn(async () => pending) },
-    accounts: { findByUserId: vi.fn(async () => ({ historySyncPage: historyPage }) as never) },
+    accounts: {
+      findByUserId: vi.fn(
+        async () => ({ historySyncPage: historyPage, lastSyncedAt, activityAccessDeniedAt }) as never,
+      ),
+    },
     cityImportQueue,
     runHop,
     fullTraces: { fetchMissing: vi.fn(async () => ({ fetched: runners.length, runners, rateLimited: false })) },
@@ -107,6 +113,26 @@ describe("runPipelineWatchdog", () => {
     await runPipelineWatchdog(dependencies, () => false);
 
     expect(runHop).toHaveBeenCalledWith({ kind: "history", userId: "a", hop: 0 });
+  });
+
+  it("starts again a first import that failed before its first page", async () => {
+    const { dependencies, runHop } = harness({ pending: ["a"], lastSyncedAt: null });
+
+    await runPipelineWatchdog(dependencies, () => false);
+
+    expect(runHop).toHaveBeenCalledWith({ kind: "history", userId: "a", hop: 0 });
+  });
+
+  it("does not ask Strava again for a runner who refused access to their activities", async () => {
+    const { dependencies, runHop } = harness({
+      pending: ["a"],
+      lastSyncedAt: null,
+      activityAccessDeniedAt: new Date("2026-12-01T00:00:00Z"),
+    });
+
+    await runPipelineWatchdog(dependencies, () => false);
+
+    expect(runHop).toHaveBeenCalledWith({ kind: "cities", userId: "a", hop: 0 });
   });
 
   it("puts every runner's stalled imports back in line before draining", async () => {

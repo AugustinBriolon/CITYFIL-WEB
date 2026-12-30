@@ -16,6 +16,8 @@ export async function syncRunsNow(userId: string): Promise<RunSyncActionResult> 
     return { status: "success", syncedRuns: result.syncedRuns };
   } catch (error) {
     console.error("Run sync failed", error);
+    // A first import that failed waits for the pipeline's tick, which may be resting for hours (ADR 0077).
+    runPipelineNow();
     return { status: "error", ...toSyncFailure(error) };
   }
 }

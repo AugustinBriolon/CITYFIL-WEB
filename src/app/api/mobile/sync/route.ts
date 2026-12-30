@@ -33,6 +33,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ status: "success", syncedRuns: result.syncedRuns, continues: result.continues });
   } catch (error) {
     console.error("Mobile run sync failed", error);
+    // A first import that failed waits for the pipeline's tick, which may be resting for hours (ADR 0077).
+    runPipelineNow();
     return NextResponse.json({ status: "error", ...toSyncFailure(error) }, { status: 502 });
   }
 }
