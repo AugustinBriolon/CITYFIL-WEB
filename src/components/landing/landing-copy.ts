@@ -114,7 +114,7 @@ export const landingCopy: Record<LandingLocale, LandingCopy> = {
       address: "app.cityfil.run/plan",
       podium: ["Anonymous", "Anonymous", "You"],
       city: "Montreuil",
-      standing: "3rd of 340 runners",
+      standing: "Example",
     },
     titles: {
       eyebrow: "City titles",
@@ -137,7 +137,7 @@ export const landingCopy: Record<LandingLocale, LandingCopy> = {
         {
           question: "Nobody I know is on Cityfil.",
           answer:
-            "Your city's board already has runners on it, and one invite link makes a friend your rival there. Many cities still have no Founder.",
+            "Cityfil is young: your city's board may still be empty. One invite link makes a friend your rival there, and nearly every city is still waiting for its Founder.",
         },
         {
           question: "What does Cityfil do with my Strava account?",
@@ -234,7 +234,7 @@ export const landingCopy: Record<LandingLocale, LandingCopy> = {
       address: "app.cityfil.run/plan",
       podium: ["Anonyme", "Anonyme", "Toi"],
       city: "Montreuil",
-      standing: "3e sur 340 coureurs",
+      standing: "Exemple",
     },
     titles: {
       eyebrow: "Titres de ville",
@@ -260,7 +260,7 @@ export const landingCopy: Record<LandingLocale, LandingCopy> = {
         {
           question: "Personne que je connais n'est sur Cityfil.",
           answer:
-            "Le classement de ta ville a déjà des coureurs, et un lien d'invitation suffit à faire d'un ami ton rival. Beaucoup de villes n'ont pas encore de Fondateur.",
+            "Cityfil est jeune : le classement de ta ville est peut-être encore vide. Un lien d'invitation suffit à faire d'un ami ton rival, et presque toutes les villes attendent encore leur Fondateur.",
         },
         {
           question: "Que fait Cityfil de mon compte Strava ?",

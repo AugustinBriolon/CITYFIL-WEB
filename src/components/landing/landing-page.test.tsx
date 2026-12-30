@@ -30,6 +30,12 @@ describe("LandingPage", () => {
     expect(screen.getByRole("img", { name: copy.hero.mapAlt })).toBeInTheDocument();
   });
 
+  it.each(locales)("labels its podium as an example and claims no crowd it does not have (%s)", (locale) => {
+    const { container } = render(<LandingPage locale={locale} />);
+    expect(screen.getByText(locale === "fr" ? "Exemple" : "Example")).toBeInTheDocument();
+    expect(container.textContent).not.toMatch(/\d+\s+(runners|coureurs)/);
+  });
+
   it.each(locales)("says plainly what Cityfil is, to readers and to crawlers (%s)", (locale) => {
     const { container } = render(<LandingPage locale={locale} />);
     expect(screen.getByText(landingCopy[locale].hero.definition)).toBeVisible();
