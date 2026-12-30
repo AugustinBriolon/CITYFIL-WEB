@@ -18,6 +18,11 @@ export function isZoneConquered(zone: { strictCoveredMeters: number; totalMeters
   return zone.totalMeters > 0 && zone.strictCoveredMeters >= ZONE_CONQUERED_SHARE * zone.totalMeters;
 }
 
+/** Metres of streets still to run in full before the neighbourhood is conquered. */
+export function metersToConquer(zone: { strictCoveredMeters: number; totalMeters: number }): number {
+  return Math.max(0, ZONE_CONQUERED_SHARE * zone.totalMeters - zone.strictCoveredMeters);
+}
+
 /** The runner's largest block of conquered neighbourhoods that touch each other, across city limits. */
 export function largestTerritory(
   zones: readonly { id: number; totalMeters: number }[],

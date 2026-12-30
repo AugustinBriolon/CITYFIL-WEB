@@ -4,7 +4,8 @@ Date: 2026-12-17
 
 ## Status
 
-Accepted. Supersedes [ADR 0075](0075-remind-quiet-runners-once-with-the-city-closest-to-finished.md).
+Accepted. Supersedes [ADR 0075](0075-remind-quiet-runners-once-with-the-city-closest-to-finished.md). What a reminder
+says is replaced by [ADR 0109](0109-remind-quiet-runners-of-a-win-within-one-run.md).
 
 ## Context
 

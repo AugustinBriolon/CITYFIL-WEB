@@ -43,6 +43,8 @@ export type ZoneRepository = {
   listAreasToZone: (userId: string, limit: number) => Promise<number[]>;
   /** The runner's cities already cut into neighbourhoods. */
   listCutCities: (userId: string) => Promise<number[]>;
+  /** Cities the runner ran in during the last `days` before their latest run: where they are likely to run next. */
+  listRecentCities: (userId: string, days: number) => Promise<number[]>;
   /** Cities of this runner, or of any, still to cut: smallest first, so that nobody waits for it when opening one. */
   listCitiesToCut: (limit: number, userId?: string) => Promise<number[]>;
   /** The runner's neighbourhoods: all of these cities', or, without `areaIds`, those they covered a street of. */
@@ -190,6 +192,19 @@ export function createZoneRepository(database: Database, rules: CoverageRules = 
         ORDER BY 1
       `);
       return rows.map((row) => Number(row.id));
+    },
+
+    async listRecentCities(userId, days) {
+      const rows = await database.execute<{ area_id: string }>(sql`
+        SELECT DISTINCT street.area_id
+        FROM activities
+        JOIN activity_street_segments AS matched ON matched.activity_id = activities.strava_activity_id
+        JOIN street_segments AS street ON street.id = matched.segment_id
+        WHERE activities.user_id = ${userId} AND activities.start_date > (
+          SELECT max(start_date) FROM activities WHERE user_id = ${userId}
+        ) - make_interval(days => ${days})
+      `);
+      return rows.map((row) => Number(row.area_id));
     },
 
     async listCitiesToCut(limit, userId) {

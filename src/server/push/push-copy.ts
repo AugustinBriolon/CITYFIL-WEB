@@ -32,17 +32,19 @@ export function runSyncedCopy(gain: { gainedMeters: number; name: string; share:
       };
 }
 
+/** What a quiet runner can win in one run. */
+export type QuietGoal = { name: string; remainingMeters: number; share: number } & (
+  { kind: "city" } | { kind: "neighbourhood"; cityName: string }
+);
+
 /**
- * A runner who stopped running: the city closest to finished, with what is left of it, beats a generic "come back".
- * `goal` is null when no city is under way.
+ * A runner who stopped running: a win within one run, with what is left of it, beats a generic "come back". `goal` is
+ * null when none is that close.
  */
-export function quietRunnerCopy(
-  goal: { name: string; remainingMeters: number; share: number } | null,
-  daysQuiet: number,
-  locale: string,
-): PushCopy {
+export function quietRunnerCopy(goal: QuietGoal | null, daysQuiet: number, locale: string): PushCopy {
+  const fr = isFrench(locale);
   if (!goal)
-    return isFrench(locale)
+    return fr
       ? { title: "👟 Tes rues t'attendent", body: `${daysQuiet} jours sans course. Une sortie et la carte se remplit.` }
       : {
           title: "👟 Your streets are waiting",
@@ -50,7 +52,20 @@ export function quietRunnerCopy(
         };
   const left = formatPushDistance(goal.remainingMeters, locale);
   const share = formatPushShare(goal.share, locale);
-  return isFrench(locale)
+  if (goal.kind === "neighbourhood") {
+    // A small city is one neighbourhood, named after it.
+    const city = goal.cityName === goal.name ? null : goal.cityName;
+    return fr
+      ? {
+          title: `🏁 Plus que ${left} pour conquérir ${goal.name}`,
+          body: `${city ? `Quartier de ${city} : tu` : "Tu"} en es à ${share}, et ça fait ${daysQuiet} jours. On y retourne ?`,
+        }
+      : {
+          title: `🏁 Only ${left} left to conquer ${goal.name}`,
+          body: `${city ? `Part of ${city}: you're` : "You're"} at ${share}, and it's been ${daysQuiet} days. Back at it?`,
+        };
+  }
+  return fr
     ? {
         title: `🏁 Plus que ${left} pour finir ${goal.name}`,
         body: `Tu en es à ${share}, et ça fait ${daysQuiet} jours. On y retourne ?`,

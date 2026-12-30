@@ -1,10 +1,13 @@
-import { toCoverageShare, type CityCoverage } from "@/lib/coverage/street-coverage";
+import { isCityComplete } from "@/lib/conquest/city-titles";
+import { toCoverageShare, toStrictCoverageShare, type CityCoverage } from "@/lib/coverage/street-coverage";
 import type { ApnsSender } from "@/server/push/apns";
 import { notifyRunner } from "@/server/push/notify-runner";
-import { quietRunnerCopy } from "@/server/push/push-copy";
+import { quietRunnerCopy, type QuietGoal } from "@/server/push/push-copy";
 import type { CoverageRepository } from "@/server/repositories/coverage-repository";
 import type { PushDeviceRepository } from "@/server/repositories/push-device-repository";
 import type { UserRepository } from "@/server/repositories/user-repository";
+
+import type { ZoneService } from "./zone-service";
 
 /**
  * Days without a new run before the first reminder: most runners go out once or twice a week. Runs arrive by
@@ -17,19 +20,21 @@ export const REMIND_EVERY_DAYS = 3;
 export const GIVE_UP_DAYS = 14;
 /** Local hour the reminder goes out: after work, when an evening run is still possible. */
 export const REMIND_HOUR = 18;
+/** Streets one run can take: "only 12 km left" in a city 5 % done is no goal (ADR 0109). */
+export const REACHABLE_METERS = 5_000;
 const DAY_MS = 86_400_000;
 const BATCH = 50;
 
 export type FinishGoal = { areaId: number; name: string; remainingMeters: number; share: number };
 
-/** The city under way that is closest to finished, in metres left: the most concrete reason to go out again. */
+/** The city under way closest to finished, in metres left, when one run can finish it. */
 export function nearestFinish(cities: CityCoverage[]): FinishGoal | null {
   let best: FinishGoal | null = null;
   for (const city of cities) {
     const share = toCoverageShare(city);
-    if (share == null || share <= 0 || share >= 1) continue;
+    if (share == null || share <= 0 || isCityComplete(toStrictCoverageShare(city))) continue;
     const remainingMeters = city.totalMeters - city.coveredMeters;
-    if (best && remainingMeters >= best.remainingMeters) continue;
+    if (remainingMeters > REACHABLE_METERS || (best && remainingMeters >= best.remainingMeters)) continue;
     best = { areaId: city.areaId, name: city.name, remainingMeters, share };
   }
   return best;
@@ -45,6 +50,7 @@ export function isRemindHour(now: Date): boolean {
 type Dependencies = {
   users: Pick<UserRepository, "listQuietRunners" | "markNudged">;
   coverage: Pick<CoverageRepository, "listCityCoverage">;
+  zones: Pick<ZoneService, "nearestConquest">;
   devices: Pick<PushDeviceRepository, "listForUser" | "forget">;
   apns: ApnsSender | null;
   now: () => Date;
@@ -58,7 +64,22 @@ export type QuietRunnerService = {
   remindQuietRunners: () => Promise<number>;
 };
 
-export function createQuietRunnerService({ users, coverage, devices, apns, now }: Dependencies): QuietRunnerService {
+export function createQuietRunnerService({
+  users,
+  coverage,
+  zones,
+  devices,
+  apns,
+  now,
+}: Dependencies): QuietRunnerService {
+  /** A neighbourhood first, the win most runners have in reach; a city once its neighbourhoods are taken. */
+  async function goalOf(userId: string): Promise<(QuietGoal & { areaId: number }) | null> {
+    const zone = await zones.nearestConquest(userId, REACHABLE_METERS);
+    if (zone) return { kind: "neighbourhood", ...zone };
+    const city = nearestFinish(await coverage.listCityCoverage(userId));
+    return city && { kind: "city", ...city };
+  }
+
   return {
     async remindQuietRunners() {
       const at = now();
@@ -76,7 +97,7 @@ export function createQuietRunnerService({ users, coverage, devices, apns, now }
       for (const { userId, lastRunAt } of quiet) {
         // Marked first: a push that fails half-way must not repeat on the next tick.
         await users.markNudged(userId, at);
-        const goal = nearestFinish(await coverage.listCityCoverage(userId));
+        const goal = await goalOf(userId);
         const daysQuiet = Math.floor((at.getTime() - lastRunAt.getTime()) / DAY_MS);
         await notifyRunner({ devices, apns }, userId, (locale) => ({
           ...quietRunnerCopy(goal, daysQuiet, locale),

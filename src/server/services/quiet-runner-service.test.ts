@@ -5,7 +5,7 @@ import type { ApnsSender } from "@/server/push/apns";
 import { formatPushDistance, formatPushShare } from "@/server/push/push-format";
 import type { PushDevice } from "@/server/repositories/push-device-repository";
 
-import { createQuietRunnerService, isRemindHour, nearestFinish } from "./quiet-runner-service";
+import { createQuietRunnerService, isRemindHour, nearestFinish, REACHABLE_METERS } from "./quiet-runner-service";
 
 function city(areaId: number, name: string, coveredMeters: number, totalMeters = 10_000): CityCoverage {
   return {
@@ -43,6 +43,12 @@ describe("nearestFinish", () => {
       ]),
     ).toBeNull();
   });
+
+  it("leaves out a city no single run can finish, and one that counts as finished", () => {
+    expect(nearestFinish([city(1, "Barely started", 500, 12_500)])).toBeNull();
+    expect(nearestFinish([city(2, "Montreuil", 99_930, 100_000)])).toBeNull();
+    expect(nearestFinish([city(3, "At the limit", 5_000, 5_000 + REACHABLE_METERS)])?.areaId).toBe(3);
+  });
 });
 
 describe("isRemindHour", () => {
@@ -54,18 +60,25 @@ describe("isRemindHour", () => {
 });
 
 describe("remindQuietRunners", () => {
-  function setup(at: Date) {
+  const zone = { areaId: 7, name: "Bas-Montreuil", cityName: "Montreuil", remainingMeters: 1_100, share: 0.72 };
+
+  function setup(
+    at: Date,
+    { goal = null as typeof zone | null, cities = [city(2, "Saint-Mandé", 6_600, 8_800)] } = {},
+  ) {
+    const nearestConquest = vi.fn().mockResolvedValue(goal);
     const send = vi.fn<ApnsSender["send"]>().mockResolvedValue("sent");
     const markNudged = vi.fn().mockResolvedValue(undefined);
     const listQuietRunners = vi.fn().mockResolvedValue([{ userId: "u1", lastRunAt: new Date("2026-12-04T08:00:00Z") }]);
     const service = createQuietRunnerService({
       users: { listQuietRunners, markNudged },
-      coverage: { listCityCoverage: vi.fn().mockResolvedValue([city(2, "Saint-Mandé", 6_600, 8_800)]) },
+      coverage: { listCityCoverage: vi.fn().mockResolvedValue(cities) },
+      zones: { nearestConquest },
       devices: { listForUser: vi.fn().mockResolvedValue([phone]), forget: vi.fn() },
       apns: { send },
       now: () => at,
     });
-    return { service, send, markNudged, listQuietRunners };
+    return { service, send, markNudged, listQuietRunners, nearestConquest };
   }
 
   it("reminds a runner quiet for four days of the city closest to finished, and marks them", async () => {
@@ -86,6 +99,31 @@ describe("remindQuietRunners", () => {
       body: `Tu en es à ${formatPushShare(0.75, "fr-FR")}, et ça fait 13 jours. On y retourne ?`,
       link: "cityfil://city/2",
     });
+  });
+
+  it("prefers a neighbourhood one run can conquer", async () => {
+    const { service, send, nearestConquest } = setup(evening, { goal: zone });
+
+    await service.remindQuietRunners();
+
+    expect(nearestConquest).toHaveBeenCalledWith("u1", REACHABLE_METERS);
+    expect(send).toHaveBeenCalledWith(phone, {
+      title: `🏁 Plus que ${formatPushDistance(1_100, "fr-FR")} pour conquérir Bas-Montreuil`,
+      body: `Quartier de Montreuil : tu en es à ${formatPushShare(0.72, "fr-FR")}, et ça fait 13 jours. On y retourne ?`,
+      link: "cityfil://city/7",
+    });
+  });
+
+  it("does not call a small city a neighbourhood of itself", async () => {
+    const { service, send } = setup(evening, { goal: { ...zone, name: "Montreuil" } });
+    await service.remindQuietRunners();
+    expect(send.mock.calls[0]?.[1].body).toMatch(/^Tu en es à/);
+  });
+
+  it("promises nothing when no win is within a run", async () => {
+    const { service, send } = setup(evening, { cities: [city(1, "Barely started", 500, 12_500)] });
+    await service.remindQuietRunners();
+    expect(send.mock.calls[0]?.[1]).toMatchObject({ title: "👟 Tes rues t'attendent", link: "cityfil://map" });
   });
 
   it("stays silent outside the evening hour", async () => {

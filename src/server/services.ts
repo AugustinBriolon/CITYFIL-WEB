@@ -203,7 +203,7 @@ function buildServices(database: Database) {
       apns,
       now,
     }),
-    quietRunners: createQuietRunnerService({ users, coverage, devices: pushDevices, apns, now }),
+    quietRunners: createQuietRunnerService({ users, coverage, zones, devices: pushDevices, apns, now }),
     accountLinking: createAccountLinkingService({ users, accounts, tokens }),
     appleAccounts,
     appleSignIn: createAppleSignInService({ apple, appleAccounts, cipher }),

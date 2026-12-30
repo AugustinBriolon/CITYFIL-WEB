@@ -8,7 +8,7 @@ import {
 } from "@/lib/conquest/visibility";
 import type { RankingWindow } from "@/lib/conquest/ranking";
 import { rankRunnersByMeters, type RankedRunnerMeters } from "@/lib/conquest/runner-score";
-import { isZoneConquered, largestTerritory, ZONE_CONQUERED_SHARE } from "@/lib/conquest/zones";
+import { isZoneConquered, largestTerritory, metersToConquer } from "@/lib/conquest/zones";
 import type { ConquestRepository } from "@/server/repositories/conquest-repository";
 import type { RunnerStatsRepository } from "@/server/repositories/runner-stats-repository";
 import type { UserRepository } from "@/server/repositories/user-repository";
@@ -22,6 +22,11 @@ const NEWS_MS = 3 * 24 * 60 * 60 * 1000;
 
 /** Cities split in one refresh: a new runner's history spans dozens, and the next refresh takes the rest. */
 export const AREAS_ZONED_PER_REFRESH = 20;
+
+/** How far back a runner's cities count as where they run now: a neighbourhood seen on holiday is no goal (ADR 0109). */
+export const RECENT_CITY_DAYS = 60;
+
+export type ZoneGoal = { areaId: number; name: string; cityName: string; remainingMeters: number; share: number };
 
 export type ConqueredZone = { id: number; areaId: number; name: string; cityName: string };
 
@@ -83,6 +88,8 @@ export type ZoneService = {
    * when more are left.
    */
   cutCitiesAhead: (limit: number, shouldStop: () => boolean, userId?: string) => Promise<number>;
+  /** The neighbourhood under way closest to conquered, at most `withinMeters` away, where the runner runs these days. */
+  nearestConquest: (userId: string, withinMeters: number) => Promise<ZoneGoal | null>;
   /** Cuts one city if it is not yet. */
   cutCity: (areaId: number) => Promise<void>;
   /** What the app's home shows: the streak as of now, and a neighbourhood just taken, to celebrate it once. */
@@ -223,7 +230,7 @@ export function createZoneService({
         share: Math.min(1, zone.coveredMeters / zone.totalMeters),
         coveredMeters: zone.coveredMeters,
         totalMeters: zone.totalMeters,
-        remainingMeters: own ? 0 : Math.max(0, ZONE_CONQUERED_SHARE * zone.totalMeters - zone.strictCoveredMeters),
+        remainingMeters: own ? 0 : metersToConquer(zone),
         conqueredAt: own?.conqueredAt.toISOString() ?? null,
         center: zone.center,
         bounds: zone.bounds,
@@ -281,6 +288,30 @@ export function createZoneService({
     },
 
     cutCity: (areaId) => zones.ensureZones(areaId),
+
+    async nearestConquest(userId, withinMeters) {
+      const areaIds = await zones.listRecentCities(userId, RECENT_CITY_DAYS);
+      if (areaIds.length === 0) return null;
+      const [coverage, known] = await Promise.all([
+        zones.listCoverage(userId, areaIds),
+        zones.listConquests({ userId }),
+      ]);
+      const held = new Set(known.map((conquest) => conquest.zoneId));
+      const [nearest] = coverage
+        .filter((zone) => zone.coveredMeters > 0 && !held.has(zone.id) && !isZoneConquered(zone))
+        .map((zone) => ({ zone, remainingMeters: metersToConquer(zone) }))
+        .filter(({ remainingMeters }) => remainingMeters <= withinMeters)
+        .sort((a, b) => a.remainingMeters - b.remainingMeters);
+      if (!nearest) return null;
+      const { areaId, name, cityName, coveredMeters, totalMeters } = nearest.zone;
+      return {
+        areaId,
+        name,
+        cityName,
+        remainingMeters: nearest.remainingMeters,
+        share: Math.min(1, coveredMeters / totalMeters),
+      };
+    },
 
     async getHome(userId) {
       const [stats, latest] = await Promise.all([runnerStats.findStats(userId), zones.findLatestConquest(userId)]);

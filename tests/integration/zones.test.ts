@@ -381,6 +381,38 @@ describe("neighbourhoods", () => {
     ]);
   });
 
+  it("offer the nearest conquest within reach, until it is taken", async () => {
+    // 3 streets of 3.7 km: one neighbourhood, of which 95 % is asked.
+    await areas.replaceArea(city(1, 3));
+    const ada = await runner("Ada");
+    expect(await service.nearestConquest(ada, 5_000)).toBeNull();
+
+    await runStreets(ada, [0, 1]);
+    await service.refreshForUser(ada);
+    const goal = await service.nearestConquest(ada, 5_000);
+    expect(goal).toMatchObject({ areaId: 1, name: "City 1", cityName: "City 1" });
+    expect(goal!.share).toBeCloseTo(2 / 3, 2);
+    expect(goal!.remainingMeters).toBeGreaterThan(3_000);
+    expect(goal!.remainingMeters).toBeLessThan(3_300);
+    expect(await service.nearestConquest(ada, 1_000)).toBeNull();
+
+    await runStreets(ada, [2]);
+    await service.refreshForUser(ada);
+    expect(await service.nearestConquest(ada, 5_000)).toBeNull();
+  });
+
+  it("offer no conquest where the runner no longer runs", async () => {
+    await areas.replaceArea(city(1, 3));
+    const ada = await runner("Ada");
+    await runStreets(ada, [0, 1], { at: new Date(NOW.getTime() - 90 * 24 * 3_600_000) });
+    await service.refreshForUser(ada);
+    expect(await service.nearestConquest(ada, 5_000)).not.toBeNull();
+
+    // Far north of the city: their latest run is elsewhere.
+    await runStreets(ada, [40]);
+    expect(await service.nearestConquest(ada, 5_000)).toBeNull();
+  });
+
   it("count the weeks with a new street, not those that only repeat one", async () => {
     await areas.replaceArea(city(2, 3));
     const ada = await runner("Ada");
