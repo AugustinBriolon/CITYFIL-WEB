@@ -5,6 +5,7 @@ import { getServerEnv } from "@/server/env";
 import { isNextResponse, requireMobileUser } from "@/server/mobile/request-auth";
 import { CODE_VERIFIER_PATTERN, redeemStravaLinkCode } from "@/server/mobile/session-token";
 import { addStravaToAccount } from "@/server/mobile/strava-sign-in";
+import { toStravaSignInFailure } from "@/server/mobile/strava-sign-in-failure";
 import { getServices } from "@/server/services";
 
 const bodySchema = z.object({
@@ -29,7 +30,7 @@ export async function POST(request: Request) {
     return new NextResponse(null, { status: 204 });
   } catch (error) {
     console.error("Adding Strava to an account failed", error);
-    return NextResponse.json({ error: "exchange_failed" }, { status: 502 });
+    return NextResponse.json({ error: toStravaSignInFailure(error) }, { status: 502 });
   }
 }
 

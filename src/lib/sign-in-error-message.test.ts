@@ -14,4 +14,8 @@ describe("getSignInErrorMessage", () => {
   it("falls back to a generic message for unknown codes", () => {
     expect(getSignInErrorMessage(["OAuthCallbackError"])).toMatch(/couldn't connect/);
   });
+
+  it("tells a newcomer that Strava may have no place left", () => {
+    expect(getSignInErrorMessage("Configuration")).toMatch(/every place may be taken/);
+  });
 });

@@ -4,6 +4,7 @@ import { MOBILE_APP_OAUTH_REDIRECT } from "@/server/mobile/request-auth";
 import { getServerEnv } from "@/server/env";
 import { signMobileHandoffCode, signStravaLinkCode, verifyMobileOAuthState } from "@/server/mobile/session-token";
 import { linkMobileStravaAthlete } from "@/server/mobile/strava-sign-in";
+import { toStravaSignInFailure } from "@/server/mobile/strava-sign-in-failure";
 
 /**
  * Strava redirects here after consent. We exchange the code, link the athlete, then bounce into the
@@ -41,6 +42,6 @@ export async function GET(request: Request) {
     return NextResponse.redirect(`${MOBILE_APP_OAUTH_REDIRECT}?code=${encodeURIComponent(handoff)}`);
   } catch (error) {
     console.error("Mobile Strava callback failed", error);
-    return NextResponse.redirect(`${MOBILE_APP_OAUTH_REDIRECT}?error=exchange_failed`);
+    return NextResponse.redirect(`${MOBILE_APP_OAUTH_REDIRECT}?error=${toStravaSignInFailure(error)}`);
   }
 }
