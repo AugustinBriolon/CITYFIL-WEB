@@ -23,6 +23,7 @@ export async function GET(request: Request) {
       conquest,
       cityPlaces,
       overpass,
+      ownerAlerts,
       queryStats,
       zones,
     } = getServices();
@@ -49,6 +50,8 @@ export async function GET(request: Request) {
       console.error("Pipeline watchdog failed", error);
       return true;
     });
+    // On this tick because the database is awake for it. After the work: an import it just restarted may have ended.
+    await ownerAlerts.checkAndAlert().catch((error: unknown) => console.error("Owner alerts failed", error));
     await keepQueryStats();
     return left;
   });

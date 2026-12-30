@@ -73,6 +73,10 @@ describe("parseServerEnv", () => {
     expect(env.AUTH_SECRET).toBe(validEnv.AUTH_SECRET);
   });
 
+  it("turns the owner's alerts off, not the whole app, when their account id is invalid", () => {
+    expect(parseServerEnv({ ...validEnv, OWNER_USER_ID: "not-a-uuid" }).OWNER_USER_ID).toBeUndefined();
+  });
+
   it("accepts a generated admin password hash and rejects a plain password", async () => {
     const hash = await hashAdminPassword("admin-password");
 

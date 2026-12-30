@@ -28,6 +28,11 @@ const serverEnvSchema = z.object({
    */
   REVIEW_ACCESS_CODE: z.string().trim().min(16).optional().catch(undefined),
   REVIEW_ACCESS_USER_ID: z.string().trim().pipe(z.uuid()).optional().catch(undefined),
+  /**
+   * Account of whoever runs Cityfil: its devices are told when imports or Strava break (ADR 0108). Absent or
+   * invalid → no alerts.
+   */
+  OWNER_USER_ID: z.string().trim().pipe(z.uuid()).optional().catch(undefined),
   /** Bearer token of the scheduled calls. Absent → the cron routes refuse every call. */
   CRON_SECRET: z.string().min(16).optional(),
   /**

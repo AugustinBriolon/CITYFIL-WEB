@@ -57,6 +57,8 @@ import { createRunUploadService } from "./services/run-upload-service";
 import { createStravaDisconnectService } from "./services/strava-disconnect-service";
 import { createStravaTokenService } from "./services/strava-token-service";
 import { createStravaWebhookService } from "./services/strava-webhook-service";
+import { createOwnerAlertService } from "./services/owner-alert-service";
+import { createStravaHealthRepository } from "./repositories/strava-health-repository";
 import { createZoneService } from "./services/zone-service";
 import { createHealthImportService } from "./services/health-import-service";
 import { createFullTraceService } from "./services/full-trace-service";
@@ -191,6 +193,16 @@ function buildServices(database: Database) {
     streetReports: createStreetReportService({ reports: createStreetReportRepository(database), coverage }),
     analysisNotify: createAnalysisNotifyService({ users, devices: pushDevices, apns }),
     monthNotify: createMonthNotifyService({ devices: pushDevices, apns, users, runnerStats, now }),
+    ownerAlerts: createOwnerAlertService({
+      ownerId: env.OWNER_USER_ID,
+      health: createStravaHealthRepository(database),
+      accounts,
+      strava,
+      tokens,
+      devices: pushDevices,
+      apns,
+      now,
+    }),
     quietRunners: createQuietRunnerService({ users, coverage, devices: pushDevices, apns, now }),
     accountLinking: createAccountLinkingService({ users, accounts, tokens }),
     appleAccounts,

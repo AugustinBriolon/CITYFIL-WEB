@@ -174,3 +174,37 @@ export function badgeEarnedCopy(badge: HeadlineBadge, others: number, locale: st
         : { title: `🏅 Towns badge: ${badge.figure}`, body: `You have run in ${badge.figure} towns.${more}` };
   }
 }
+
+/** What the owner of Cityfil is told is broken (ADR 0108). */
+export type OwnerAlert =
+  { kind: "stuck-import"; runners: number } | { kind: "silent-sync"; days: number } | { kind: "strava-refused" };
+
+export function ownerAlertCopy(alert: OwnerAlert, locale: string): PushCopy {
+  const french = isFrench(locale);
+  switch (alert.kind) {
+    case "stuck-import":
+      return french
+        ? {
+            title: "🛠️ Import bloqué",
+            body: `Coureurs sans leur carte depuis plus d'une heure : ${alert.runners}. Regarde la console admin.`,
+          }
+        : {
+            title: "🛠️ Import stuck",
+            body: `Runners without their map for over an hour: ${alert.runners}. Check the admin console.`,
+          };
+    case "silent-sync":
+      return french
+        ? {
+            title: "🛠️ Plus aucune course de Strava",
+            body: `Rien reçu depuis ${alert.days} jours. Vérifie les webhooks Strava.`,
+          }
+        : {
+            title: "🛠️ No more runs from Strava",
+            body: `Nothing received for ${alert.days} days. Check the Strava webhooks.`,
+          };
+    case "strava-refused":
+      return french
+        ? { title: "🛠️ Strava refuse Cityfil", body: "Plus aucune course n'arrive. Regarde ta page API Strava." }
+        : { title: "🛠️ Strava refuses Cityfil", body: "No run arrives any more. Check your Strava API page." };
+  }
+}

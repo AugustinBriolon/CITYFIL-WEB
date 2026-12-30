@@ -61,6 +61,11 @@ export class StravaApiError extends Error {
     );
   }
 
+  /** Strava refuses the application, for every athlete: deactivated or a wrong secret, not the rate limit. */
+  get isApplicationRefused() {
+    return !this.isRateLimited && this.details.some((detail) => detail.resource === "Application");
+  }
+
   get isMissingPermission() {
     return (this.status === 401 || this.status === 403) && !this.isApplicationInactive;
   }

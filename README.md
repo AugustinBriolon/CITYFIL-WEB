@@ -110,6 +110,9 @@ scripts/seed-review-account.ts --confirm`: runs planned on real streets in two c
   A cron every 30 minutes restarts any of that work left with nothing driving it
   ([ADR 0028](docs/adr/0028-queue-draining-import-hops-and-a-cron-watchdog.md),
   [ADR 0057](docs/adr/0057-run-the-pipeline-watchdog-every-thirty-minutes.md)).
+  It also tells the owner's phone when a first import is stuck, no run has come from Strava for three days, or Strava
+  refuses the application, once a day each while it lasts (`OWNER_USER_ID`,
+  [ADR 0108](docs/adr/0108-tell-the-owner-when-imports-or-strava-break.md)).
   The same cron copies the database's heaviest queries into `query_stats`, which the database would forget when it
   sleeps; a city's streets reach the planner as encoded polylines, loaded once for the loops planned together
   ([ADR 0065](docs/adr/0065-send-plan-streets-as-encoded-polylines-and-keep-query-statistics.md)).
