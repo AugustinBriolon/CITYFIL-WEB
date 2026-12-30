@@ -8,7 +8,17 @@ export type CityfilLogoProps = {
 
 /** The app icon, with the bolder road lines that stay sharp at small sizes. The name beside it says what it is. */
 export function CityfilMark({ className }: { className?: string }) {
-  return <Image src="/brand/cityfil/app-icon-small.svg" alt="" width={28} height={28} className={className} />;
+  return (
+    // Eager: it sits in page headers, where a lazy image leaves a hole beside the name.
+    <Image
+      src="/brand/cityfil/app-icon-small.svg"
+      alt=""
+      width={28}
+      height={28}
+      loading="eager"
+      className={className}
+    />
+  );
 }
 
 export function CityfilLogo({ className }: CityfilLogoProps) {
