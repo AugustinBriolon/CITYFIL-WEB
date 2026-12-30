@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { createFakeStravaClient } from "@tests/fakes/fake-strava-client";
+import { createFakeStravaClient, refusedGrant } from "@tests/fakes/fake-strava-client";
 import { createInMemoryRepositories } from "@tests/fakes/in-memory-repositories";
 import { plainTextCipher } from "@tests/fakes/plain-text-cipher";
 import { StravaApiError } from "../strava/strava-client";
@@ -61,8 +61,23 @@ describe("createStravaTokenService", () => {
 
   it("confirms a revocation when Strava rejects the refresh token", async () => {
     const account = await linkAccount(NOW);
-    strava.refreshAccessToken.mockRejectedValue(new StravaApiError(400, "Bad Request"));
+    strava.refreshAccessToken.mockRejectedValue(refusedGrant());
     await expect(service.isAuthorizationRevoked(account)).resolves.toBe(true);
+  });
+
+  it.each([
+    ["deactivated", 403, { resource: "Application", field: "Status", code: "Inactive" }],
+    ["given a wrong secret", 401, { resource: "Application", field: "client_secret", code: "invalid" }],
+  ])("does not take an application %s for a runner who left", async (_, status, detail) => {
+    const account = await linkAccount(NOW);
+    strava.refreshAccessToken.mockRejectedValue(new StravaApiError(status, "Refused", [detail]));
+    await expect(service.isAuthorizationRevoked(account)).rejects.toThrow(StravaApiError);
+  });
+
+  it("does not guess from a refusal Strava does not explain", async () => {
+    const account = await linkAccount(NOW);
+    strava.refreshAccessToken.mockRejectedValue(new StravaApiError(400, "Bad Request"));
+    await expect(service.isAuthorizationRevoked(account)).rejects.toThrow(StravaApiError);
   });
 
   it("does not treat a working refresh token as revoked", async () => {

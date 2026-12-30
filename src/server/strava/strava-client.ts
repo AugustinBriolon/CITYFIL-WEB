@@ -49,6 +49,18 @@ export class StravaApiError extends Error {
     return this.details.some((detail) => detail.resource === "Application" && detail.code === "Inactive");
   }
 
+  /**
+   * Strava refuses this athlete's own grant: they left. An error naming the application (deactivated, wrong secret)
+   * hits every athlete at once and says nothing about any of them.
+   */
+  get isAthleteGrantInvalid() {
+    return (
+      (this.status === 400 || this.status === 401) &&
+      this.details.some((detail) => detail.code === "invalid") &&
+      !this.details.some((detail) => detail.resource === "Application")
+    );
+  }
+
   get isMissingPermission() {
     return (this.status === 401 || this.status === 403) && !this.isApplicationInactive;
   }

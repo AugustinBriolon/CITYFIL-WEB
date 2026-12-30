@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { refusedGrant } from "@tests/fakes/fake-strava-client";
 import { createServiceHarness, HARNESS_ATHLETE_ID, HARNESS_NOW } from "@tests/fakes/service-harness";
 
 import { StravaApiError } from "../strava/strava-client";
@@ -143,7 +144,7 @@ describe("createStravaWebhookService", () => {
   });
 
   it("deletes the user when Strava confirms the deauthorization", async () => {
-    harness.strava.refreshAccessToken.mockRejectedValueOnce(new StravaApiError(401, "Unauthorized"));
+    harness.strava.refreshAccessToken.mockRejectedValueOnce(refusedGrant());
 
     await service.handleEvent(
       activityEvent({ object_type: "athlete", aspect_type: "update", updates: { authorized: "false" } }),
@@ -153,13 +154,28 @@ describe("createStravaWebhookService", () => {
     expect(await harness.accounts.findByAthleteId(HARNESS_ATHLETE_ID)).toBeUndefined();
   });
 
+  it("keeps every user when Strava refuses the application itself", async () => {
+    harness.strava.refreshAccessToken.mockRejectedValueOnce(
+      new StravaApiError(403, "Forbidden", [{ resource: "Application", field: "Status", code: "Inactive" }]),
+    );
+
+    await expect(
+      service.handleEvent(
+        activityEvent({ object_type: "athlete", aspect_type: "update", updates: { authorized: "false" } }),
+      ),
+    ).rejects.toThrow(StravaApiError);
+
+    expect(await harness.users.findById(harness.user.id)).toBeDefined();
+    expect(await harness.accounts.findByAthleteId(HARNESS_ATHLETE_ID)).toBeDefined();
+  });
+
   it("keeps a runner who also signs in with Apple, and only forgets what came from Strava", async () => {
     await harness.appleAccounts.link(harness.user.id, { subject: "apple-1", refreshTokenEncrypted: null });
     harness.strava.getActivity.mockResolvedValueOnce(harness.buildOwnedActivity({ id: "1001" }));
     await service.handleEvent(activityEvent());
     const imported = harness.activityRows.get("1001")!;
     harness.activityRows.set("-1", { ...imported, stravaActivityId: "-1", source: "cityfil" });
-    harness.strava.refreshAccessToken.mockRejectedValueOnce(new StravaApiError(401, "Unauthorized"));
+    harness.strava.refreshAccessToken.mockRejectedValueOnce(refusedGrant());
 
     await service.handleEvent(
       activityEvent({ object_type: "athlete", aspect_type: "update", updates: { authorized: "false" } }),
@@ -176,7 +192,7 @@ describe("createStravaWebhookService", () => {
     let generation = 0;
     harness.strava.refreshAccessToken.mockImplementation(async (refreshToken) => {
       await new Promise((resolve) => setTimeout(resolve, 1));
-      if (spent.has(refreshToken)) throw new StravaApiError(400, "Bad Request");
+      if (spent.has(refreshToken)) throw refusedGrant();
       spent.add(refreshToken);
       generation += 1;
       return {

@@ -2,6 +2,13 @@ import { vi } from "vitest";
 
 import { StravaApiError, type StravaClient } from "@/server/strava/strava-client";
 
+/** What Strava answers to the refresh token of an athlete who revoked the application. */
+export function refusedGrant() {
+  return new StravaApiError(400, "Bad Request", [
+    { resource: "RefreshToken", field: "refresh_token", code: "invalid" },
+  ]);
+}
+
 export function createFakeStravaClient() {
   return {
     listActivities: vi.fn<StravaClient["listActivities"]>().mockResolvedValue([]),

@@ -59,13 +59,14 @@ export function createStravaTokenService({ accounts, strava, cipher, now }: Depe
       return isFresh ? cipher.decrypt(account.accessTokenEncrypted) : refresh(account);
     },
 
-    // Webhooks are unsigned: confirm revocation with Strava before acting on it.
+    // Webhooks are unsigned: confirm revocation with Strava before acting on it. Any other refusal is thrown, since
+    // the caller deletes accounts on a yes.
     async isAuthorizationRevoked(account) {
       try {
         await refresh(account);
         return false;
       } catch (error) {
-        if (error instanceof StravaApiError && [400, 401, 403].includes(error.status)) return true;
+        if (error instanceof StravaApiError && error.isAthleteGrantInvalid) return true;
         throw error;
       }
     },
