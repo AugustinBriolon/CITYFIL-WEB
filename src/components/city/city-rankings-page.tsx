@@ -99,7 +99,7 @@ export function CityRankingsPage({ data }: { data: CityRankingsData }) {
         <h1 className="text-4xl font-semibold tracking-tight text-balance">Les villes les plus courues</h1>
         <p className={PROSE_BODY}>
           Quelle part de ses rues les coureurs d’une ville ont-ils déjà courue&nbsp;? Le classement est recalculé chaque
-          jour à partir des sorties Strava des coureurs Cityfil et des rues d’OpenStreetMap.
+          jour à partir des sorties des coureurs Cityfil et des rues d’OpenStreetMap.
         </p>
       </div>
       <RankingTable

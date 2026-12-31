@@ -59,7 +59,8 @@ export function SignInCard({ signInAction, notice, privacy }: SignInCardProps) {
 
       <FadeInItem>
         <p className="text-center text-xs leading-relaxed text-pretty text-muted-foreground">
-          No account to create. Cityfil reads your Strava runs here and never posts. {privacy}
+          New here without Strava? The iPhone app also opens with Apple. On the web, Cityfil reads your Strava runs and
+          never posts. {privacy}
         </p>
       </FadeInItem>
     </FadeInStagger>

@@ -130,15 +130,15 @@ export function cityCopy({ city, communityShare, runsToFinish, places }: CityPag
         question: `Où courir à ${city.name} ?`,
         answer:
           whereToRun(city.name, places) ??
-          `Partout où il y a des rues que tu n'as jamais courues. Connecte Strava : Cityfil te montre les rues de ${city.name} que tu as déjà courues et trace une boucle de la distance que tu veux par celles qui te manquent.`,
+          `Partout où il y a des rues que tu n'as jamais courues. Ramène tes courses d'Apple Santé ou de Strava : Cityfil te montre les rues de ${city.name} que tu as déjà courues et trace une boucle de la distance que tu veux par celles qui te manquent.`,
       },
       {
         question: `Quel parcours de 10 km faire à ${city.name} ?`,
-        answer: `Cityfil propose une boucle de 10 km à ${city.name}, ainsi que des boucles de 5 et 15 km, toutes par les rues de la ville et téléchargeables en GPX. Avec ton compte Strava, l'app en trace une par les rues que tu n'as pas encore courues.`,
+        answer: `Cityfil propose une boucle de 10 km à ${city.name}, ainsi que des boucles de 5 et 15 km, toutes par les rues de la ville et téléchargeables en GPX. Avec tes courses, l'app en trace une par les rues que tu n'as pas encore courues.`,
       },
       {
         question: `Quelle appli pour suivre les rues courues à ${city.name} ?`,
-        answer: `Cityfil, gratuit sur iPhone et sur le web, lit ton historique Strava et affiche le pourcentage de ${city.name} que tu as couru, rue par rue. D'autres outils existent, comme CityStrides ou Wandrer.`,
+        answer: `Cityfil, gratuit sur iPhone et sur le web, lit tes courses d'Apple Santé ou de Strava et affiche le pourcentage de ${city.name} que tu as couru, rue par rue. D'autres outils existent, comme CityStrides ou Wandrer.`,
       },
     ],
     neighboursTitle: `Courir autour de ${city.name}`,
@@ -148,7 +148,7 @@ export function cityCopy({ city, communityShare, runsToFinish, places }: CityPag
     badgeBody: "Pour un club, un blog ou une asso : colle ce code dans ta page, le badge se met à jour chaque jour.",
     badgeAlt: `Cityfil · ${city.name}`,
     ctaTitle: `Tes rues à ${city.name}`,
-    ctaBody: `Connecte Strava pour voir les rues de ${city.name} que tu as déjà courues, puis cours celles qui te manquent.`,
+    ctaBody: `Ramène tes courses d'Apple Santé ou de Strava pour voir les rues de ${city.name} que tu as déjà courues, puis cours celles qui te manquent.`,
     ctaWeb: "Ouvrir la carte sur le web",
     source: `Rues : © contributeurs OpenStreetMap (ODbL), mises à jour le ${date}. Une rue compte quand 85 % de chaque tronçon de 50 m est à moins de 20 m d'une de tes sorties.`,
     method: "Comment courir toutes les rues de sa ville",

@@ -43,7 +43,7 @@ export function routeCopy({ city, kilometres: distance, start, loop }: CityRoute
     })),
     cityLink: `Courir à ${city.name} : toutes les rues`,
     ctaTitle: "Une boucle par les rues qui te manquent",
-    ctaBody: `Cette boucle est la même pour tout le monde. Connecte Strava et Cityfil en trace une par les rues de ${city.name} que tu n'as jamais courues, puis annonce chaque virage sur iPhone.`,
+    ctaBody: `Cette boucle est la même pour tout le monde. Ramène tes courses d'Apple Santé ou de Strava, et Cityfil en trace une par les rues de ${city.name} que tu n'as jamais courues, puis annonce chaque virage sur iPhone.`,
     ctaWeb: "Planifier ma boucle sur le web",
     source:
       "Rues : © contributeurs OpenStreetMap (ODbL). Vérifie toujours l'accès, la sécurité et la circulation sur place.",

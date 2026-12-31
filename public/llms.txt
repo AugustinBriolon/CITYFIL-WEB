@@ -1,10 +1,11 @@
 # Cityfil
 
-> Cityfil is a free street-completion running app for iPhone and the web. It reads your Strava history, shows what percentage of each city's streets you have run, and plans a route through the streets you have not.
+> Cityfil is a free street-completion running app for iPhone and the web. It reads your runs from Apple Health or Strava, shows what percentage of each city's streets you have run, and plans a route through the streets you have not.
 
 - Platforms: iPhone app (iOS 26 or later), and a web app at app.cityfil.run. There is no Android app: the web app works in an Android browser, without spoken directions
 - Price: free, route planning and voice guidance included
-- Requires: a Strava account. On the web Cityfil only reads your runs; the iPhone app can also send a run it recorded to Strava
+- Sign-in: Apple or Strava on iPhone, Strava only on the web
+- Runs come from Strava, from Apple Health (iPhone; runs that hold their route, as an Apple Watch's do, not Garmin's), or are recorded in the iPhone app. On the web Cityfil only reads your runs; the iPhone app can also send a run it recorded to Strava
 - Map data: OpenStreetMap
 - Features: completion percentage per city, a map of run and unrun streets, a route planner that draws a loop or a one-way route of a chosen distance through unrun streets, routes drawn by hand and saved, turn-by-turn voice guidance on iPhone, city and runner leaderboards, medals, and three city titles (Founder, Conqueror, Keeper)
 - Privacy: runners are anonymous on leaderboards until they choose a public profile, and can delete their account and data at any time

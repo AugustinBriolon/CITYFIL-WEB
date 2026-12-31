@@ -47,4 +47,4 @@ chaque jour sur [la page Courir à Paris](/fr/courir/paris), avec le classement 
 
 - Une boucle de 10 km par les rues de Paris, avec son GPX : [parcours de 10 km à Paris](/fr/courir/paris/parcours-10-km)
 - La méthode complète : [comment courir toutes les rues de sa ville](/fr/courir-toutes-les-rues)
-- Pour suivre sa progression rue par rue, Cityfil lit ton historique Strava et trace chaque sortie par les rues qui te manquent.
+- Pour suivre sa progression rue par rue, Cityfil lit tes courses d'Apple Santé ou de Strava et trace chaque sortie par les rues qui te manquent.

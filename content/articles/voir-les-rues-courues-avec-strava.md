@@ -26,7 +26,7 @@ tracée par les rues qui te manquent.
 
 ## Avec Cityfil, en deux minutes
 
-- Connecte ton compte Strava depuis l'app iPhone ou le web.
+- Connecte ton compte Strava depuis l'app iPhone ou le web. Sans Strava, l'app iPhone lit aussi Apple Santé.
 - Cityfil lit ton historique et calcule, ville par ville, la part des rues que tu as courues.
 - Donne une distance : l'app trace une boucle par les rues qui te manquent et annonce les virages sur iPhone.
 

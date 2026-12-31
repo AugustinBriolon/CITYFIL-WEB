@@ -94,8 +94,8 @@ export function RouteGeneratorPage({ cities }: { cities: { slug: string; name: s
         <p className={PROSE_BODY}>
           La boucle part du centre de la ville et suit les rues d’OpenStreetMap, jamais en ligne droite à travers les
           bâtiments. Elle passe par un maximum de rues différentes plutôt que de tourner autour d’un pâté de maisons. Le
-          parcours est le même pour tout le monde&nbsp;; avec ton compte Strava, l’app Cityfil en trace un par les rues
-          que toi, tu n’as jamais courues.
+          parcours est le même pour tout le monde&nbsp;; avec tes courses, l’app Cityfil en trace un par les rues que
+          toi, tu n’as jamais courues.
         </p>
         <p className="flex flex-wrap items-center gap-4">
           <AppStoreButton source="routeGenerator" locale="fr" />

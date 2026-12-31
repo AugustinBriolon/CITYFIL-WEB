@@ -32,8 +32,12 @@ describe("AlternativesPage", () => {
   });
 
   it("says Cityfil's own limits, whatever the language", () => {
-    expect(alternativesCopy.en.alternatives[0]?.text).toMatch(/Strava account is required.*no Android app/);
-    expect(alternativesCopy.fr.alternatives[0]?.text).toMatch(/compte Strava est obligatoire.*pas d'app Android/);
+    expect(alternativesCopy.en.alternatives[0]?.text).toMatch(
+      /on the web a Strava account is required.*no Android app/,
+    );
+    expect(alternativesCopy.fr.alternatives[0]?.text).toMatch(
+      /sur le web, un compte Strava est obligatoire.*pas d'app Android/,
+    );
   });
 
   it.each(locales)("gives crawlers the same list (%s)", (locale) => {

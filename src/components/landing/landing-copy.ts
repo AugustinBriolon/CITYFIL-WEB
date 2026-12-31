@@ -56,14 +56,14 @@ export const landingCopy: Record<LandingLocale, LandingCopy> = {
   en: {
     metaTitle: "Cityfil · Every street you've run, on one map",
     metaDescription:
-      "Connect Strava and Cityfil shows how much of each city you've already run, then plans a route through the streets you haven't.",
+      "Bring your runs from Apple Health or Strava: Cityfil shows how much of each city you've already run, then plans a route through the streets you haven't.",
     nav: { support: "Support", signIn: "Sign in", otherLocale: "Français", otherFlag: "🇫🇷" },
     hero: {
       title: "Every street you've run, on one map.",
-      body: "Connect Strava and Cityfil turns years of runs into streets you own. Then it plans the run that takes the ones you're missing.",
+      body: "Bring your runs from Apple Health or Strava, and Cityfil turns them into streets you own. Then it plans the run that takes the ones you're missing.",
       definition:
-        "Cityfil is a free iPhone and web app for running every street in your city, built on your Strava history.",
-      facts: "Free · iPhone · Compatible with Strava",
+        "Cityfil is a free iPhone and web app for running every street in your city, from the runs in your Apple Health or Strava.",
+      facts: "Free · iPhone · Apple Health and Strava",
       mapAlt: "The streets of Montreuil, some lit in orange where a runner has been",
     },
     legend: { covered: "Streets you've run", remaining: "Streets still to take", route: "Your next route" },
@@ -72,7 +72,7 @@ export const landingCopy: Record<LandingLocale, LandingCopy> = {
         id: "coverage",
         eyebrow: "Your cities",
         title: "Each city, as a percentage.",
-        body: "Cityfil reads all your past Strava runs and finds every street they went through. Nothing to log twice: your first map is already years old.",
+        body: "Cityfil reads your past runs from Apple Health or Strava and finds every street they went through. Nothing to log twice: your first map is already years old.",
       },
       {
         id: "remaining",
@@ -132,12 +132,17 @@ export const landingCopy: Record<LandingLocale, LandingCopy> = {
         {
           question: "I already track my streets elsewhere.",
           answer:
-            "Then your Strava history gives you the same map here in a few minutes. What Cityfil adds is the run itself: the route through what is left, spoken turn by turn, and runners to beat.",
+            "Then your runs from Apple Health or Strava give you the same map here in a few minutes. What Cityfil adds is the run itself: the route through what is left, spoken turn by turn, and runners to beat.",
         },
         {
           question: "Nobody I know is on Cityfil.",
           answer:
             "Cityfil is young: your city's board may still be empty. One invite link makes a friend your rival there, and nearly every city is still waiting for its Founder.",
+        },
+        {
+          question: "Do I need Strava?",
+          answer:
+            "Not on iPhone: sign in with Apple, then bring your runs from Apple Health or record them in the app. Apple Health must hold each run's route, as it does with an Apple Watch; Garmin does not send it there, so a Garmin watch goes through Strava. The web app signs in with Strava only.",
         },
         {
           question: "What does Cityfil do with my Strava account?",
@@ -147,7 +152,7 @@ export const landingCopy: Record<LandingLocale, LandingCopy> = {
         {
           question: "Does Cityfil work on Android?",
           answer:
-            "There is no Android app. The web app, app.cityfil.run, works in an Android browser: it shows your streets and plans your runs, without spoken directions. The iPhone app needs iOS 26 or later.",
+            "There is no Android app. The web app, app.cityfil.run, works in an Android browser: it shows your streets and plans your runs, without spoken directions. It needs a Strava account, and Strava limits how many new runners can connect. The iPhone app needs iOS 26 or later.",
         },
         {
           question: "Is my city on Cityfil?",
@@ -162,7 +167,7 @@ export const landingCopy: Record<LandingLocale, LandingCopy> = {
     },
     closing: {
       title: "See how much of your city is already yours.",
-      body: "It takes a Strava account and about two minutes.",
+      body: "It takes an iPhone and about two minutes, with Apple or with Strava.",
     },
     footer: {
       support: "Support",
@@ -176,14 +181,14 @@ export const landingCopy: Record<LandingLocale, LandingCopy> = {
   fr: {
     metaTitle: "Cityfil · Toutes les rues que tu as courues, sur une carte",
     metaDescription:
-      "Connecte Strava : Cityfil te montre la part de chaque ville que tu as déjà courue, puis trace un parcours par les rues qui te manquent.",
+      "Ramène tes courses d'Apple Santé ou de Strava : Cityfil te montre la part de chaque ville que tu as déjà courue, puis trace un parcours par les rues qui te manquent.",
     nav: { support: "Aide", signIn: "Connexion", otherLocale: "English", otherFlag: "🇬🇧" },
     hero: {
       title: "Toutes les rues que tu as courues, sur une seule carte.",
-      body: "Connecte Strava : Cityfil transforme des années de sorties en rues qui t'appartiennent. Puis il trace la sortie qui prend celles qui te manquent.",
+      body: "Ramène tes courses d'Apple Santé ou de Strava : Cityfil en fait des rues qui t'appartiennent. Puis il trace la sortie qui prend celles qui te manquent.",
       definition:
-        "Cityfil est une app gratuite, sur iPhone et sur le web, pour courir toutes les rues de ta ville à partir de ton historique Strava.",
-      facts: "Gratuit · iPhone · Compatible avec Strava",
+        "Cityfil est une app gratuite, sur iPhone et sur le web, pour courir toutes les rues de ta ville à partir de tes courses Apple Santé ou Strava.",
+      facts: "Gratuit · iPhone · Apple Santé et Strava",
       mapAlt: "Les rues de Montreuil, certaines allumées en orange là où un coureur est passé",
     },
     legend: { covered: "Rues courues", remaining: "Rues à prendre", route: "Ton prochain parcours" },
@@ -192,7 +197,7 @@ export const landingCopy: Record<LandingLocale, LandingCopy> = {
         id: "coverage",
         eyebrow: "Tes villes",
         title: "Chaque ville, en pourcentage.",
-        body: "Cityfil reprend toutes tes anciennes courses Strava et retrouve chaque rue où elles sont passées. Rien à saisir deux fois : ta première carte a déjà des années.",
+        body: "Cityfil reprend tes anciennes courses d'Apple Santé ou de Strava et retrouve chaque rue où elles sont passées. Rien à saisir deux fois : ta première carte a déjà des années.",
       },
       {
         id: "remaining",
@@ -255,12 +260,17 @@ export const landingCopy: Record<LandingLocale, LandingCopy> = {
         {
           question: "Je suis déjà mes rues ailleurs.",
           answer:
-            "Alors ton historique Strava te donne la même carte ici en quelques minutes. Ce que Cityfil ajoute, c'est la sortie elle-même : le parcours par ce qui reste, annoncé virage par virage, et des coureurs à battre.",
+            "Alors tes courses Apple Santé ou Strava te donnent la même carte ici en quelques minutes. Ce que Cityfil ajoute, c'est la sortie elle-même : le parcours par ce qui reste, annoncé virage par virage, et des coureurs à battre.",
         },
         {
           question: "Personne que je connais n'est sur Cityfil.",
           answer:
             "Cityfil est jeune : le classement de ta ville est peut-être encore vide. Un lien d'invitation suffit à faire d'un ami ton rival, et presque toutes les villes attendent encore leur Fondateur.",
+        },
+        {
+          question: "Faut-il un compte Strava ?",
+          answer:
+            "Pas sur iPhone : connecte-toi avec Apple, puis ramène tes courses d'Apple Santé ou enregistre-les dans l'app. Apple Santé doit contenir le tracé de chaque course, comme avec une Apple Watch ; Garmin ne l'y envoie pas, donc une montre Garmin passe par Strava. L'app web, elle, ne s'ouvre qu'avec Strava.",
         },
         {
           question: "Que fait Cityfil de mon compte Strava ?",
@@ -270,7 +280,7 @@ export const landingCopy: Record<LandingLocale, LandingCopy> = {
         {
           question: "Cityfil est-il sur Android ?",
           answer:
-            "Il n'y a pas d'app Android. L'app web, app.cityfil.run, marche dans un navigateur Android : elle montre tes rues et trace tes sorties, sans guidage vocal. L'app iPhone demande iOS 26 ou plus récent.",
+            "Il n'y a pas d'app Android. L'app web, app.cityfil.run, marche dans un navigateur Android : elle montre tes rues et trace tes sorties, sans guidage vocal. Elle demande un compte Strava, et Strava limite le nombre de nouveaux coureurs. L'app iPhone demande iOS 26 ou plus récent.",
         },
         {
           question: "Ma ville est-elle sur Cityfil ?",
@@ -285,7 +295,7 @@ export const landingCopy: Record<LandingLocale, LandingCopy> = {
     },
     closing: {
       title: "Vois quelle part de ta ville est déjà à toi.",
-      body: "Il te faut un compte Strava et environ deux minutes.",
+      body: "Il te faut un iPhone et environ deux minutes, avec Apple ou avec Strava.",
     },
     footer: {
       support: "Aide",

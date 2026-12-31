@@ -56,7 +56,7 @@ export const alternativesCopy: Record<LandingLocale, AlternativesCopy> = {
     eyebrow: "Alternatives",
     title: "CityStrides alternatives: which one fits you",
     intro:
-      "On an iPhone with Strava, Cityfil is the free alternative that also plans the run: it draws a loop through the streets you have not run and calls the turns aloud. On Android, look at MyRunMap. If you ride as well, Wandrer. Without Strava, StreetProof or Wayfill. We make Cityfil, so its limits are on this page too.",
+      "On an iPhone, with an Apple Watch or Strava, Cityfil is the free alternative that also plans the run: it draws a loop through the streets you have not run and calls the turns aloud. On Android, look at MyRunMap. If you ride as well, Wandrer. To count walks without Strava, StreetProof or Wayfill. We make Cityfil, so its limits are on this page too.",
     checked: { before: "Facts about the other apps come from their own public pages, last read on ", after: "." },
     whyTitle: "Why look for another app",
     why: "CityStrides is a website: it reads the runs your watch or phone recorded, and does not guide you while you run. Its Route Builder, for planning through incomplete streets, is part of the paid Supporter plan ($5 a month or $50 a year). It counts runs and walks, not rides.",
@@ -65,7 +65,7 @@ export const alternativesCopy: Record<LandingLocale, AlternativesCopy> = {
       {
         name: "Cityfil",
         pick: "for having each run planned and spoken, for free",
-        text: "iPhone and web. You give a distance; it draws a loop from where you stand through streets you have not run, and the iPhone calls each turn with the screen locked. Percentage, leaderboard and titles for each city. Free, with no paid plan. Limits: a Strava account is required, there is no Android app, only runs and trail runs count, and its community is small.",
+        text: "iPhone and web. You give a distance; it draws a loop from where you stand through streets you have not run, and the iPhone calls each turn with the screen locked. Percentage, leaderboard and titles for each city. Free, with no paid plan. Limits: on the web a Strava account is required, Garmin watches go through Strava, there is no Android app, only runs and trail runs count, and its community is small.",
       },
       {
         name: "MyRunMap",
@@ -101,7 +101,7 @@ export const alternativesCopy: Record<LandingLocale, AlternativesCopy> = {
     stayTitle: "When to stay with CityStrides",
     stay: "If you want the largest community, stay: its home page counts more than 94,000 people and 108,000 cities. It also reads the most trackers (Garmin, Coros, Polar, Suunto, Runkeeper, MapMyFitness and Strava), counts walks, and its free plan has no limit on activities or cities.",
     moveTitle: "Can you use both?",
-    move: "Yes. Cityfil reads your Strava history, so your first map already holds the runs you made before, and CityStrides keeps syncing as usual. The two percentages will differ: CityStrides counts points along a street, while Cityfil measures how much of each piece of street you ran along.",
+    move: "Yes. Cityfil reads your runs from Apple Health or Strava, so your first map already holds the runs you made before, and CityStrides keeps syncing as usual. The two percentages will differ: CityStrides counts points along a street, while Cityfil measures how much of each piece of street you ran along.",
     compare: { href: COMPARE_PAIR.en, label: "See Cityfil, CityStrides, Wandrer, MyRunMap and others side by side" },
     sourcesTitle: "Sources",
     disclaimer:
@@ -117,7 +117,7 @@ export const alternativesCopy: Record<LandingLocale, AlternativesCopy> = {
     eyebrow: "Alternatives",
     title: "Alternatives à CityStrides : laquelle te convient",
     intro:
-      "Sur iPhone avec Strava, Cityfil est l'alternative gratuite, et en français, qui prépare aussi la sortie : elle trace une boucle par les rues que tu n'as pas courues et annonce les virages. Sur Android, regarde MyRunMap. Si tu roules aussi, Wandrer. Sans Strava, StreetProof ou Wayfill. Cityfil, c'est nous : ses limites sont donc aussi sur cette page.",
+      "Sur iPhone, avec une Apple Watch ou Strava, Cityfil est l'alternative gratuite, et en français, qui prépare aussi la sortie : elle trace une boucle par les rues que tu n'as pas courues et annonce les virages. Sur Android, regarde MyRunMap. Si tu roules aussi, Wandrer. Pour compter aussi tes marches sans Strava, StreetProof ou Wayfill. Cityfil, c'est nous : ses limites sont donc aussi sur cette page.",
     checked: {
       before: "Les informations sur les autres applis viennent de leurs propres pages publiques, lues le ",
       after: ".",
@@ -129,7 +129,7 @@ export const alternativesCopy: Record<LandingLocale, AlternativesCopy> = {
       {
         name: "Cityfil",
         pick: "pour des sorties tracées et guidées à la voix, gratuitement",
-        text: "iPhone et web. Tu donnes une distance ; elle trace une boucle depuis là où tu es, par des rues que tu n'as pas courues, et l'iPhone annonce chaque virage, écran verrouillé. Pourcentage, classement et titres pour chaque ville. Gratuit, sans offre payante. Ses limites : un compte Strava est obligatoire, il n'y a pas d'app Android, seules la course et le trail comptent, et sa communauté est petite.",
+        text: "iPhone et web. Tu donnes une distance ; elle trace une boucle depuis là où tu es, par des rues que tu n'as pas courues, et l'iPhone annonce chaque virage, écran verrouillé. Pourcentage, classement et titres pour chaque ville. Gratuit, sans offre payante. Ses limites : sur le web, un compte Strava est obligatoire, les montres Garmin passent par Strava, il n'y a pas d'app Android, seules la course et le trail comptent, et sa communauté est petite.",
       },
       {
         name: "MyRunMap",
@@ -165,7 +165,7 @@ export const alternativesCopy: Record<LandingLocale, AlternativesCopy> = {
     stayTitle: "Quand rester sur CityStrides",
     stay: "Si tu veux la plus grande communauté, reste : sa page d'accueil compte plus de 94 000 personnes et 108 000 villes. C'est aussi lui qui lit le plus de sources (Garmin, Coros, Polar, Suunto, Runkeeper, MapMyFitness et Strava), il compte la marche, et son offre gratuite ne limite ni les activités ni les villes.",
     moveTitle: "Peut-on utiliser les deux ?",
-    move: "Oui. Cityfil lit ton historique Strava : ta première carte contient déjà tes anciennes sorties, et CityStrides continue de se synchroniser comme avant. Les deux pourcentages seront différents : CityStrides compte des points le long d'une rue, Cityfil mesure la part de chaque tronçon que tu as longée.",
+    move: "Oui. Cityfil lit tes courses d'Apple Santé ou de Strava : ta première carte contient déjà tes anciennes sorties, et CityStrides continue de se synchroniser comme avant. Les deux pourcentages seront différents : CityStrides compte des points le long d'une rue, Cityfil mesure la part de chaque tronçon que tu as longée.",
     compare: { href: COMPARE_PAIR.fr, label: "Voir Cityfil, CityStrides, Wandrer, MyRunMap et les autres côte à côte" },
     sourcesTitle: "Sources",
     disclaimer:

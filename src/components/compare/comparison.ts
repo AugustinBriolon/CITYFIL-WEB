@@ -86,7 +86,7 @@ export const comparisonCopy: Record<LandingLocale, ComparisonCopy> = {
     eyebrow: "Compare",
     title: "Cityfil vs CityStrides, Wandrer, MyRunMap, StreetFerret and Run Your City",
     intro:
-      "All six track which streets of your city you have run. Cityfil is free, works on iPhone and the web, reads your Strava history and plans your next run through the streets you are missing. The others do more in places: the table says where.",
+      "All six track which streets of your city you have run. Cityfil is free, works on iPhone and the web, reads your runs from Apple Health or Strava and plans your next run through the streets you are missing. The others do more in places: the table says where.",
     checked: { before: "Facts about the other apps come from their own public pages, last read on ", after: "." },
     tableTitle: "Side by side",
     rows: [
@@ -115,7 +115,7 @@ export const comparisonCopy: Record<LandingLocale, ComparisonCopy> = {
       {
         label: "Where your runs come from",
         values: [
-          "Strava, and runs recorded in the iPhone app",
+          "Strava, Apple Health, and runs recorded in the iPhone app",
           "Strava, Garmin, Coros, Polar, Suunto, Runkeeper, MapMyFitness",
           "Strava, Garmin, RideWithGPS",
           "Strava or Garmin, and runs recorded in the app",
@@ -187,7 +187,7 @@ export const comparisonCopy: Record<LandingLocale, ComparisonCopy> = {
     picks: [
       {
         app: "Cityfil",
-        when: "if you run with an iPhone and Strava, and want the app to plan each run through the streets you are missing and call the turns.",
+        when: "if you run with an iPhone, with an Apple Watch or Strava, and want the app to plan each run through the streets you are missing and call the turns.",
       },
       {
         app: "CityStrides",
@@ -211,7 +211,7 @@ export const comparisonCopy: Record<LandingLocale, ComparisonCopy> = {
     limitsTitle: "What Cityfil does not do",
     limits: [
       "There is no Android app. Android runners can use the web app, without spoken directions. The iPhone app needs iOS 26 or later.",
-      "A Strava account is required. Garmin, Coros, Polar and other trackers only work through Strava.",
+      "The web app signs in with Strava only; the iPhone app also takes Apple. Apple Health only brings runs that hold their route, as an Apple Watch's do: a Garmin watch works through Strava.",
       "Only runs and trail runs count. Walks, hikes and rides are ignored.",
       "A city you have never run in has to be imported before it shows a percentage, and at most three of your cities are imported at a time.",
       `Cityfil is new: it had mapped ${CITY_FIGURES.importedCities} cities by ${cityFiguresDate("en")}, where CityStrides lists more than 100,000 cities and 90,000 people. Many Cityfil cities still have few runners.`,
@@ -230,7 +230,7 @@ export const comparisonCopy: Record<LandingLocale, ComparisonCopy> = {
     eyebrow: "Comparatif",
     title: "Cityfil, CityStrides, Wandrer, MyRunMap, StreetFerret ou Run Your City ?",
     intro:
-      "Ces six applis comptent les rues de ta ville que tu as courues. Cityfil est gratuite, marche sur iPhone et sur le web, lit ton historique Strava et trace ta prochaine sortie par les rues qui te manquent. Les autres font mieux sur certains points : le tableau dit lesquels.",
+      "Ces six applis comptent les rues de ta ville que tu as courues. Cityfil est gratuite, marche sur iPhone et sur le web, lit tes courses d'Apple Santé ou de Strava et trace ta prochaine sortie par les rues qui te manquent. Les autres font mieux sur certains points : le tableau dit lesquels.",
     checked: {
       before: "Les informations sur les autres applis viennent de leurs propres pages publiques, lues le ",
       after: ".",
@@ -262,7 +262,7 @@ export const comparisonCopy: Record<LandingLocale, ComparisonCopy> = {
       {
         label: "D'où viennent tes sorties",
         values: [
-          "Strava, et les courses enregistrées dans l'app iPhone",
+          "Strava, Apple Santé, et les courses enregistrées dans l'app iPhone",
           "Strava, Garmin, Coros, Polar, Suunto, Runkeeper, MapMyFitness",
           "Strava, Garmin, RideWithGPS",
           "Strava ou Garmin, et les courses enregistrées dans l'app",
@@ -334,7 +334,7 @@ export const comparisonCopy: Record<LandingLocale, ComparisonCopy> = {
     picks: [
       {
         app: "Cityfil",
-        when: "si tu cours avec un iPhone et Strava, et que tu veux que l'app trace chaque sortie par les rues qui te manquent et annonce les virages.",
+        when: "si tu cours avec un iPhone, une Apple Watch ou Strava, et que tu veux que l'app trace chaque sortie par les rues qui te manquent et annonce les virages.",
       },
       {
         app: "CityStrides",
@@ -361,7 +361,7 @@ export const comparisonCopy: Record<LandingLocale, ComparisonCopy> = {
     limitsTitle: "Ce que Cityfil ne fait pas",
     limits: [
       "Il n'y a pas d'app Android. Sur Android, l'app web fonctionne, sans guidage vocal. L'app iPhone demande iOS 26 ou plus récent.",
-      "Un compte Strava est obligatoire. Garmin, Coros, Polar et les autres montres ne passent que par Strava.",
+      "L'app web ne s'ouvre qu'avec Strava ; l'app iPhone accepte aussi Apple. Apple Santé n'apporte que les courses qui contiennent leur tracé, comme celles d'une Apple Watch : une montre Garmin passe par Strava.",
       "Seules la course et le trail comptent. Marches, randonnées et sorties vélo sont ignorées.",
       "Une ville où tu n'as jamais couru doit être importée avant d'afficher un pourcentage, et trois de tes villes au plus sont importées à la fois.",
       `Cityfil est récent : ${CITY_FIGURES.importedCities} villes cartographiées au ${cityFiguresDate("fr")}, quand CityStrides annonce plus de 100 000 villes et 90 000 personnes. Beaucoup de villes Cityfil ont encore peu de coureurs.`,

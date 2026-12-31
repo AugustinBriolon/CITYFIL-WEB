@@ -43,11 +43,11 @@ export const guideCopy: Record<LandingLocale, GuideCopy> = {
     other: { href: GUIDE_PAIR.fr, hrefLang: "fr", label: "Lire en français" },
     metaTitle: "How to run every street in your city · Cityfil",
     metaDescription:
-      "A step-by-step method for running every street of a city: set the boundary, decide what counts, start from your Strava history and plan each run through the streets left.",
+      "A step-by-step method for running every street of a city: set the boundary, decide what counts, start from the runs you already have and plan each run through the streets left.",
     eyebrow: "Guide",
     title: "How to run every street in your city",
     intro:
-      "Running every street means covering each street inside a city's boundary at least once. The method works with any tool; each step says what Cityfil does for you. Cityfil is a free app for iPhone and the web that reads your Strava history and plans runs through the streets you have not run.",
+      "Running every street means covering each street inside a city's boundary at least once. The method works with any tool; each step says what Cityfil does for you. Cityfil is a free app for iPhone and the web that reads your runs from Apple Health or Strava and plans new ones through the streets you have not run.",
     stepsTitle: "The method",
     steps: [
       {
@@ -60,7 +60,7 @@ export const guideCopy: Record<LandingLocale, GuideCopy> = {
       },
       {
         name: "Start from what you have already run",
-        text: "Connect Strava and every past run is matched to the streets it went through. Your first map already holds years of running, with a percentage per city.",
+        text: "Bring your runs from Apple Health or Strava, and each one is matched to the streets it went through. Your first map already holds the runs you have made, with a percentage per city.",
       },
       {
         name: "Plan each run through the streets left",
@@ -109,11 +109,11 @@ export const guideCopy: Record<LandingLocale, GuideCopy> = {
     other: { href: "/run-every-street", hrefLang: "en", label: "Read in English" },
     metaTitle: "Comment courir toutes les rues de sa ville · Cityfil",
     metaDescription:
-      "La méthode pas à pas pour courir toutes les rues d'une ville : fixer la limite, décider ce qui compte, partir de ton historique Strava et tracer chaque sortie par les rues qui restent.",
+      "La méthode pas à pas pour courir toutes les rues d'une ville : fixer la limite, décider ce qui compte, partir des courses que tu as déjà et tracer chaque sortie par les rues qui restent.",
     eyebrow: "Guide",
     title: "Comment courir toutes les rues de sa ville",
     intro:
-      "Courir toutes les rues, c'est passer au moins une fois dans chaque rue à l'intérieur des limites d'une ville. La méthode marche avec n'importe quel outil ; chaque étape dit ce que Cityfil fait pour toi. Cityfil est une app gratuite, sur iPhone et sur le web, qui lit ton historique Strava et trace des sorties par les rues que tu n'as jamais courues.",
+      "Courir toutes les rues, c'est passer au moins une fois dans chaque rue à l'intérieur des limites d'une ville. La méthode marche avec n'importe quel outil ; chaque étape dit ce que Cityfil fait pour toi. Cityfil est une app gratuite, sur iPhone et sur le web, qui lit tes courses d'Apple Santé ou de Strava et trace des sorties par les rues que tu n'as jamais courues.",
     stepsTitle: "La méthode",
     steps: [
       {
@@ -126,7 +126,7 @@ export const guideCopy: Record<LandingLocale, GuideCopy> = {
       },
       {
         name: "Pars de ce que tu as déjà couru",
-        text: "Connecte Strava : chaque ancienne course est rapprochée des rues où elle est passée. Ta première carte contient déjà des années de sorties, avec un pourcentage par ville.",
+        text: "Ramène tes courses d'Apple Santé ou de Strava : chacune est rapprochée des rues où elle est passée. Ta première carte contient déjà tes anciennes sorties, avec un pourcentage par ville.",
       },
       {
         name: "Trace chaque sortie par les rues qui restent",
