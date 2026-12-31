@@ -18,14 +18,14 @@ are before suggesting them.
 - **App Store link:** https://apps.apple.com/app/id6819734478
 - **Licence:** Free, proprietary
 - **Category:** Sports & Fitness → Run Trackers (the category CityStrides is in)
-- **Tags:** running, street-completion, every-street, strava, route-planner, openstreetmap
+- **Tags:** running, street-completion, every-street, strava, apple-health, route-planner, openstreetmap
 - **Features to tick:** Strava integration, Route planning, Turn-by-turn navigation, Voice guidance, Leaderboards,
   OpenStreetMap, Dark mode (only those the form offers)
-- **Short description (136 characters, under the 160 limit):**
-  Shows what percentage of each city you have run, from your Strava history, and plans your next run through the
+- **Short description (139 characters, under the 160 limit):**
+  Shows what percentage of each city you have run, from Apple Health or Strava, and plans your next run through the
   streets you have not run.
 - **Description:**
-  Cityfil is a free street-completion running app for iPhone and the web. It reads your Strava history, shows what
+  Cityfil is a free street-completion running app for iPhone and the web. It reads your runs from Apple Health or Strava, shows what
   percentage of each city's streets you have run, and plans a loop of the distance you choose through streets you
   have not run yet. On iPhone, a voice calls every turn with the screen locked.
 
@@ -37,8 +37,8 @@ are before suggesting them.
   Compared with CityStrides: Cityfil plans each run for you and guides it by voice; CityStrides has the larger
   community, more trackers and counts walks too.
 
-  Limits: no Android app (the web app works on Android, without voice), iOS 26 or later on iPhone, a Strava account is required, and only
-  runs and trail runs count.
+  Limits: no Android app (the web app works on Android, without voice), iOS 26 or later on iPhone, a Strava account is required on the web,
+  Garmin watches go through Strava, and only runs and trail runs count.
 
 - **Screenshots:** reuse the App Store screenshots (map with run and unrun streets, route planner, voice guidance,
   city leaderboard).
@@ -66,10 +66,10 @@ Nothing below is invented; headquarters, status and founder name were confirmed 
 - **Platforms:** iOS (App Store), web app
 - **Competitors to list:** CityStrides, Wandrer, Run Your City, StreetProof
 - **Short description (one sentence, third person):**
-  Cityfil is a free street-completion running app for iPhone and the web that reads a runner's Strava history,
+  Cityfil is a free street-completion running app for iPhone and the web that reads a runner's past runs, from Apple Health or Strava,
   shows the percentage of each city's streets they have run, and plans runs through the streets they have not.
 - **Long description:**
-  Cityfil turns a runner's Strava history into a map of every street they have run, city by city, with a
+  Cityfil turns a runner's past runs, from Apple Health or Strava, into a map of every street they have run, city by city, with a
   completion percentage for each. Streets come from OpenStreetMap and are cut into pieces of 50 m at most; a piece
   counts once 85% of it lies within 20 m of a run. Given a distance, the app draws a loop from where the runner
   stands through streets they have not run yet, and on iPhone it calls each turn aloud. Each city has a leaderboard
@@ -114,11 +114,11 @@ CityStrides' own forum (community.citystrides.com) cited on four "how" prompts (
 > Here's mine, with a disclosure first: I built Cityfil, a free iPhone and web app for this step.
 >
 > - **Plan:** I give a distance and Cityfil draws a loop from where I'm standing through streets I haven't run yet,
->   based on my Strava history. When only scattered streets are left, it gathers them into one loop.
+>   based on the runs I already have. When only scattered streets are left, it gathers them into one loop.
 > - **Navigate:** the iPhone calls each turn out loud with the screen locked, so the phone stays in my pocket.
-> - **Track:** it reads the same Strava runs, so CityStrides keeps syncing as usual. Cityfil does its own matching on OpenStreetMap, so the two percentages won't be identical.
+> - **Track:** it can read the same Strava runs, so CityStrides keeps syncing as usual. Cityfil does its own matching on OpenStreetMap, so the two percentages won't be identical.
 >
-> Limits: no Android app (the web app works there, without voice), and it only reads runs from Strava. Questions and bug reports welcome.
+> Limits: no Android app (the web app works there, without voice), and runs come from Strava or, on iPhone, Apple Health; a Garmin watch goes through Strava. Questions and bug reports welcome.
 
 Rules for posting: one post, your own account, disclosure in the first line, no link unless someone asks (the name
 is searchable), and never in CityStrides' feature-request or support threads.
@@ -131,13 +131,13 @@ r/courseapied (French). Answer the question before naming Cityfil, and say you b
 - **"How do I track which streets I've run?"**
   Lead with the general method (any tool that matches GPS traces to OpenStreetMap streets), name CityStrides as the
   established option, then: "I built Cityfil for the part I was missing: it plans the next loop through the streets
-  left and calls the turns on iPhone. Free, Strava only, no Android."
+  left and calls the turns on iPhone. Free, with Strava or Apple Health on iPhone, no Android."
 - **"CityStrides alternative?" / "Wandrer vs CityStrides?"**
   Say what each is best at (CityStrides: biggest community, many trackers; Wandrer: bike and regions), link
   https://cityfil.run/compare, and state Cityfil's limits yourself.
 - **French, r/courseapied: « Une appli pour courir toutes les rues de sa ville ? »**
   « CityStrides est la référence, avec la plus grosse communauté. J'ai développé Cityfil pour ce qui me manquait :
-  l'app trace la boucle par les rues qui restent et annonce les virages sur iPhone. Gratuit, Strava obligatoire,
+  l'app trace la boucle par les rues qui restent et annonce les virages sur iPhone. Gratuit, avec Strava ou Apple Santé sur iPhone,
   pas d'Android. Comparatif honnête ici : https://cityfil.run/fr/compare »
 
 ## 4. Founder quote
@@ -166,7 +166,7 @@ editions). Attach nothing; link the press page.
 > créée à Paris en 2026, a fait le calcul à partir d'OpenStreetMap : 1 531 km de rues, 4 797 rues, soit au moins
 > 154 sorties de 10 km, environ trois ans à une sortie par semaine.
 >
-> Cityfil lit l'historique Strava des coureurs et affiche, ville par ville, la part des rues qu'ils ont courues.
+> Cityfil lit les courses des coureurs, depuis Apple Santé ou Strava, et affiche, ville par ville, la part des rues qu'ils ont courues.
 > Son classement des villes les plus courues est mis à jour chaque jour : https://cityfil.run/fr/courir/classement
 >
 > Chiffres, citation, visuels et contact : https://cityfil.run/fr/presse
@@ -183,7 +183,7 @@ finder. Write to one club at a time, from the founder's account; one message, no
 > Bonjour,
 >
 > Je suis Augustin, je développe Cityfil, une appli gratuite qui montre quelle part des rues d'une ville on a déjà
-> courue, à partir de Strava. La page de {ville} donne ses chiffres, trois boucles prêtes à courir avec leur GPX, et
+> courue, à partir d'Apple Santé ou de Strava. La page de {ville} donne ses chiffres, trois boucles prêtes à courir avec leur GPX, et
 > un badge que vous pouvez afficher sur votre site s'il vous plaît : {lien vers la page de la ville}
 >
 > Si le club veut un défi commun (toutes les rues de {ville} en une saison, par exemple), je suis preneur de vos
