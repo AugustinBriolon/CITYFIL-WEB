@@ -367,6 +367,11 @@ describe("instance fallback", () => {
     expect(most).toBe(SLOTS_PER_INSTANCE);
   });
 
+  it.each([403, 405])("asks the next instance when one refuses us with %i", async (status) => {
+    const { client } = setup(new Response("no", { status }), jsonResponse(cityResponse));
+    await expect(client.fetchCity(91775)).resolves.toMatchObject({ name: "La Garenne-Colombes" });
+  });
+
   it("treats a network failure and an unreadable answer as a busy instance", async () => {
     const fetchMock = vi
       .fn<typeof fetch>()

@@ -23,7 +23,8 @@ const DEFAULT_ENDPOINTS = [
 const REQUEST_TIMEOUT_MS = 45_000;
 // Overpass usage policy asks clients to identify themselves.
 const USER_AGENT = "Cityfil/0.1 (+https://cityfil.run)";
-const RETRYABLE_STATUSES = new Set([429, 502, 503, 504]);
+/** The query itself is wrong, and every instance would say so. Any other refusal is one instance's: ask the next. */
+const BAD_QUERY_STATUS = 400;
 /**
  * Requests one process keeps open per instance: the public instances give an address two query slots (ADR 0033).
  * Shared by every client of the process, so two imports running side by side stay within it together (ADR 0085).
@@ -386,8 +387,8 @@ export function createOverpassClient({
     } catch (error) {
       return { ok: false, why: error instanceof Error ? error.name : "network error" };
     }
-    if (RETRYABLE_STATUSES.has(response.status)) return { ok: false, why: String(response.status) };
-    if (!response.ok) throw new Error(`Overpass request failed: ${response.status}`);
+    if (response.status === BAD_QUERY_STATUS) throw new Error(`Overpass request failed: ${response.status}`);
+    if (!response.ok) return { ok: false, why: String(response.status) };
     try {
       const json: unknown = await response.json();
       // Out of time or memory, Overpass still answers 200 with what it had: a `remark` and half the elements.
