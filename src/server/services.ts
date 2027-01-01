@@ -58,6 +58,7 @@ import { createQuietRunnerService } from "./services/quiet-runner-service";
 import { createRunSyncService } from "./services/run-sync-service";
 import { createRunUploadService } from "./services/run-upload-service";
 import { createStravaDisconnectService } from "./services/strava-disconnect-service";
+import { createStravaReviewService } from "./services/strava-review-service";
 import { createStravaTokenService } from "./services/strava-token-service";
 import { createStravaWebhookService } from "./services/strava-webhook-service";
 import { createOwnerAlertService } from "./services/owner-alert-service";
@@ -245,6 +246,7 @@ function buildServices(database: Database) {
       now,
     }),
     stravaWebhook,
+    stravaReview: createStravaReviewService({ accounts, activities, strava, tokens, webhook: stravaWebhook, now }),
     fullTraces: createFullTraceService({ accounts, activities, strava, tokens }),
     healthImport: createHealthImportService({ activities, users, coverage, runNotify, conquest, zones }),
     runUpload: createRunUploadService({

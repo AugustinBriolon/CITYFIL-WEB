@@ -176,6 +176,8 @@ export function createInMemoryRepositories() {
         lastSyncedAt: null,
         historySyncPage: null,
         activityAccessDeniedAt: null,
+        reviewedAt: null,
+        unconfirmedRuns: null,
         createdAt: now,
         updatedAt: now,
       });
@@ -227,6 +229,16 @@ export function createInMemoryRepositories() {
     async markActivityAccessDenied(athleteId, deniedAt) {
       const account = accountRows.get(athleteId);
       if (account) accountRows.set(athleteId, { ...account, activityAccessDeniedAt: deniedAt });
+    },
+    async listReviewDue(before) {
+      return [...accountRows.values()]
+        .filter((account) => account.lastSyncedAt && account.historySyncPage === null)
+        .filter((account) => !account.activityAccessDeniedAt && (!account.reviewedAt || account.reviewedAt < before))
+        .sort((a, b) => (a.reviewedAt?.getTime() ?? 0) - (b.reviewedAt?.getTime() ?? 0));
+    },
+    async markReviewed(athleteId, reviewedAt, unconfirmedRuns) {
+      const account = accountRows.get(athleteId);
+      if (account) accountRows.set(athleteId, { ...account, reviewedAt, unconfirmedRuns });
     },
   };
 

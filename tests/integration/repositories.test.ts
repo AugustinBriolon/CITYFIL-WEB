@@ -52,6 +52,21 @@ describe("Postgres repositories", () => {
     await testDatabase.close();
   });
 
+  it("lists the Strava accounts to review, never reviewed first, without those importing or refusing (ADR 0114)", async () => {
+    const day = (date: number) => new Date(Date.UTC(2027, 0, date));
+    for (const athleteId of ["71", "72", "73", "74", "75", "76"]) await linkAthlete(Number(athleteId));
+    for (const athleteId of ["71", "72", "73", "74", "75"]) await accounts.markSynced(athleteId, day(1));
+    await accounts.markReviewed("71", day(2), 0);
+    await accounts.markReviewed("73", day(8), 0);
+    await accounts.setHistorySyncPage("74", 2);
+    await accounts.markActivityAccessDenied("75", day(1));
+
+    expect((await accounts.listReviewDue(day(5))).map(({ athleteId }) => athleteId)).toEqual(["72", "71"]);
+
+    await accounts.markReviewed("72", day(9), 3);
+    expect(await accounts.findByAthleteId("72")).toMatchObject({ reviewedAt: day(9), unconfirmedRuns: 3 });
+  });
+
   describe("saved routes", () => {
     it("gives a route back as it was saved, newest first in the list", async () => {
       const ada = await linkAthlete(61);

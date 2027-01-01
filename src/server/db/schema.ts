@@ -93,6 +93,10 @@ export const stravaAccounts = pgTable("strava_accounts", {
   historySyncPage: integer(),
   /** When Strava last refused activity access (the athlete unticked it at consent); null once a sync succeeds. */
   activityAccessDeniedAt: timestamp({ withTimezone: true }),
+  /** When every stored Strava run was last read again (ADR 0114); null before the first time. */
+  reviewedAt: timestamp({ withTimezone: true }),
+  /** Stored runs Strava no longer gave at that review: kept, for the owner to decide. */
+  unconfirmedRuns: integer(),
   ...timestamps,
 });
 

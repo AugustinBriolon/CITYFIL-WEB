@@ -9,6 +9,7 @@ import {
   PLACE_CITIES_PER_TICK,
   runPipelineWatchdog,
 } from "./pipeline-watchdog";
+import { REVIEWS_PER_TICK } from "./strava-review-service";
 
 function harness({
   pending = [] as string[],
@@ -44,6 +45,7 @@ function harness({
     conquest: { refreshForUser: vi.fn(async () => ({ newBadges: [] })) },
     cityPlaces: { listPending: vi.fn(async () => placeCities), replace: vi.fn(async () => {}) },
     zones: { cutCitiesAhead: vi.fn(async () => 0) },
+    stravaReview: { reviewDue: vi.fn(async () => 0) },
     overpass: {
       fetchPlaces: vi.fn(async (areaId: number) => [{ kind: "park" as const, name: `Park ${areaId}`, lines: [] }]),
     },
@@ -73,6 +75,21 @@ describe("runPipelineWatchdog", () => {
     const full = harness();
     full.dependencies.zones.cutCitiesAhead.mockResolvedValueOnce(CITIES_CUT_PER_TICK);
     expect(await runPipelineWatchdog(full.dependencies, () => false)).toBe(true);
+  });
+
+  it("reads a few runners' Strava runs again, comes back while more may be due, and outlives a failure", async () => {
+    const quiet = harness();
+    expect(await runPipelineWatchdog(quiet.dependencies, () => false)).toBe(false);
+    expect(quiet.dependencies.stravaReview.reviewDue).toHaveBeenCalledWith(REVIEWS_PER_TICK, expect.any(Function));
+
+    const full = harness();
+    full.dependencies.stravaReview.reviewDue.mockResolvedValueOnce(REVIEWS_PER_TICK);
+    expect(await runPipelineWatchdog(full.dependencies, () => false)).toBe(true);
+
+    const broken = harness();
+    broken.dependencies.stravaReview.reviewDue.mockRejectedValueOnce(new Error("Database down"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await runPipelineWatchdog(broken.dependencies, () => false)).toBe(false);
   });
 
   it("measures the street offsets matching left, and says there is more while a batch comes back full", async () => {

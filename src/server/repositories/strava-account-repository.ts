@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, asc, eq, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 
 import type { Database } from "@/server/db/client";
 import { activities, stravaAccounts, users, type StravaAccount, type User } from "@/server/db/schema";
@@ -27,6 +27,9 @@ export type StravaAccountRepository = {
   markSynced: (athleteId: StravaId, syncedAt: Date) => Promise<void>;
   setHistorySyncPage: (athleteId: StravaId, page: number | null) => Promise<void>;
   markActivityAccessDenied: (athleteId: StravaId, deniedAt: Date) => Promise<void>;
+  /** Accounts whose stored runs were last read again before `before`, the longest ago first; not those mid-import. */
+  listReviewDue: (before: Date) => Promise<StravaAccount[]>;
+  markReviewed: (athleteId: StravaId, reviewedAt: Date, unconfirmedRuns: number) => Promise<void>;
 };
 
 export function createStravaAccountRepository(database: Database): StravaAccountRepository {
@@ -102,6 +105,26 @@ export function createStravaAccountRepository(database: Database): StravaAccount
       await database
         .update(stravaAccounts)
         .set({ activityAccessDeniedAt: deniedAt })
+        .where(eq(stravaAccounts.athleteId, athleteId));
+    },
+    async listReviewDue(before) {
+      return database
+        .select()
+        .from(stravaAccounts)
+        .where(
+          and(
+            isNotNull(stravaAccounts.lastSyncedAt),
+            isNull(stravaAccounts.historySyncPage),
+            isNull(stravaAccounts.activityAccessDeniedAt),
+            or(isNull(stravaAccounts.reviewedAt), lt(stravaAccounts.reviewedAt, before)),
+          ),
+        )
+        .orderBy(sql`${stravaAccounts.reviewedAt} ASC NULLS FIRST`, asc(stravaAccounts.athleteId));
+    },
+    async markReviewed(athleteId, reviewedAt, unconfirmedRuns) {
+      await database
+        .update(stravaAccounts)
+        .set({ reviewedAt, unconfirmedRuns })
         .where(eq(stravaAccounts.athleteId, athleteId));
     },
   };

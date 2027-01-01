@@ -26,6 +26,7 @@ export async function GET(request: Request) {
       ownerAlerts,
       queryStats,
       zones,
+      stravaReview,
     } = getServices();
     // What the database ran since it woke is lost when it sleeps (ADR 0065). Before the work, in case the tick is cut
     // short; after it, because a tick that woke the database has nothing to keep yet but its own queries.
@@ -44,6 +45,7 @@ export async function GET(request: Request) {
         cityPlaces,
         overpass,
         zones,
+        stravaReview,
       },
       () => Date.now() >= deadline || isLowOnCalls(),
     ).catch((error: unknown) => {

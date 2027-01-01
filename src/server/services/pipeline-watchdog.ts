@@ -9,6 +9,7 @@ import type { UserRepository } from "@/server/repositories/user-repository";
 import type { CityImportQueueService } from "./city-import-queue-service";
 import type { ConquestService } from "./conquest-service";
 import type { FullTraceService } from "./full-trace-service";
+import { REVIEWS_PER_TICK, type StravaReviewService } from "./strava-review-service";
 import type { ZoneService } from "./zone-service";
 
 /** Runners picked up per tick; the next tick, 30 minutes later (ADR 0057), takes the following ones. */
@@ -44,6 +45,7 @@ type Dependencies = {
   cityPlaces: Pick<CityPlaceRepository, "listPending" | "replace">;
   overpass: Pick<OverpassClient, "fetchPlaces">;
   zones: Pick<ZoneService, "cutCitiesAhead">;
+  stravaReview: Pick<StravaReviewService, "reviewDue">;
 };
 
 /**
@@ -59,7 +61,8 @@ function isHistoryUnfinished(account: StravaAccount) {
  * Restarts background work whose chain of hops died (a timeout, a refused hop) while the app is closed:
  * every runner still waiting for their analysis gets a hop, a few runs imported from Strava's list get their full
  * trace, imports whose hop died are put back in line, then the street queue is drained if a slot is free, and
- * runners' cities are cut into neighbourhoods, and cities without places get theirs with the time left.
+ * runners' cities are cut into neighbourhoods, a few runners' Strava runs are read again, and cities without places
+ * get theirs with the time left.
  *
  * Returns whether work is left for another tick soon. When none is, the job queue lets the database sleep for hours
  * instead of waking it every 30 minutes for nothing (ADR 0077).
@@ -76,6 +79,7 @@ export async function runPipelineWatchdog(
     cityPlaces,
     overpass,
     zones,
+    stravaReview,
   }: Dependencies,
   shouldStop: () => boolean,
 ): Promise<boolean> {
@@ -117,6 +121,13 @@ export async function runPipelineWatchdog(
       more ||= cut >= CITIES_CUT_PER_TICK;
     })
     .catch((error: unknown) => console.error("Cities not cut", error));
+  // Here because the database is awake already (ADR 0114): a review has no schedule of its own.
+  await stravaReview
+    .reviewDue(REVIEWS_PER_TICK, shouldStop)
+    .then((reviewed) => {
+      more ||= reviewed >= REVIEWS_PER_TICK;
+    })
+    .catch((error: unknown) => console.error("Strava reviews failed", error));
   // shortcut: retries the largest pending cities first, so three that always fail would block the rest; none has.
   const placeCities = await cityPlaces.listPending(PLACE_CITIES_PER_TICK);
   more ||= placeCities.length >= PLACE_CITIES_PER_TICK;
