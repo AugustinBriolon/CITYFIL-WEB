@@ -14,7 +14,10 @@ const MATCH_BATCHES_PER_IMPORT = 4;
 type Dependencies = {
   overpass: OverpassClient;
   areas: AreaRepository;
-  coverage: Pick<CoverageRepository, "markActivitiesPendingForArea" | "matchPendingActivities">;
+  coverage: Pick<
+    CoverageRepository,
+    "markActivitiesPendingForArea" | "markActivitiesPendingInBox" | "matchPendingActivities"
+  >;
 };
 
 export function createCityImportService({ overpass, areas, coverage }: Dependencies): CityImportService {
@@ -24,6 +27,9 @@ export function createCityImportService({ overpass, areas, coverage }: Dependenc
       // Invalidate only runs that already touched this city — before replaceArea drops their segments.
       await coverage.markActivitiesPendingForArea(osmRelationId);
       const imported = await areas.replaceArea(city);
+      // A first import has no such runs: those through the city were matched while it had no street.
+      const extent = await areas.importExtent(osmRelationId);
+      if (extent) await coverage.markActivitiesPendingInBox(osmRelationId, extent);
       let matchedRuns = 0;
       for (let hop = 0; hop < MATCH_BATCHES_PER_IMPORT; hop++) {
         const matched = await coverage.matchPendingActivities();

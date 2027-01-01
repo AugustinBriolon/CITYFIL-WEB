@@ -6,6 +6,7 @@ import type { CoverageRepository } from "@/server/repositories/coverage-reposito
 
 import { createCityImportService } from "./city-import-service";
 
+const extent = { west: 2.2, south: 48.9, east: 2.3, north: 48.95 };
 const city: AreaImport = {
   osmRelationId: 91738,
   name: "Colombes",
@@ -43,12 +44,19 @@ describe("createCityImportService", () => {
       }),
       hasImportTiles: vi.fn(async () => false),
       startTiledImport: vi.fn(async () => 0),
-      importExtent: vi.fn(async () => null),
+      importExtent: vi.fn(async () => extent),
       listImportTiles: vi.fn(async () => []),
       importTile: vi.fn(async () => 0),
       finishTiledImport: vi.fn(async () => ({ segmentCount: 0, streetLengthMeters: 0 })),
     };
-    const coverage: Pick<CoverageRepository, "markActivitiesPendingForArea" | "matchPendingActivities"> = {
+    const coverage: Pick<
+      CoverageRepository,
+      "markActivitiesPendingForArea" | "markActivitiesPendingInBox" | "matchPendingActivities"
+    > = {
+      markActivitiesPendingInBox: vi.fn(async () => {
+        calls.push("markActivitiesPendingInBox");
+        return 4;
+      }),
       markActivitiesPendingForArea: vi.fn(async (areaId) => {
         calls.push(`markActivitiesPendingForArea:${areaId}`);
       }),
@@ -67,7 +75,13 @@ describe("createCityImportService", () => {
     expect(areas.replaceArea).toHaveBeenCalledWith(city);
     expect(coverage.markActivitiesPendingForArea).toHaveBeenCalledWith(91738);
     expect(coverage.matchPendingActivities).toHaveBeenCalledWith();
-    expect(calls).toEqual(["markActivitiesPendingForArea:91738", "replaceArea", "matchPendingActivities"]);
+    expect(calls).toEqual([
+      "markActivitiesPendingForArea:91738",
+      "replaceArea",
+      "markActivitiesPendingInBox",
+      "matchPendingActivities",
+    ]);
+    expect(coverage.markActivitiesPendingInBox).toHaveBeenCalledWith(91738, extent);
     expect(result).toEqual({ name: "Colombes", segmentCount: 3000, streetLengthMeters: 110_000, matchedRuns: 116 });
   });
 });
