@@ -9,10 +9,12 @@ const RATE_LIMIT_DELAY_MS = 1100;
 const positionSchema = z.tuple([z.number(), z.number()]);
 
 const nominatimResponseSchema = z.object({
+  /** The place's own name. Its address files a commune under `city`, `town` or `village`, by size. */
+  name: z.string().optional(),
   address: z.object({
     town: z.string().optional(),
     city: z.string().optional(),
-    county: z.string().optional(),
+    village: z.string().optional(),
   }),
   osm_type: z.enum(["relation", "way", "node"]),
   osm_id: z.number(),
@@ -150,7 +152,7 @@ export function createNominatimClient({
       if (adminLevel !== null && adminLevel < COMMUNE_ADMIN_LEVEL) return { kind: "miss" };
       if (adminLevel !== COMMUNE_ADMIN_LEVEL) return enclosingCommune(data.osm_type, data.osm_id);
 
-      const name = data.address.city || data.address.town || data.address.county;
+      const name = data.name || data.address.city || data.address.town || data.address.village;
       if (!name) return { kind: "miss" };
 
       const rings = data.geojson?.type === "Polygon" ? data.geojson.coordinates : data.geojson?.coordinates.flat();

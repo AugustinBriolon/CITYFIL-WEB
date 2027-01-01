@@ -31,6 +31,16 @@ describe("createNominatimClient", () => {
     expect(String(requestUrl)).toContain("extratags=1");
   });
 
+  it.each([
+    ["Hermance", { village: "Hermance" }],
+    ["Lancieux", { village: "Lancieux", municipality: "Dinan", county: "Côtes-d'Armor" }],
+  ])("names a village after itself, never its département: %s", async (name, address) => {
+    const answer = { osm_type: "relation", osm_id: 1, name, address, extratags: { admin_level: "8" } };
+    const client = createNominatimClient({ fetch: async () => Response.json(answer), wait: async () => {} });
+
+    await expect(client.reverseGeocode(46.3, 6.24)).resolves.toMatchObject({ kind: "hit", result: { name } });
+  });
+
   it("asks for the commune's outline and returns its rings", async () => {
     const ring = [
       [2.24, 48.9],
