@@ -117,9 +117,10 @@ export function PrivacyPolicy({ compact = false }: { compact?: boolean }) {
           by the share of its streets they covered, everyone running the same neighbourhood by the metres of its streets
           they covered, and all runners together by the kilometres of distinct streets they have run, this month and in
           total. Other runners see you there, with your name and photo, only if you set your profile to public; rivals
-          you invited or who invited you always do. Otherwise your place is shown to you alone. In the iOS app you can
-          pick the name they see instead of the one Strava or Apple gave us. Data is not sold, not used for advertising
-          and not used to train AI models.
+          you invited or who invited you always do. We ask for your agreement before, keep its date, and going back to
+          anonymous withdraws it at once. Otherwise your place is shown to you alone. In the iOS app you can pick the
+          name they see instead of the one Strava or Apple gave us. Data is not sold, not used for advertising and not
+          used to train AI models.
         </p>
         <p>
           From those figures Cityfil also awards badges and keeps a profile: your distance of distinct streets, the

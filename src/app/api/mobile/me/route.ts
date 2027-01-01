@@ -33,6 +33,7 @@ export async function GET(request: Request) {
       nameChosen: userOrError.nameChosen,
       avatarUrl: userOrError.avatarUrl,
       profileVisibility: userOrError.profileVisibility,
+      resultsShared: userOrError.resultsSharedAt !== null,
       appearInRankings: userOrError.appearInRankings,
       rankingScope: parseRankingScope(userOrError.rankingScope) ?? DEFAULT_RANKING_SCOPE,
     },
@@ -62,6 +63,8 @@ const patchSchema = z
   .object({
     displayName: z.string().max(200).optional(),
     profileVisibility: z.enum(["public", "private"]).optional(),
+    /** With a public profile: the app said what others will see, and the runner agreed (ADR 0112). */
+    sharesResults: z.literal(true).optional(),
     // Expo tokens are about 40 characters: the bound only stops a client storing megabytes on its user row.
     expoPushToken: z.string().min(8).max(200).nullable().optional(),
     appearInRankings: z.boolean().optional(),
@@ -90,7 +93,7 @@ export async function PATCH(request: Request) {
   if (parsed.data.profileVisibility) {
     const visibility = parseProfileVisibility(parsed.data.profileVisibility);
     if (!visibility) return NextResponse.json({ error: "invalid_body" }, { status: 400 });
-    await services.conquest.setVisibility(userOrError.id, visibility);
+    await services.conquest.setVisibility(userOrError.id, visibility, parsed.data.sharesResults);
   }
   const { appearInRankings, rankingScope } = parsed.data;
   if (appearInRankings !== undefined || rankingScope !== undefined) {

@@ -39,9 +39,10 @@ export function createInMemoryRepositories() {
       const user = userRows.get(userId);
       if (user) userRows.set(userId, { ...user, displayName, nameChosen: true });
     },
-    async updateVisibility(userId, profileVisibility) {
+    async updateVisibility(userId, profileVisibility, agreedAt) {
       const user = userRows.get(userId);
-      if (user) userRows.set(userId, { ...user, profileVisibility });
+      const resultsSharedAt = profileVisibility === "public" ? (agreedAt ?? user?.resultsSharedAt ?? null) : null;
+      if (user) userRows.set(userId, { ...user, profileVisibility, resultsSharedAt });
     },
     async updateRankingPreferences(userId, preferences) {
       const user = userRows.get(userId);
@@ -111,6 +112,7 @@ export function createInMemoryRepositories() {
       id: `user-${nextUserNumber++}`,
       ...profile,
       nameChosen: false,
+      resultsSharedAt: null,
       profileVisibility: "private",
       appearInRankings: true,
       rankingScope: "everyone",

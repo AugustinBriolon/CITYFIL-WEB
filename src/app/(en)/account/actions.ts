@@ -17,7 +17,7 @@ export async function setProfileVisibility(visibility: ProfileVisibility): Promi
   const user = await getCurrentUser();
   if (!user) redirect("/login");
 
-  await getServices().users.updateVisibility(user.id, parsed);
+  await getServices().conquest.setVisibility(user.id, parsed, true);
   refresh();
   return { status: "success", visibility: parsed };
 }

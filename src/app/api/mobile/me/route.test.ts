@@ -5,9 +5,10 @@ import { PATCH } from "./route";
 
 const users = { updatePushToken: vi.fn(), findById: vi.fn(), updateRankingPreferences: vi.fn() };
 const runnerStats = { wearBadge: vi.fn() };
+const conquest = { setVisibility: vi.fn() };
 const requireMobileUser = vi.fn();
 
-vi.mock("@/server/services", () => ({ getServices: () => ({ users, runnerStats }) }));
+vi.mock("@/server/services", () => ({ getServices: () => ({ users, runnerStats, conquest }) }));
 vi.mock("@/server/mobile/request-auth", () => ({
   requireMobileUser: (request: Request) => requireMobileUser(request),
   isNextResponse: (value: unknown) => value instanceof NextResponse,
@@ -50,6 +51,16 @@ describe("mobile profile update", () => {
     expect(response.status).toBe(409);
     expect(await response.json()).toEqual({ error: "badge_not_held" });
     expect(users.updateRankingPreferences).not.toHaveBeenCalled();
+  });
+
+  it("records an agreement only when the app asked for it", async () => {
+    await patch({ profileVisibility: "public", sharesResults: true });
+    await patch({ profileVisibility: "public" });
+
+    expect(conquest.setVisibility.mock.calls).toEqual([
+      ["ada", "public", true],
+      ["ada", "public", undefined],
+    ]);
   });
 
   it("refuses a push token longer than any real one", async () => {

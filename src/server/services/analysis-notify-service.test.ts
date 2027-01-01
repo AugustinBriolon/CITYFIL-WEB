@@ -31,6 +31,7 @@ function user(overrides: Partial<User> = {}): User {
     rankingStatus: "ranked",
     rankingStatusChangedAt: null,
     nameChosen: false,
+    resultsSharedAt: null,
     sessionsValidFrom: null,
     expoPushToken: null,
     analysisNotifyPending: false,

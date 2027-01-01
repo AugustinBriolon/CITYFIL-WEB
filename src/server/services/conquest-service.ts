@@ -165,7 +165,8 @@ export type NewBadge = { id: string; cityName: string | null };
 export type ConquestService = {
   /** Records completed cities, board figures and badges; returns the badges unlocked by this call. */
   refreshForUser: (userId: string) => Promise<{ newBadges: NewBadge[] }>;
-  setVisibility: (userId: string, visibility: ProfileVisibility) => Promise<void>;
+  /** `agrees`: the runner was told what others will see, and said yes (ADR 0112). */
+  setVisibility: (userId: string, visibility: ProfileVisibility, agrees?: boolean) => Promise<void>;
   createInvite: (userId: string, areaId: number) => Promise<{ token: string; expiresAt: Date }>;
   acceptInvite: (userId: string, token: string) => Promise<{ areaId: number }>;
   previewInvite: (token: string) => Promise<InvitePreview | null>;
@@ -280,8 +281,8 @@ export function createConquestService({
       return { newBadges: await refreshRunnerStats(userId, cities, completed, at) };
     },
 
-    async setVisibility(userId, visibility) {
-      await users.updateVisibility(userId, visibility);
+    async setVisibility(userId, visibility, agrees = false) {
+      await users.updateVisibility(userId, visibility, agrees ? now() : undefined);
     },
 
     async createInvite(userId, areaId) {

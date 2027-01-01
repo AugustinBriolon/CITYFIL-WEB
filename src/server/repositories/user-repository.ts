@@ -12,7 +12,8 @@ export type UserRepository = {
   updateProfile: (userId: string, profile: Pick<User, "displayName" | "avatarUrl">) => Promise<void>;
   /** The name the runner picked, already checked by `parseRunnerName`. */
   chooseName: (userId: string, displayName: string) => Promise<void>;
-  updateVisibility: (userId: string, profileVisibility: User["profileVisibility"]) => Promise<void>;
+  /** `agreedAt`: the runner was told what others see and agreed. Going private withdraws it. */
+  updateVisibility: (userId: string, profileVisibility: User["profileVisibility"], agreedAt?: Date) => Promise<void>;
   updateRankingPreferences: (
     userId: string,
     preferences: Partial<Pick<User, "appearInRankings" | "rankingScope">>,
@@ -60,8 +61,10 @@ export function createUserRepository(database: Database): UserRepository {
     async chooseName(userId, displayName) {
       await database.update(users).set({ displayName, nameChosen: true }).where(eq(users.id, userId));
     },
-    async updateVisibility(userId, profileVisibility) {
-      await database.update(users).set({ profileVisibility }).where(eq(users.id, userId));
+    async updateVisibility(userId, profileVisibility, agreedAt) {
+      // Left alone when undefined: an older app makes a profile public without the question.
+      const resultsSharedAt = profileVisibility === "public" ? agreedAt : null;
+      await database.update(users).set({ profileVisibility, resultsSharedAt }).where(eq(users.id, userId));
     },
     async updateRankingPreferences(userId, preferences) {
       if (Object.keys(preferences).length === 0) return;

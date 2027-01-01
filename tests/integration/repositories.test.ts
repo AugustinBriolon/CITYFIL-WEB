@@ -417,6 +417,20 @@ describe("Postgres repositories", () => {
       expect((await users.listRankingAbsences()).anonymous).toEqual(new Set());
     });
 
+    it("dates the agreement to show results, keeps it, and forgets it on going private", async () => {
+      const ada = await linkAthlete(67, "Ada");
+      const agreedAt = new Date("2027-01-01T12:00:00Z");
+      const sharedAt = async () => (await users.findById(ada.id))?.resultsSharedAt;
+
+      await users.updateVisibility(ada.id, "public");
+      expect(await sharedAt()).toBeNull();
+      await users.updateVisibility(ada.id, "public", agreedAt);
+      await users.updateVisibility(ada.id, "public");
+      expect(await sharedAt()).toEqual(agreedAt);
+      await users.updateVisibility(ada.id, "private");
+      expect(await sharedAt()).toBeNull();
+    });
+
     it("leaves out a runner an admin holds or excludes, and takes them back once released", async () => {
       const ada = await linkAthlete(64, "Ada");
       const bob = await linkAthlete(65, "Bob");

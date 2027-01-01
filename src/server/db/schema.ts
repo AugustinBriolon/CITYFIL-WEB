@@ -52,6 +52,8 @@ export const users = pgTable("users", {
   avatarUrl: text(),
   /** Public profiles appear on a city's hall of fame; private ones only to invited rivals. */
   profileVisibility: text().notNull().default("private"),
+  /** When they agreed, told exactly what, to show their results to others (ADR 0112); null while anonymous. */
+  resultsSharedAt: timestamp({ withTimezone: true }),
   /** Off: left out of every city ranking, title and "you were passed" push (ADR 0033). Own coverage stays. */
   appearInRankings: boolean().notNull().default(true),
   /** Which ranking a city opens on: "everyone" or "rivals" (only the runner's invited crew on that city). */

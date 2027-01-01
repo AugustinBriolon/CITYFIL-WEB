@@ -131,12 +131,12 @@ export function AccountPanel({
           <PanelSection
             id="privacy"
             title="Privacy"
-            description="Public runners appear on a city's hall of fame as Founder, Conqueror or Keeper. Invited rivals always see you."
+            description="Choosing Public shows other runners your name, photo, kilometres, places, titles and badges, including those worked out from your Strava runs. Never your runs or routes. You can go back to Private at any time; rivals you invited always see you."
           >
             <PanelRow
               label="Profile visibility"
               description={
-                visibility === "public" ? "Anyone can see your name on city boards" : "Only rivals you invite"
+                visibility === "public" ? "Other runners see your results" : "Only rivals you invite see you"
               }
             >
               <SegmentedControl
