@@ -350,12 +350,6 @@ async function readCityStreets(database: Database, areaId: number, files?: CityS
 }
 
 /**
- * The trace a run is matched against streets with: the full one once its details were read, which keeps the ends
- * Strava hides around the runner's home, else the summary (ADR 0052).
- */
-const MATCH_TRACE_SQL = sql`coalesce(nullif(full_polyline, ''), summary_polyline)`;
-
-/**
  * `ST_Buffer(geography)` without its casts, which cost a third of it: the same statement PostGIS runs (buffered in
  * the metric projection it picks for the shape, then brought back), so the same corridor to the byte (ADR 0084).
  */
@@ -519,37 +513,31 @@ export function createCoverageRepository(
         // Soft floor stores near-miss contact; hard map filter still uses minCoveredShare (ADR 0013).
         await transaction.execute(sql`
           WITH route AS MATERIALIZED (
-            SELECT strava_activity_id AS activity_id, ST_LineFromEncodedPolyline(${MATCH_TRACE_SQL}) AS path,
-                   -- Only where a full trace stands beside it: the same line twice more than doubles the corridor's
-                   -- cost for the same corridor (ADR 0082).
-                   CASE WHEN nullif(full_polyline, '') IS NOT NULL THEN ST_LineFromEncodedPolyline(summary_polyline) END
-                     AS summary_path,
+            SELECT strava_activity_id AS activity_id, ST_LineFromEncodedPolyline(summary_polyline) AS path,
                    distance_meters, moving_time_seconds
             FROM activities WHERE strava_activity_id IN (${activityIds})
           ),
           -- The longer of what was declared and what was drawn: a short declared distance cannot excuse a long trace.
           measured AS MATERIALIZED (
-            SELECT activity_id, path, summary_path, moving_time_seconds,
+            SELECT activity_id, path, moving_time_seconds,
                    greatest(distance_meters, ST_Length(path::geography)) AS meters
             FROM route WHERE ST_NPoints(path) >= 2
           ),
           -- Only a run a person could have run earns streets (ADR 0048); any other is marked matched with none.
           corridor AS MATERIALIZED (
-            -- Both traces together (ADR 0052): the full one adds the hidden ends, and the streets the summary
-            -- already earned stay, where the two differ by a few metres. Cut into small pieces: a street is then
+            -- Cut into small pieces: a street is then
             -- measured against the few corners of the corridor around it, not against the whole run's outline.
             SELECT activity_id,
-                   ST_Subdivide(${metricBuffer(sql`coalesce(ST_Collect(path, summary_path), path)`, rules.matchDistanceMeters)}, ${CORRIDOR_PIECE_VERTICES}) AS piece
+                   ST_Subdivide(${metricBuffer(sql`path`, rules.matchDistanceMeters)}, ${CORRIDOR_PIECE_VERTICES}) AS piece
             FROM measured
             WHERE moving_time_seconds > 0
               AND meters <= ${PLAUSIBLE_RUN.maxMeters}::float8
               AND meters / moving_time_seconds <= ${PLAUSIBLE_RUN.maxSpeedMps}::float8
-              -- No street imported around either trace yet (a new runner's first pass): no corridor to build. The margin
+              -- No street imported around the trace yet (a new runner's first pass): no corridor to build. The margin
               -- is wider than the corridor at any latitude with streets.
               AND EXISTS (
                 SELECT 1 FROM street_segments AS near
-                WHERE near.path
-                      && ST_Expand(coalesce(ST_Collect(path, summary_path), path), ${NO_STREET_MARGIN_DEGREES})
+                WHERE near.path && ST_Expand(measured.path, ${NO_STREET_MARGIN_DEGREES})
               )
           ),
           -- The pieces do not overlap: a street's length inside the corridor is the sum of its lengths inside them.
@@ -639,7 +627,7 @@ export function createCoverageRepository(
           AND user_id IN (SELECT user_id FROM user_cities WHERE osm_relation_id = ${areaId})
           AND length(summary_polyline) > 0
           AND ST_Intersects(
-            ST_LineFromEncodedPolyline(${MATCH_TRACE_SQL}),
+            ST_LineFromEncodedPolyline(summary_polyline),
             ST_Expand(
               ST_MakeEnvelope(${box.west}::float8, ${box.south}::float8, ${box.east}::float8, ${box.north}::float8, 4326),
               0.0005

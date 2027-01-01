@@ -4,7 +4,7 @@ Date: 2026-12-11
 
 ## Status
 
-Accepted. Amends [ADR 0008](0008-street-coverage-from-osm-with-postgis.md): streets inside a runner's Strava privacy
+Superseded by [ADR 0115](0115-stop-keeping-strava-full-traces.md). Amends [ADR 0008](0008-street-coverage-from-osm-with-postgis.md): streets inside a runner's Strava privacy
 zone are now credited. Amended by [ADR 0053](0053-run-the-pipeline-watchdog-every-ten-minutes.md) (ten full traces
 every 10 minutes).
 

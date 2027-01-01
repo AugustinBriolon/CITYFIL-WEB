@@ -131,8 +131,6 @@ export function createRunUploadService({
           movingTimeSeconds: summary.movingTimeSeconds,
           elevationGainMeters: summary.elevationGainMeters,
           summaryPolyline: summary.polyline,
-          // The whole trace is already here: nothing to fetch from Strava later (ADR 0052).
-          fullPolyline: summary.polyline,
           manual: false,
           externalId,
           deviceName: "Cityfil",

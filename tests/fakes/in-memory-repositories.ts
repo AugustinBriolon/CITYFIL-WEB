@@ -262,8 +262,7 @@ export function createInMemoryRepositories() {
         const traceUnchanged =
           existing?.summaryPolyline === record.summaryPolyline &&
           existing.distanceMeters === record.distanceMeters &&
-          existing.movingTimeSeconds === record.movingTimeSeconds &&
-          (record.fullPolyline ?? existing.fullPolyline) === existing.fullPolyline;
+          existing.movingTimeSeconds === record.movingTimeSeconds;
         activityRows.set(record.stravaActivityId, {
           createdAt: now,
           updatedAt: now,
@@ -276,7 +275,6 @@ export function createInMemoryRepositories() {
           externalId: record.externalId ?? existing?.externalId ?? null,
           uploadId: record.uploadId ?? existing?.uploadId ?? null,
           deviceName: record.deviceName ?? existing?.deviceName ?? null,
-          fullPolyline: record.fullPolyline ?? existing?.fullPolyline ?? null,
           coverageMatchedAt: traceUnchanged ? existing.coverageMatchedAt : null,
         } as Activity);
       }
@@ -314,20 +312,6 @@ export function createInMemoryRepositories() {
     },
     async deleteForUser(userId, stravaActivityId) {
       if (activityRows.get(stravaActivityId)?.userId === userId) activityRows.delete(stravaActivityId);
-    },
-    async listWithoutFullTrace(limit, scope) {
-      return [...activityRows.values()]
-        .filter((activity) => {
-          const account = [...accountRows.values()].find((candidate) => candidate.userId === activity.userId);
-          if (!account || account.activityAccessDeniedAt) return false;
-          return activity.fullPolyline == null && (!scope || activity.userId === scope.userId);
-        })
-        .slice(0, limit)
-        .map((activity) => ({ id: activity.stravaActivityId, userId: activity.userId }));
-    },
-    async setFullTrace(stravaActivityId, fullPolyline) {
-      const existing = activityRows.get(stravaActivityId);
-      if (existing) activityRows.set(stravaActivityId, { ...existing, fullPolyline, coverageMatchedAt: null });
     },
   };
 

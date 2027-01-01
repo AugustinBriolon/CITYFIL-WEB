@@ -30,13 +30,17 @@ describe("toActivityRecord", () => {
       movingTimeSeconds: 3_000,
       elevationGainMeters: 85,
       summaryPolyline: SAMPLE_POLYLINE,
-      fullPolyline: null,
       manual: null,
       flagged: null,
       externalId: null,
       uploadId: null,
       deviceName: null,
     });
+  });
+
+  it("leaves out the whole route, ends Strava hides included, that an activity's details give (ADR 0115)", () => {
+    const details = { ...buildStravaActivity(), map: { summary_polyline: SAMPLE_POLYLINE, polyline: "whole-route" } };
+    expect(JSON.stringify(toActivityRecord(details, "user-1"))).not.toContain("whole-route");
   });
 
   it("keeps what Strava says about where the activity came from", () => {

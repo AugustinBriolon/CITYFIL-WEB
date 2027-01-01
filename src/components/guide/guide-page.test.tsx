@@ -61,9 +61,9 @@ describe("guideJsonLd", () => {
 });
 
 describe("guide copy", () => {
-  it("says in both languages that streets inside a Strava privacy zone count (ADR 0052)", () => {
-    expect(guideCopy.en.steps[1]?.text).toContain("Streets inside your Strava privacy zone count too");
-    expect(guideCopy.fr.steps[1]?.text).toContain("Les rues dans ta zone de confidentialité Strava comptent aussi");
+  it("says in both languages how streets inside a Strava privacy zone count (ADR 0115)", () => {
+    expect(guideCopy.en.steps[1]?.text).toContain("those streets count only from a run recorded in Cityfil");
+    expect(guideCopy.fr.steps[1]?.text).toContain("ces rues ne comptent qu'avec une course enregistrée dans Cityfil");
   });
 
   it("tells the same method in both languages", () => {

@@ -20,7 +20,6 @@ export function toActivityRecord(activity: StravaActivity, userId: string): NewA
     movingTimeSeconds: activity.moving_time,
     elevationGainMeters: activity.total_elevation_gain,
     summaryPolyline: activity.map.summary_polyline ?? "",
-    fullPolyline: activity.map.polyline ?? null,
     manual: activity.manual ?? null,
     flagged: activity.flagged ?? null,
     externalId: activity.external_id ?? null,

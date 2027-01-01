@@ -303,35 +303,6 @@ describe("street coverage in PostGIS", () => {
       expect((await coverage.getCoveredStreets(runner.id, 9999)).features).toHaveLength(0);
     });
 
-    it("credits the streets only the full trace reaches, where the summary hides the runner's home", async () => {
-      const runner = await linkRunner(42);
-      await linkCity(runner.id, 1001, "Squareville");
-      // The summary starts 300 m into Main Street; the full trace, from the activity's details, runs all of it.
-      const run = await recordRun(runner.id, 1, encodeRoute(MAIN_STREET_LATITUDE, 2.005, 2.009));
-      await coverage.matchPendingActivities({ userId: runner.id });
-      const [hidden] = await coverage.listCityCoverage(runner.id);
-
-      await activities.setFullTrace(run.stravaActivityId, encodeRoute(MAIN_STREET_LATITUDE, 2.001, 2.009));
-      expect(await coverage.matchPendingActivities({ userId: runner.id })).toBe(1);
-
-      const [whole] = await coverage.listCityCoverage(runner.id);
-      expect(whole!.strictCoveredMeters).toBeGreaterThan(hidden!.strictCoveredMeters + 250);
-      // Nothing the summary earned is taken back by a full trace that strays from it.
-      await activities.setFullTrace(run.stravaActivityId, encodeRoute(MAIN_STREET_LATITUDE + 0.01, 2.001, 2.009));
-      await coverage.matchPendingActivities({ userId: runner.id });
-      expect((await coverage.listCityCoverage(runner.id))[0]!.strictCoveredMeters).toBe(hidden!.strictCoveredMeters);
-      await activities.setFullTrace(run.stravaActivityId, encodeRoute(MAIN_STREET_LATITUDE, 2.001, 2.009));
-      await coverage.matchPendingActivities({ userId: runner.id });
-      // A later page of the activity list brings the summary alone: the full trace and its streets stay.
-      await activities.upsertMany([run]);
-      expect(await coverage.matchPendingActivities({ userId: runner.id })).toBe(0);
-      // Only runs whose runner can still be asked wait for a full trace.
-      await recordRun(runner.id, 2, encodeRoute(MAIN_STREET_LATITUDE, 2.001, 2.009));
-      expect(await activities.listWithoutFullTrace(10)).toEqual([{ id: "2", userId: runner.id }]);
-      await accounts.markActivityAccessDenied("42", new Date());
-      expect(await activities.listWithoutFullTrace(10)).toEqual([]);
-    });
-
     it("ignores a parallel street 60 m away", async () => {
       const runner = await linkRunner(42);
       await linkCity(runner.id, 1001, "Squareville");

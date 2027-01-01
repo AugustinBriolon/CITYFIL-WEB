@@ -41,7 +41,6 @@ function buildActivity(id: number, lat: number, lon: number): Activity {
     elevationGainMeters: 10,
     startDate: now,
     summaryPolyline: encodeStart(lat, lon),
-    fullPolyline: null,
     manual: null,
     flagged: null,
     externalId: null,
@@ -99,8 +98,6 @@ describe("createCityDetectionService", () => {
       insertFromHealth: vi.fn(),
       insertRecorded: vi.fn(),
       deleteForUser: vi.fn(),
-      listWithoutFullTrace: vi.fn(),
-      setFullTrace: vi.fn(),
     };
     areas = {
       listAll: vi.fn(async () => []),

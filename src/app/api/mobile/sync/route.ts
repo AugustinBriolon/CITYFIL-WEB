@@ -29,7 +29,6 @@ export async function POST(request: Request) {
     const result = await getServices().runSync.syncRuns(userOrError.id);
     if (result.continues) scheduleHistoryThenCities(userOrError.id);
     scheduleCityPipeline(userOrError.id);
-    if (result.syncedRuns > 0) runPipelineNow();
     return NextResponse.json({ status: "success", syncedRuns: result.syncedRuns, continues: result.continues });
   } catch (error) {
     console.error("Mobile run sync failed", error);

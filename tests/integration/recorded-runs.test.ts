@@ -25,7 +25,6 @@ const run = (userId: string, externalId = "planet-run-3f1c9a2b-0d4e") => ({
   movingTimeSeconds: 1500,
   elevationGainMeters: 12,
   summaryPolyline: "_p~iF~ps|U_ulLnnqC",
-  fullPolyline: "_p~iF~ps|U_ulLnnqC",
   manual: false,
   deviceName: "Cityfil",
 });

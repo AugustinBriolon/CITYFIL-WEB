@@ -316,6 +316,13 @@
       "when": 1799300000000,
       "tag": "0044_strava_review",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1799400000000,
+      "tag": "0045_drop_full_polyline",
+      "breakpoints": true
     }
   ]
 }

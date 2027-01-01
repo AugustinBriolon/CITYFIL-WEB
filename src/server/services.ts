@@ -65,7 +65,6 @@ import { createOwnerAlertService } from "./services/owner-alert-service";
 import { createStravaHealthRepository } from "./repositories/strava-health-repository";
 import { createZoneService } from "./services/zone-service";
 import { createHealthImportService } from "./services/health-import-service";
-import { createFullTraceService } from "./services/full-trace-service";
 import { createStreetReportService } from "./services/street-report-service";
 import { createStravaClient } from "./strava/strava-client";
 
@@ -247,7 +246,6 @@ function buildServices(database: Database) {
     }),
     stravaWebhook,
     stravaReview: createStravaReviewService({ accounts, activities, strava, tokens, webhook: stravaWebhook, now }),
-    fullTraces: createFullTraceService({ accounts, activities, strava, tokens }),
     healthImport: createHealthImportService({ activities, users, coverage, runNotify, conquest, zones }),
     runUpload: createRunUploadService({
       activities,

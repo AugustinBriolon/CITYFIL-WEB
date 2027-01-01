@@ -43,7 +43,6 @@ export function createHealthImportService({ activities, users, ...effects }: Dep
           movingTimeSeconds: summary.movingTimeSeconds,
           elevationGainMeters: summary.elevationGainMeters,
           summaryPolyline: summary.polyline,
-          fullPolyline: summary.polyline,
           manual: false,
           externalId: healthRunExternalId(workoutId),
           deviceName: device,

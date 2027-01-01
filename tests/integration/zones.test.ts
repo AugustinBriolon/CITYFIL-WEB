@@ -95,7 +95,6 @@ async function runStreets(
       movingTimeSeconds: 1_300,
       elevationGainMeters: 0,
       summaryPolyline: trace,
-      fullPolyline: trace,
     };
     if (source === "strava") {
       await stravaAccounts.createForUser(userId, { athleteId: `${runNumber}`, ...tokens });

@@ -22,7 +22,7 @@ export const PIPELINE_TICK_PATH = "/api/internal/cron/pipeline";
 
 /**
  * Runs the pipeline's tick now instead of at its next schedule, which may be hours away while it rests (ADR 0077):
- * runs a sync brought from Strava's list get their full trace while the runner is still in the app.
+ * a first import that failed is tried again while the runner is still in the app.
  */
 export function runPipelineNow() {
   const jobs = findJobQueue();

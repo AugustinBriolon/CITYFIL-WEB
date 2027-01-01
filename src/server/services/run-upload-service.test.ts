@@ -80,7 +80,6 @@ describe("createRunUploadService", () => {
       sportType: "Run",
       movingTimeSeconds: 4,
     });
-    expect(harness.activityRows.get("-1")?.fullPolyline).toBe(harness.activityRows.get("-1")?.summaryPolyline);
     const [accessToken, input] = harness.strava.uploadActivity.mock.calls[0]!;
     expect(accessToken).toBe("access");
     expect(input.externalId).toBe("planet-run-3f1c9a2b-0d4e");

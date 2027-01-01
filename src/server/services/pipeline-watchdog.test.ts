@@ -3,12 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { STREET_OFFSET_BATCH_SIZE } from "@/server/repositories/coverage-repository";
 import type { PipelineHop } from "@/server/pipeline/pipeline-hop";
 
-import {
-  CITIES_CUT_PER_TICK,
-  FULL_TRACES_PER_TICK,
-  PLACE_CITIES_PER_TICK,
-  runPipelineWatchdog,
-} from "./pipeline-watchdog";
+import { CITIES_CUT_PER_TICK, PLACE_CITIES_PER_TICK, runPipelineWatchdog } from "./pipeline-watchdog";
 import { REVIEWS_PER_TICK } from "./strava-review-service";
 
 function harness({
@@ -18,7 +13,6 @@ function harness({
   activityAccessDeniedAt = null as Date | null,
   hasWork = false,
   slotsFull = false,
-  runners = [] as string[],
   placeCities = [] as { areaId: number; name: string }[],
 } = {}) {
   const cityImportQueue = {
@@ -37,12 +31,9 @@ function harness({
     },
     cityImportQueue,
     runHop,
-    fullTraces: { fetchMissing: vi.fn(async () => ({ fetched: runners.length, runners, rateLimited: false })) },
     coverage: {
-      matchPendingActivities: vi.fn(async () => runners.length),
       measurePendingStreetOffsets: vi.fn(async () => 0),
     },
-    conquest: { refreshForUser: vi.fn(async () => ({ newBadges: [] })) },
     cityPlaces: { listPending: vi.fn(async () => placeCities), replace: vi.fn(async () => {}) },
     zones: { cutCitiesAhead: vi.fn(async () => 0) },
     stravaReview: { reviewDue: vi.fn(async () => 0) },
@@ -54,19 +45,6 @@ function harness({
 }
 
 describe("runPipelineWatchdog", () => {
-  it("reads a few full traces each tick, matches them and refreshes those runners' figures", async () => {
-    const got = harness({ runners: ["a", "b"] });
-    await runPipelineWatchdog(got.dependencies, () => false);
-    expect(got.dependencies.fullTraces.fetchMissing).toHaveBeenCalledWith(FULL_TRACES_PER_TICK);
-    expect(got.dependencies.coverage.matchPendingActivities).toHaveBeenCalledTimes(1);
-    expect(got.dependencies.conquest.refreshForUser.mock.calls).toEqual([["a"], ["b"]]);
-
-    const none = harness();
-    await runPipelineWatchdog(none.dependencies, () => false);
-    expect(none.dependencies.coverage.matchPendingActivities).not.toHaveBeenCalled();
-    expect(none.dependencies.conquest.refreshForUser).not.toHaveBeenCalled();
-  });
-
   it("cuts runners' cities ahead, and says there is more while a tick comes back full", async () => {
     const quiet = harness();
     expect(await runPipelineWatchdog(quiet.dependencies, () => false)).toBe(false);
@@ -100,16 +78,6 @@ describe("runPipelineWatchdog", () => {
     const busy = harness();
     busy.dependencies.coverage.measurePendingStreetOffsets.mockResolvedValue(STREET_OFFSET_BATCH_SIZE);
     expect(await runPipelineWatchdog(busy.dependencies, () => false)).toBe(true);
-  });
-
-  it("still drains the street queue when Strava fails", async () => {
-    const { dependencies, cityImportQueue } = harness({ hasWork: true });
-    dependencies.fullTraces.fetchMissing.mockRejectedValue(new Error("Strava down"));
-    vi.spyOn(console, "error").mockImplementation(() => {});
-
-    await runPipelineWatchdog(dependencies, () => false);
-
-    expect(cityImportQueue.drain).toHaveBeenCalledTimes(1);
   });
 
   it("gives every runner still waiting a cities hop and drains an idle queue", async () => {
@@ -208,10 +176,8 @@ describe("runPipelineWatchdog", () => {
     await expect(runPipelineWatchdog(dependencies, () => false)).resolves.toBe(false);
   });
 
-  it("reports work left for a waiting runner, a full batch of traces, a busy street queue or places to read", async () => {
+  it("reports work left for a waiting runner, a busy street queue or places to read", async () => {
     await expect(runPipelineWatchdog(harness({ pending: ["a"] }).dependencies, () => false)).resolves.toBe(true);
-    const traces = Array.from({ length: FULL_TRACES_PER_TICK }, (_, index) => `r${index}`);
-    await expect(runPipelineWatchdog(harness({ runners: traces }).dependencies, () => false)).resolves.toBe(true);
     await expect(runPipelineWatchdog(harness({ hasWork: true }).dependencies, () => false)).resolves.toBe(true);
     const places = Array.from({ length: PLACE_CITIES_PER_TICK }, (_, index) => ({ areaId: index, name: `C${index}` }));
     await expect(runPipelineWatchdog(harness({ placeCities: places }).dependencies, () => false)).resolves.toBe(true);

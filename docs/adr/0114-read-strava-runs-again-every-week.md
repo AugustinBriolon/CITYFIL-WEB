@@ -28,6 +28,6 @@ webhook: one that never comes leaves a run Strava no longer gives. Reading every
 
 ## Consequences
 
-- **The full trace is not read again**: the list only carries the summary. An unchanged summary suggests it still stands,
-  but does not renew it, so this part of 6.2 stays open.
+- The list only carries the simplified trace, so the full one is no longer kept
+  ([ADR 0115](0115-stop-keeping-strava-full-traces.md)).
 - A runner whose grant Strava refuses stays due, and costs a call or two per tick until they come back or leave.

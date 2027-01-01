@@ -12,7 +12,6 @@ export async function syncRunsNow(userId: string): Promise<RunSyncActionResult> 
     const result = await getServices().runSync.syncRuns(userId);
     if (result.continues) scheduleHistoryThenCities(userId);
     scheduleCityPipeline(userId);
-    if (result.syncedRuns > 0) runPipelineNow();
     return { status: "success", syncedRuns: result.syncedRuns };
   } catch (error) {
     console.error("Run sync failed", error);

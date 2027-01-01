@@ -44,8 +44,6 @@ export const stravaActivitySchema = z.object({
   total_elevation_gain: z.number(),
   map: z.object({
     summary_polyline: z.string().nullish(),
-    /** On activity details only: the whole trace, privacy-zone ends included for the athlete's own token. */
-    polyline: z.string().nullish(),
   }),
   // Provenance (ADR 0047). All optional: a payload without them must import exactly as before.
   manual: z.boolean().nullish(),

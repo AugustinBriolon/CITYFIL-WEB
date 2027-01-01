@@ -1,7 +1,7 @@
-import type { ListedActivity } from "@/server/repositories/activity-repository";
+import type { Activity } from "@/server/db/schema";
 import type { RunSummary } from "@/lib/runs/run-summary";
 
-export function toRunSummary(activity: ListedActivity): RunSummary {
+export function toRunSummary(activity: Activity): RunSummary {
   return {
     id: activity.stravaActivityId,
     name: activity.name,

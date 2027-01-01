@@ -128,12 +128,6 @@ export const activities = pgTable(
     elevationGainMeters: doublePrecision().notNull(),
     summaryPolyline: text().notNull(),
     /**
-     * The whole trace, from the activity's details (ADR 0052): unlike the summary it keeps the ends Strava hides
-     * around the runner's home. Null: details not read yet; empty: read, and Strava had none. Only ever matched
-     * against streets for its own runner, never drawn for anyone else.
-     */
-    fullPolyline: text(),
-    /**
      * Where Strava says the activity came from, kept to tell a watch recording from a hand-made file later
      * (ADR 0047). Null: imported before these were kept, or not in the payload (`deviceName` is on details only).
      */

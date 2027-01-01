@@ -17,7 +17,6 @@ describe("toRunSummary", () => {
       movingTimeSeconds: 2_400,
       elevationGainMeters: 30,
       summaryPolyline: "abc",
-      fullPolyline: null,
       manual: null,
       flagged: null,
       externalId: null,

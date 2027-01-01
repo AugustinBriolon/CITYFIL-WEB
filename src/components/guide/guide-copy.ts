@@ -56,7 +56,7 @@ export const guideCopy: Record<LandingLocale, GuideCopy> = {
       },
       {
         name: "Decide what counts as a street",
-        text: `Agree on the rules before you start. In Cityfil, streets are cut into pieces of ${maxSegmentMeters} m at most, and a piece counts once ${covered}% of it lies within ${matchDistanceMeters} m of your run, the far pavement included. From ${partial}% you get partial credit. Streets inside your Strava privacy zone count too, and are never shown to anyone else.`,
+        text: `Agree on the rules before you start. In Cityfil, streets are cut into pieces of ${maxSegmentMeters} m at most, and a piece counts once ${covered}% of it lies within ${matchDistanceMeters} m of your run, the far pavement included. From ${partial}% you get partial credit. Strava hides the ends of a run inside your privacy zone: those streets count only from a run recorded in Cityfil or read from Apple Health.`,
       },
       {
         name: "Start from what you have already run",
@@ -122,7 +122,7 @@ export const guideCopy: Record<LandingLocale, GuideCopy> = {
       },
       {
         name: "Décide ce qui compte comme une rue",
-        text: `Fixe les règles avant de commencer. Dans Cityfil, les rues sont découpées en tronçons de ${maxSegmentMeters} m au plus, et un tronçon compte quand ${covered} % de sa longueur est à moins de ${matchDistanceMeters} m de ta course, trottoir d'en face compris. Dès ${partial} %, tu as un crédit partiel. Les rues dans ta zone de confidentialité Strava comptent aussi, et ne sont jamais montrées à personne d'autre.`,
+        text: `Fixe les règles avant de commencer. Dans Cityfil, les rues sont découpées en tronçons de ${maxSegmentMeters} m au plus, et un tronçon compte quand ${covered} % de sa longueur est à moins de ${matchDistanceMeters} m de ta course, trottoir d'en face compris. Dès ${partial} %, tu as un crédit partiel. Strava masque le début et la fin d'une course dans ta zone de confidentialité : ces rues ne comptent qu'avec une course enregistrée dans Cityfil ou lue dans Apple Santé.`,
       },
       {
         name: "Pars de ce que tu as déjà couru",
