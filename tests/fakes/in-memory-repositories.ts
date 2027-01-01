@@ -47,12 +47,13 @@ export function createInMemoryRepositories() {
       const user = userRows.get(userId);
       if (user) userRows.set(userId, { ...user, ...preferences });
     },
-    async listHiddenFromRankingIds() {
-      return new Set(
-        [...userRows.values()]
-          .filter((user) => !user.appearInRankings || user.rankingStatus !== "ranked")
-          .map((user) => user.id),
+    async listRankingAbsences() {
+      const all = [...userRows.values()];
+      const optedOut = new Set(
+        all.filter((user) => !user.appearInRankings || user.rankingStatus !== "ranked").map((user) => user.id),
       );
+      const anonymous = all.filter((user) => !optedOut.has(user.id) && user.profileVisibility !== "public");
+      return { optedOut, anonymous: new Set(anonymous.map((user) => user.id)) };
     },
     async updateRankingStatus(userId, rankingStatus, changedAt) {
       const user = userRows.get(userId);

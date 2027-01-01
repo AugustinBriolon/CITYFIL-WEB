@@ -112,7 +112,7 @@ export const landingCopy: Record<LandingLocale, LandingCopy> = {
       save: "Save for my phone",
       go: "Go",
       address: "app.cityfil.run/plan",
-      podium: ["Anonymous", "Anonymous", "You"],
+      podium: ["Alex", "Sam", "You"],
       city: "Montreuil",
       standing: "Example",
     },
@@ -161,7 +161,7 @@ export const landingCopy: Record<LandingLocale, LandingCopy> = {
         {
           question: "Who sees me?",
           answer:
-            "On leaderboards you are an anonymous runner until you choose a public profile. You can leave rankings entirely, and delete your account and data at any time.",
+            "Other runners see you on leaderboards only if you choose a public profile; until then, your place is shown to you alone. You can delete your account and data at any time.",
         },
       ],
     },
@@ -237,7 +237,7 @@ export const landingCopy: Record<LandingLocale, LandingCopy> = {
       save: "Enregistrer pour mon téléphone",
       go: "Go",
       address: "app.cityfil.run/plan",
-      podium: ["Anonyme", "Anonyme", "Toi"],
+      podium: ["Alex", "Sam", "Toi"],
       city: "Montreuil",
       standing: "Exemple",
     },
@@ -289,7 +289,7 @@ export const landingCopy: Record<LandingLocale, LandingCopy> = {
         {
           question: "Qui me voit ?",
           answer:
-            "Dans les classements, tu es un coureur anonyme tant que tu ne choisis pas un profil public. Tu peux quitter les classements, et supprimer ton compte et tes données à tout moment.",
+            "Les autres coureurs ne te voient dans les classements que si tu choisis un profil public ; d'ici là, toi seul vois ta place. Tu peux supprimer ton compte et tes données à tout moment.",
         },
       ],
     },

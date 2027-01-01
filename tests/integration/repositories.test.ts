@@ -398,7 +398,7 @@ describe("Postgres repositories", () => {
       const ada = await linkAthlete(61, "Ada");
 
       expect(await users.findById(ada.id)).toMatchObject({ appearInRankings: true, rankingScope: "everyone" });
-      expect(await users.listHiddenFromRankingIds()).toEqual(new Set());
+      expect((await users.listRankingAbsences()).optedOut).toEqual(new Set());
     });
 
     it("saves each preference on its own and lists only the runners who opted out", async () => {
@@ -411,7 +411,10 @@ describe("Postgres repositories", () => {
 
       expect(await users.findById(ada.id)).toMatchObject({ appearInRankings: false, rankingScope: "everyone" });
       expect(await users.findById(bob.id)).toMatchObject({ appearInRankings: true, rankingScope: "rivals" });
-      expect(await users.listHiddenFromRankingIds()).toEqual(new Set([ada.id]));
+      expect(await users.listRankingAbsences()).toEqual({ optedOut: new Set([ada.id]), anonymous: new Set([bob.id]) });
+
+      await users.updateVisibility(bob.id, "public");
+      expect((await users.listRankingAbsences()).anonymous).toEqual(new Set());
     });
 
     it("leaves out a runner an admin holds or excludes, and takes them back once released", async () => {
@@ -423,12 +426,12 @@ describe("Postgres repositories", () => {
       await users.updateRankingStatus(ada.id, "held", changedAt);
       await users.updateRankingStatus(bob.id, "excluded", changedAt);
 
-      expect(await users.listHiddenFromRankingIds()).toEqual(new Set([ada.id, bob.id]));
+      expect((await users.listRankingAbsences()).optedOut).toEqual(new Set([ada.id, bob.id]));
       expect(await users.findById(ada.id)).toMatchObject({ rankingStatus: "held", rankingStatusChangedAt: changedAt });
       expect(await accountSummaries.find(bob.id)).toMatchObject({ rankingStatus: "excluded" });
 
       await users.updateRankingStatus(ada.id, "ranked", changedAt);
-      expect(await users.listHiddenFromRankingIds()).toEqual(new Set([bob.id]));
+      expect((await users.listRankingAbsences()).optedOut).toEqual(new Set([bob.id]));
     });
 
     it("dates the sign-out of one runner without touching another", async () => {

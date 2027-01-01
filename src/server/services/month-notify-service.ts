@@ -1,6 +1,6 @@
 import { finalFrom, keeperSeason, previousSeason } from "@/lib/conquest/city-titles";
 import { rankByMeters } from "@/lib/conquest/runner-score";
-import { withoutHidden } from "@/lib/conquest/visibility";
+import { hiddenFrom, withoutHidden } from "@/lib/conquest/visibility";
 import type { ApnsSender } from "@/server/push/apns";
 import { notifyRunner } from "@/server/push/notify-runner";
 import { monthFinishedCopy, monthStartedCopy, type PushCopy } from "@/server/push/push-copy";
@@ -14,7 +14,7 @@ const FIRST_HOUR_UTC = 8;
 type Dependencies = {
   devices: Pick<PushDeviceRepository, "listForUser" | "forget" | "listRunnerIds" | "claimAnnouncement">;
   apns: ApnsSender | null;
-  users: Pick<UserRepository, "listHiddenFromRankingIds">;
+  users: Pick<UserRepository, "listRankingAbsences">;
   runnerStats: Pick<RunnerStatsRepository, "listSeasonResults">;
   now: () => Date;
 };
@@ -40,8 +40,8 @@ export function createMonthNotifyService({ devices, apns, users, runnerStats, no
     async announceMonth() {
       const at = now();
       if (!apns || at.getUTCHours() < FIRST_HOUR_UTC) return 0;
-      const [reachable, hidden] = await Promise.all([devices.listRunnerIds(), users.listHiddenFromRankingIds()]);
-      const told = reachable.filter((userId) => !hidden.has(userId));
+      const [reachable, absences] = await Promise.all([devices.listRunnerIds(), users.listRankingAbsences()]);
+      const told = reachable.filter((userId) => !absences.optedOut.has(userId));
 
       if (at.getUTCDate() === 1) {
         const { id } = keeperSeason(at);
@@ -51,19 +51,25 @@ export function createMonthNotifyService({ devices, apns, users, runnerStats, no
       const ended = previousSeason(at);
       const results = await runnerStats.listSeasonResults(ended.id);
       if (!results[0] || results[0].frozenAt < finalFrom(ended)) return 0;
-      const ranked = rankByMeters(withoutHidden(results, hidden));
-      // Alone on the board, "1st of 1" is no news.
-      if (ranked.length < 2) return 0;
-      const canBeTold = new Set(told);
+      const visible = withoutHidden(results, hiddenFrom(absences));
+      const everyone = rankByMeters(visible);
+      // An anonymous runner is told the place they would hold: theirs alone is added to the board.
+      const boardOf = (userId: string) =>
+        absences.anonymous.has(userId)
+          ? rankByMeters([...visible, ...results.filter((result) => result.userId === userId)])
+          : everyone;
       return announce(
         `final:${ended.id}`,
         new Map(
-          ranked
-            .filter((runner) => canBeTold.has(runner.userId))
-            .map(({ userId, rank, meters }) => [
-              userId,
-              (l: string) => monthFinishedCopy({ seasonId: ended.id, rank, total: ranked.length, meters }, l),
-            ]),
+          told.flatMap((userId) => {
+            const board = boardOf(userId);
+            const place = board.find((runner) => runner.userId === userId);
+            // Alone on the board, "1st of 1" is no news.
+            if (!place || board.length < 2) return [];
+            const { rank, meters } = place;
+            const copy = (l: string) => monthFinishedCopy({ seasonId: ended.id, rank, total: board.length, meters }, l);
+            return [[userId, copy] as const];
+          }),
         ),
       );
     },

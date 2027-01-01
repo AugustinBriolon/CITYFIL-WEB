@@ -2,6 +2,7 @@ import {
   canSeeRunner,
   DEFAULT_PROFILE_VISIBILITY,
   parseProfileVisibility,
+  hiddenFrom,
   withoutHidden,
 } from "@/lib/conquest/visibility";
 import { toCoverageShare, type CityCoverage } from "@/lib/coverage/street-coverage";
@@ -112,7 +113,7 @@ type Dependencies = {
   apns: ApnsSender | null;
   coverage: Pick<CoverageRepository, "listCityRankings">;
   conquests: Pick<ConquestRepository, "listRivalIds">;
-  users: Pick<UserRepository, "findById" | "listHiddenFromRankingIds">;
+  users: Pick<UserRepository, "findById" | "listRankingAbsences">;
 };
 
 export function createRunNotifyService({ devices, apns, coverage, conquests, users }: Dependencies): RunNotifyService {
@@ -151,7 +152,8 @@ export function createRunNotifyService({ devices, apns, coverage, conquests, use
       );
       if (gainedCities.length === 0) return { gain, passes: [] };
       // Opted-out runners are in nobody's ranking: they neither pass anyone nor get told they were passed.
-      const hidden = await users.listHiddenFromRankingIds();
+      const absences = await users.listRankingAbsences();
+      const hidden = hiddenFrom(absences, userId);
       if (hidden.has(userId)) return { gain, passes: [] };
       const passes = findPasses(
         userId,
@@ -163,9 +165,13 @@ export function createRunNotifyService({ devices, apns, coverage, conquests, use
 
       const author = await users.findById(userId);
       const visibility = parseProfileVisibility(author?.profileVisibility) ?? DEFAULT_PROFILE_VISIBILITY;
+      const told: Pass[] = [];
       for (const pass of passes) {
         // Named only where the ranking would name them: a public profile, or a rival of this runner in this city.
         const rivalIds = new Set(await conquests.listRivalIds(pass.userId, pass.areaId));
+        // Anonymous, they are on nobody's board but their rivals'.
+        if (absences.anonymous.has(userId) && !rivalIds.has(userId)) continue;
+        told.push(pass);
         const name =
           author && canSeeRunner({ viewerId: pass.userId, targetId: userId, rivalIds, visibility })
             ? author.displayName
@@ -175,7 +181,7 @@ export function createRunNotifyService({ devices, apns, coverage, conquests, use
           link: `cityfil://ranking/${pass.areaId}`,
         }));
       }
-      return { gain, passes };
+      return { gain, passes: told };
     },
   };
 }

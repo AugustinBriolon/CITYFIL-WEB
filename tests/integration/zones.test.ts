@@ -294,7 +294,7 @@ describe("neighbourhoods", () => {
     expect((await zones.listConquests({ userId: ada })).length).toBe(3);
   });
 
-  it("rank every run, and give Founder from Cityfil's own, to runners in the rankings, unnamed when private", async () => {
+  it("rank every run, and give Founder from Cityfil's own, to runners others may see", async () => {
     await areas.replaceArea(city(2, 3));
     const [ada, bob, cleo] = [await runner("Ada"), await runner("Bob"), await runner("Cleo")];
     await runStreets(ada, [0, 1, 2], { source: "strava" });
@@ -308,19 +308,14 @@ describe("neighbourhoods", () => {
       season: { total: 1, you: { rank: 1 } },
       alltime: { total: 1, you: { rank: 1 } },
     });
-    expect((await service.getCityZones(bob, 2)).zones[0]).toMatchObject({
-      founder: null,
-      keeper: { isYou: false, displayName: null },
-    });
+    // Anonymous, she leads for herself only.
+    expect((await service.getCityZones(bob, 2)).zones[0]).toMatchObject({ founder: null, keeper: null });
     await users.updateRankingPreferences(ada, { appearInRankings: false });
 
     await runStreets(bob, [0, 1, 2]);
     await service.refreshForUser(bob);
     await runStreets(cleo, [0]);
-    expect((await service.getCityZones(cleo, 2)).zones[0]).toMatchObject({
-      founder: { isYou: false, displayName: null },
-      keeper: { isYou: false, displayName: null },
-    });
+    expect((await service.getCityZones(cleo, 2)).zones[0]).toMatchObject({ founder: null, keeper: { isYou: true } });
     await users.updateVisibility(bob, "public");
     expect((await service.getCityZones(cleo, 2)).zones[0]!.founder).toEqual({ isYou: false, displayName: "Bob" });
 
@@ -355,9 +350,8 @@ describe("neighbourhoods", () => {
     expect(zone!.season).toMatchObject({ total: 2, you: { rank: 2, isYou: true, profileId: ada } });
 
     const [seen] = (await service.getCityZones(idle, 2)).zones;
-    expect(seen!.season).toMatchObject({ total: 2, you: { rank: 3, meters: 0 } });
-    // Ada is private: her place shows, nothing to trace her by.
-    expect(seen!.season.entries[1]).toMatchObject({ displayName: null, profileId: null, avatarUrl: null });
+    // Ada is anonymous: she is on nobody's board but her own.
+    expect(seen!.season).toMatchObject({ total: 1, you: { rank: 2, meters: 0 } });
     expect(JSON.stringify(seen)).not.toContain(ada);
   });
 

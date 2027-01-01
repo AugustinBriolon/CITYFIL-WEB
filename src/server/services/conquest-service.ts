@@ -9,6 +9,7 @@ import {
   canSeeRunner,
   DEFAULT_PROFILE_VISIBILITY,
   parseProfileVisibility,
+  hiddenFrom,
   withoutHidden,
   type ProfileVisibility,
   type RankingScope,
@@ -319,13 +320,14 @@ export function createConquestService({
       if (!invite || invite.expiresAt.getTime() <= now().getTime()) return null;
       const inviter = await users.findById(invite.inviterId);
       const season = keeperSeason(now());
-      const [cities, coverageCities, conquestRows, seasonRows, hidden] = await Promise.all([
+      const [cities, coverageCities, conquestRows, seasonRows, absences] = await Promise.all([
         inviter ? userCities.listByUser(inviter.id) : Promise.resolve([]),
         inviter ? coverage.listCityCoverage(inviter.id) : Promise.resolve([]),
         conquests.listConquestsForArea(invite.areaId),
         coverage.listSeasonCoveredMeters([invite.areaId], season.start, season.end),
-        users.listHiddenFromRankingIds(),
+        users.listRankingAbsences(),
       ]);
+      const hidden = hiddenFrom(absences);
       const city = cities.find((entry) => entry.osmRelationId === invite.areaId);
       const coverageCity = coverageCities.find((entry) => entry.areaId === invite.areaId);
       const titles = pickCityTitles(
@@ -350,17 +352,18 @@ export function createConquestService({
     async getCityBoard(viewerId, areaId) {
       // One pass over the city's runners instead of the full coverage of the viewer, then of each rival.
       const season = keeperSeason(now());
-      const [viewer, city, runners, rivalIds, conquestRows, seasonRows, hidden, past] = await Promise.all([
+      const [viewer, city, runners, rivalIds, conquestRows, seasonRows, absences, past] = await Promise.all([
         users.findById(viewerId),
         coverage.findCityOnProfile(viewerId, areaId),
         coverage.listCityRankings([areaId]),
         conquests.listRivalIds(viewerId, areaId),
         conquests.listConquestsForArea(areaId),
         coverage.listSeasonCoveredMeters([areaId], season.start, season.end),
-        users.listHiddenFromRankingIds(),
+        users.listRankingAbsences(),
         conquests.listCityChampions(areaId),
       ]);
       if (!viewer || !city) return null;
+      const hidden = hiddenFrom(absences, viewerId, rivalIds);
       const seasonMeters = new Map(seasonRows.map((row) => [row.userId, row.meters]));
       const titles = visibleCityTitles(conquestRows, seasonRows, hidden);
 
@@ -440,13 +443,14 @@ export function createConquestService({
     async getCityRanking(viewerId, areaId, limit, scope = "everyone", board = "alltime") {
       // The city alone, and alongside the rest: the viewer's coverage of all their cities was the slowest query
       // here and only served to find this one.
-      const [city, allRunners, rivalIds, hidden] = await Promise.all([
+      const [city, allRunners, rivalIds, absences] = await Promise.all([
         coverage.findCityOnProfile(viewerId, areaId),
         board === "season" ? listSeasonRunners([areaId]) : coverage.listCityRankings([areaId]),
         conquests.listRivalIds(viewerId, areaId),
-        users.listHiddenFromRankingIds(),
+        users.listRankingAbsences(),
       ]);
       if (!city) return null;
+      const hidden = hiddenFrom(absences, viewerId, rivalIds);
       const rivalSet = new Set(rivalIds);
       const inScope = (userId: string) => scope === "everyone" || userId === viewerId || rivalSet.has(userId);
       const runners = withoutHidden(allRunners, hidden).filter((runner) => inScope(runner.userId));
@@ -505,21 +509,24 @@ export function createConquestService({
     async getCityRanks(viewerId) {
       // The viewer's cities as plain rows, every city's runners in one query: the viewer's own coverage is already
       // among those runners, so computing it apart only doubled the work.
-      const [cities, hidden] = await Promise.all([
+      const [cities, absences, rivalries] = await Promise.all([
         coverage.listProfileCities(viewerId),
-        users.listHiddenFromRankingIds(),
+        users.listRankingAbsences(),
+        conquests.listRivalries(viewerId),
       ]);
       // Opted out: no place anywhere, so the Conquest list shows no rank.
-      if (hidden.has(viewerId)) return { cities: [] };
+      if (absences.optedOut.has(viewerId)) return { cities: [] };
       const areaIds = cities.map((city) => city.areaId);
       const [everRan, ranThisMonth] = (
         await Promise.all([coverage.listCityRankings(areaIds), listSeasonRunners(areaIds)])
-      ).map((runners) => Map.groupBy(withoutHidden(runners, hidden), (runner) => runner.areaId));
+      ).map((runners) => Map.groupBy(runners, (runner) => runner.areaId));
       return {
         cities: cities.map(({ areaId, totalMeters }) => {
+          const rivalIds = rivalries.filter((rivalry) => rivalry.areaId === areaId).map((rivalry) => rivalry.rivalId);
+          const hidden = hiddenFrom(absences, viewerId, rivalIds);
           const placeAmong = (runners: typeof everRan) => {
             const { you, total } = rankingWindow(
-              runners?.get(areaId) ?? [],
+              withoutHidden(runners?.get(areaId) ?? [], hidden),
               // Only used when the viewer has no credited street there.
               { userId: viewerId, coveredMeters: 0 },
               totalMeters,
@@ -535,12 +542,13 @@ export function createConquestService({
 
     async getPublicCityBoard(areaId, totalMeters, limit) {
       const season = keeperSeason(now());
-      const [runners, conquestRows, seasonRows, hidden] = await Promise.all([
+      const [runners, conquestRows, seasonRows, absences] = await Promise.all([
         coverage.listCityRankings([areaId]),
         conquests.listConquestsForArea(areaId),
         coverage.listSeasonCoveredMeters([areaId], season.start, season.end),
-        users.listHiddenFromRankingIds(),
+        users.listRankingAbsences(),
       ]);
+      const hidden = hiddenFrom(absences);
       const titles = visibleCityTitles(conquestRows, seasonRows, hidden);
       const ranked = rankRunners(withoutHidden(runners, hidden), totalMeters);
       const top = ranked.slice(0, limit);
@@ -567,12 +575,14 @@ export function createConquestService({
     },
 
     async previewScore(userId, areaId) {
-      const [runner, cities, hidden] = await Promise.all([
+      const [runner, cities, absences] = await Promise.all([
         users.findById(userId),
         coverage.listCityCoverage(userId),
-        users.listHiddenFromRankingIds(),
+        users.listRankingAbsences(),
       ]);
       const city = cities.find((entry) => entry.areaId === areaId);
+      // Their own link, shown by themselves: an anonymous runner shares the place they would hold.
+      const hidden = hiddenFrom(absences, userId);
       // An opted-out runner has no rank to show off: an old share link stops working.
       if (!runner || !city || hidden.has(userId)) return null;
       const { you, total } = rankingWindow(

@@ -77,8 +77,9 @@ export default function SupportPage() {
 
       <Question title="Who can see my name on leaderboards?">
         <p>
-          By default you appear as an anonymous runner. Rivals you invited always see your name; everyone else only does
-          if you turn on <span className="text-foreground">Show me on leaderboards</span> in Settings.
+          By default, nobody but the rivals you invited or who invited you: an anonymous runner is on no one else&apos;s
+          leaderboard, and sees the place they would hold. Everyone sees you once you choose{" "}
+          <span className="text-foreground">Public</span> in Settings, under Privacy.
         </p>
       </Question>
 

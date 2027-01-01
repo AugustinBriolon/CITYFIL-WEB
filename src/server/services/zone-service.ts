@@ -4,7 +4,7 @@ import {
   canSeeRunner,
   DEFAULT_PROFILE_VISIBILITY,
   parseProfileVisibility,
-  withoutHidden,
+  hiddenFrom,
 } from "@/lib/conquest/visibility";
 import type { RankingWindow } from "@/lib/conquest/ranking";
 import { rankRunnersByMeters, type RankedRunnerMeters } from "@/lib/conquest/runner-score";
@@ -101,7 +101,7 @@ export type ZoneService = {
 
 type Dependencies = {
   zones: ZoneRepository;
-  users: Pick<UserRepository, "findByIds" | "listHiddenFromRankingIds">;
+  users: Pick<UserRepository, "findByIds" | "listRankingAbsences">;
   conquests: Pick<ConquestRepository, "listRivalries" | "listZoneChampions">;
   runnerStats: Pick<RunnerStatsRepository, "saveStreak" | "findStats">;
   now?: () => Date;
@@ -153,22 +153,33 @@ export function createZoneService({
     const season = keeperSeason(now());
     const conquestsNow = () =>
       Promise.all([zones.listConquests({ areaIds }), zones.listConquests({ userId: viewerId })]);
-    const [coverage, known, outlines, runRows, hidden, rivalries, past] = await Promise.all([
+    const [coverage, known, outlines, runRows, absences, rivalries, past] = await Promise.all([
       zones.listCoverage(viewerId, areaIds),
       conquestsNow(),
       zones.listOutlines(areaIds),
       zones.listRunMeters(areaIds, season.start, season.end),
-      users.listHiddenFromRankingIds(),
+      users.listRankingAbsences(),
       conquests.listRivalries(viewerId),
       conquests.listZoneChampions(areaIds),
     ]);
     // Runs older than the split conquered it already: no new run is coming to record it.
     const recorded = await recordConquered(viewerId, coverage, known[1]);
     const [held, mine] = recorded ? await conquestsNow() : known;
-    const runners = Map.groupBy(withoutHidden(runRows, hidden), (row) => row.zoneId);
-    const pastChampions = Map.groupBy(withoutHidden(past, hidden), (row) => row.zoneId);
+    // A rival sees who they are up against, in the city of their rivalry only.
+    const rivalsIn = new Map(
+      areaIds.map((areaId) => [
+        areaId,
+        new Set(rivalries.filter((rivalry) => rivalry.areaId === areaId).map((rivalry) => rivalry.rivalId)),
+      ]),
+    );
+    const hiddenIn = new Map([...rivalsIn].map(([areaId, ids]) => [areaId, hiddenFrom(absences, viewerId, ids)]));
+    const areaOf = new Map(coverage.map((zone) => [zone.id, zone.areaId]));
+    const visibleRows = <Row extends { userId: string; zoneId: number }>(rows: readonly Row[]) =>
+      rows.filter((row) => !hiddenIn.get(areaOf.get(row.zoneId) ?? 0)?.has(row.userId));
+    const runners = Map.groupBy(visibleRows(runRows), (row) => row.zoneId);
+    const pastChampions = Map.groupBy(visibleRows(past), (row) => row.zoneId);
     // Founder stands for good, so it rests on runs Cityfil holds itself: Strava's go when an account leaves Strava.
-    const founders = withoutHidden(held, hidden)
+    const founders = visibleRows(held)
       .filter((conquest) => conquest.ownConqueredAt)
       .sort((a, b) => a.ownConqueredAt!.getTime() - b.ownConqueredAt!.getTime() || a.userId.localeCompare(b.userId));
     const [holders, borders] = await Promise.all([
@@ -184,10 +195,7 @@ export function createZoneService({
     const title = (userId: string, areaId: number): ZoneTitle => {
       const profile = profiles.get(userId);
       const visibility = parseProfileVisibility(profile?.profileVisibility) ?? DEFAULT_PROFILE_VISIBILITY;
-      // A rival sees who they are up against, in the city of their rivalry only.
-      const rivalIds = new Set(
-        rivalries.filter((rivalry) => rivalry.areaId === areaId).map((rivalry) => rivalry.rivalId),
-      );
+      const rivalIds = rivalsIn.get(areaId) ?? new Set<string>();
       const visible = canSeeRunner({ viewerId, targetId: userId, rivalIds, visibility });
       return { isYou: userId === viewerId, displayName: visible ? (profile?.displayName ?? null) : null };
     };
@@ -206,7 +214,7 @@ export function createZoneService({
     const toBoard = ({ top, you, total }: RankingWindow<RankedRunnerMeters>, areaId: number): ZoneBoard => ({
       total,
       entries: top.map((row) => toEntry(row, areaId)),
-      you: hidden.has(viewerId) ? null : toEntry(you, areaId),
+      you: absences.optedOut.has(viewerId) ? null : toEntry(you, areaId),
     });
 
     const byCity = new Map<number, CityZone[]>();

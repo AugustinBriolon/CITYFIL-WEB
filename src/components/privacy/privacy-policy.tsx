@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-export const PRIVACY_LAST_UPDATED = "December 29, 2026";
+export const PRIVACY_LAST_UPDATED = "January 1, 2027";
 export const PRIVACY_CONTACT_EMAIL = "contact@cityfil.run";
 
 const INLINE_LINK_CLASS =
@@ -95,9 +95,9 @@ export function PrivacyPolicy({ compact = false }: { compact?: boolean }) {
           your map. It reads nothing else, no heart rate or other health measure, and writes nothing to Apple Health.
           Runs Strava put in Apple Health are left out. Your runs, their routes and times are shown to nobody but you.
           As with any run, the figures made from them, such as your share of a city, your rank and your neighbourhood
-          titles, count in rankings other runners see: without your name unless your profile is public, and not at all
-          if you leave the rankings. This data is never sold nor used for advertising. You can stop at any time in the
-          Health app; runs already sent stay until you delete your account.
+          titles, count in rankings other runners see only if your profile is public, or if they are rivals you invited
+          or who invited you. This data is never sold nor used for advertising. You can stop at any time in the Health
+          app; runs already sent stay until you delete your account.
         </p>
       </PolicySection>
 
@@ -116,9 +116,10 @@ export function PrivacyPolicy({ compact = false }: { compact?: boolean }) {
           Your data is used to show your runs and street coverage, and to rank runners: everyone running the same city
           by the share of its streets they covered, everyone running the same neighbourhood by the metres of its streets
           they covered, and all runners together by the kilometres of distinct streets they have run, this month and in
-          total. On those rankings you appear as an anonymous runner, without name or photo, unless you set your profile
-          to public; rivals you invited always see your name. In the iOS app you can pick the name they see instead of
-          the one Strava or Apple gave us. Data is not sold, not used for advertising and not used to train AI models.
+          total. Other runners see you there, with your name and photo, only if you set your profile to public; rivals
+          you invited or who invited you always do. Otherwise your place is shown to you alone. In the iOS app you can
+          pick the name they see instead of the one Strava or Apple gave us. Data is not sold, not used for advertising
+          and not used to train AI models.
         </p>
         <p>
           From those figures Cityfil also awards badges and keeps a profile: your distance of distinct streets, the

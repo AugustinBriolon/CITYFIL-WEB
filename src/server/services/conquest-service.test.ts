@@ -121,6 +121,12 @@ describe("createConquestService", () => {
     return user;
   }
 
+  async function addPublicUser(name: string, shareMeters?: number) {
+    const user = await addUser(name, shareMeters);
+    await harness.repositories.users.updateVisibility(user.id, "public");
+    return user;
+  }
+
   describe("runner stats and badges", () => {
     it("records unique street metres, explored communes, finished cities and this month's new streets", async () => {
       const ada = await addUser("Ada", 10_000);
@@ -218,7 +224,7 @@ describe("createConquestService", () => {
     const stranger = await addUser("Stranger", 0);
     harness.coverageRows.set(stranger.id, [city({ coveredMeters: 0, strictCoveredMeters: 0 })]);
     const strangerBoard = await harness.service.getCityBoard(stranger.id, RENNES);
-    expect(strangerBoard?.hall.founder).toEqual({ userId: "", displayName: "Hidden runner", avatarUrl: null });
+    expect(strangerBoard?.hall.founder).toBeNull();
     expect(JSON.stringify(strangerBoard)).not.toContain(grace.id);
     expect(strangerBoard?.hall.conquerors).toEqual([]);
   });
@@ -254,7 +260,7 @@ describe("createConquestService", () => {
       keeperOpen: true,
     });
 
-    const grace = await addUser("Grace", 10_000);
+    const grace = await addPublicUser("Grace", 10_000);
     harness.season.set(grace.id, 4_000);
     await harness.service.refreshForUser(grace.id);
 
@@ -267,10 +273,10 @@ describe("createConquestService", () => {
   });
 
   describe("getPublicCityBoard", () => {
-    it("ranks everyone, names only public profiles and leaves out runners who opted out", async () => {
+    it("ranks public profiles only, without runners who opted out", async () => {
       const ada = await addUser("Ada", 3_000);
       const grace = await addUser("Grace", 10_000);
-      const bea = await addUser("Bea", 9_000);
+      const bea = await addPublicUser("Bea", 9_000);
       await harness.repositories.users.updateVisibility(grace.id, "public");
       await harness.repositories.users.updateRankingPreferences(bea.id, { appearInRankings: false });
       await harness.service.refreshForUser(grace.id);
@@ -278,11 +284,8 @@ describe("createConquestService", () => {
       const board = await harness.service.getPublicCityBoard(RENNES, 10_000, 10);
 
       expect(board).toEqual({
-        total: 2,
-        entries: [
-          { rank: 1, share: 1, displayName: "Grace" },
-          { rank: 2, share: 0.3, displayName: null },
-        ],
+        total: 1,
+        entries: [{ rank: 1, share: 1, displayName: "Grace" }],
         founder: { displayName: "Grace" },
         conqueror: { displayName: "Grace" },
         keeper: null,
@@ -291,19 +294,19 @@ describe("createConquestService", () => {
       for (const hidden of ["Ada", "Bea", ada.id, bea.id, grace.id]) expect(payload).not.toContain(hidden);
     });
 
-    it("keeps a private title holder anonymous", async () => {
+    it("gives no title to an anonymous runner", async () => {
       const ada = await addUser("Ada", 10_000);
       await harness.service.refreshForUser(ada.id);
 
       const board = await harness.service.getPublicCityBoard(RENNES, 10_000, 10);
 
-      expect(board.founder).toEqual({ displayName: null });
+      expect(board).toMatchObject({ total: 0, founder: null, conqueror: null });
       expect(JSON.stringify(board)).not.toContain("Ada");
     });
   });
 
   describe("getCityRanking", () => {
-    it("ranks everyone but names only the viewer, rivals and public profiles", async () => {
+    it("leaves anonymous runners out, but for the viewer at the place they would hold", async () => {
       const ada = await addUser("Ada", 3_000);
       const grace = await addUser("Grace", 5_000);
       const bea = await addUser("Bea", 9_000);
@@ -311,31 +314,34 @@ describe("createConquestService", () => {
 
       const ranking = await harness.service.getCityRanking(ada.id, RENNES, 50);
 
-      expect(ranking?.total).toBe(3);
+      expect(ranking?.total).toBe(2);
       expect(ranking?.entries.map(({ rank, displayName, isYou }) => ({ rank, displayName, isYou }))).toEqual([
-        { rank: 1, displayName: null, isYou: false },
-        { rank: 2, displayName: "Grace", isYou: false },
-        { rank: 3, displayName: "Ada", isYou: true },
+        { rank: 1, displayName: "Grace", isYou: false },
+        { rank: 2, displayName: "Ada", isYou: true },
       ]);
       const payload = JSON.stringify(ranking);
       expect(payload).not.toContain("Bea");
       expect(payload).not.toContain(bea.id);
+
+      const hers = await harness.service.getCityRanking(grace.id, RENNES, 50);
+      expect(hers).toMatchObject({ total: 1, you: { rank: 1 } });
+      expect(JSON.stringify(hers)).not.toContain(ada.id);
     });
 
     it("names a private rival and keeps the viewer's real rank past the limit", async () => {
       const ada = await addUser("Ada", 1_000);
       const grace = await addUser("Grace", 5_000);
-      await addUser("Bea", 9_000);
+      await addPublicUser("Bea", 9_000);
       const { token } = await harness.service.createInvite(grace.id, RENNES);
       await harness.service.acceptInvite(ada.id, token);
 
       const ranking = await harness.service.getCityRanking(ada.id, RENNES, 2);
 
-      expect(ranking?.entries.map((entry) => entry.displayName)).toEqual([null, "Grace"]);
+      expect(ranking?.entries.map((entry) => entry.displayName)).toEqual(["Bea", "Grace"]);
       expect(ranking?.you).toMatchObject({ rank: 3, displayName: "Ada", isYou: true });
     });
 
-    it("shows the badge worn by a named runner, never an anonymous one's", async () => {
+    it("shows the badge worn by a runner on the board", async () => {
       const ada = await addUser("Ada", 3_000);
       const grace = await addUser("Grace", 5_000);
       const bea = await addUser("Bea", 9_000);
@@ -347,7 +353,7 @@ describe("createConquestService", () => {
 
       const ranking = await harness.service.getCityRanking(ada.id, RENNES, 50);
 
-      expect(ranking?.entries.map((entry) => entry.wornBadge?.id ?? null)).toEqual([null, "explorer:10", null]);
+      expect(ranking?.entries.map((entry) => entry.wornBadge?.id ?? null)).toEqual(["explorer:10", null]);
     });
 
     it("refuses a city that is not on the viewer's profile", async () => {
@@ -362,8 +368,8 @@ describe("createConquestService", () => {
 
     it("leaves an opted-out runner out of everyone's ranking and ranks the rest without them", async () => {
       const ada = await addUser("Ada", 3_000);
-      const grace = await addUser("Grace", 5_000);
-      await addUser("Bea", 9_000);
+      const grace = await addPublicUser("Grace", 5_000);
+      await addPublicUser("Bea", 9_000);
       await hide(grace.id);
 
       const ranking = await harness.service.getCityRanking(ada.id, RENNES, 50);
@@ -378,7 +384,7 @@ describe("createConquestService", () => {
 
     it("shows an opted-out viewer the others but no place of their own", async () => {
       const ada = await addUser("Ada", 9_000);
-      await addUser("Grace", 5_000);
+      await addPublicUser("Grace", 5_000);
       await hide(ada.id);
 
       const ranking = await harness.service.getCityRanking(ada.id, RENNES, 50);
@@ -434,7 +440,7 @@ describe("createConquestService", () => {
   describe("previewScore", () => {
     it("gives the runner's rank and share, naming them only while their profile is public", async () => {
       const ada = await addUser("Ada", 3_000);
-      await addUser("Grace", 5_000);
+      await addPublicUser("Grace", 5_000);
 
       await expect(harness.service.previewScore(ada.id, RENNES)).resolves.toEqual({
         areaId: RENNES,
@@ -456,8 +462,8 @@ describe("createConquestService", () => {
   });
 
   it("ranks a city on this month's streets, whoever leads since the first run (ADR 0101)", async () => {
-    const ada = await addUser("Ada", 9_000);
-    const grace = await addUser("Grace", 3_000);
+    const ada = await addPublicUser("Ada", 9_000);
+    const grace = await addPublicUser("Grace", 3_000);
     harness.season.set(ada.id, 500);
     harness.season.set(grace.id, 2_000);
 
@@ -469,27 +475,29 @@ describe("createConquestService", () => {
     ]);
   });
 
-  it("lists who came first each month, unnamed when private, without a runner who left the rankings", async () => {
+  it("lists who came first each month, without anonymous runners or those who left the rankings", async () => {
     const ada = await addUser("Ada");
     const grace = await addUser("Grace");
     const bea = await addUser("Bea");
+    const cleo = await addPublicUser("Cleo");
     await harness.repositories.users.updateRankingPreferences(bea.id, { appearInRankings: false });
     harness.conquests.cityChampions.push(
       { areaId: RENNES, seasonId: "2026-09", userId: ada.id, meters: 4_000 },
       { areaId: RENNES, seasonId: "2026-08", userId: grace.id, meters: 3_000 },
       { areaId: RENNES, seasonId: "2026-07", userId: bea.id, meters: 9_000 },
+      { areaId: RENNES, seasonId: "2026-06", userId: cleo.id, meters: 2_000 },
     );
 
     expect((await harness.service.getCityBoard(ada.id, RENNES))?.hall.champions).toEqual([
       { seasonId: "2026-09", meters: 4_000, isYou: true, displayName: "Ada" },
-      { seasonId: "2026-08", meters: 3_000, isYou: false, displayName: null },
+      { seasonId: "2026-06", meters: 2_000, isYou: false, displayName: "Cleo" },
     ]);
   });
 
   describe("getCityRanks", () => {
     it("gives the viewer's rank in every city at once, out of the runners there", async () => {
       const ada = await addUser("Ada", 3_000);
-      await addUser("Grace", 5_000);
+      await addPublicUser("Grace", 5_000);
       harness.coverageRows.set(ada.id, [
         ...(harness.coverageRows.get(ada.id) ?? []),
         city({ areaId: 8, name: "Brest", coveredMeters: 0 }),
@@ -506,8 +514,8 @@ describe("createConquestService", () => {
 
     it("matches the full ranking of each city", async () => {
       const ada = await addUser("Ada", 1_000);
-      await addUser("Grace", 5_000);
-      await addUser("Bea", 9_000);
+      await addPublicUser("Grace", 5_000);
+      await addPublicUser("Bea", 9_000);
 
       const { cities } = await harness.service.getCityRanks(ada.id);
       const ranking = await harness.service.getCityRanking(ada.id, RENNES, 50);

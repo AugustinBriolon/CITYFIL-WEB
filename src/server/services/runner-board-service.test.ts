@@ -89,7 +89,7 @@ describe("createRunnerBoardService", () => {
   });
 
   describe("getBoard", () => {
-    it("ranks every runner on unique street km; only those the viewer may open carry an id or a name", async () => {
+    it("ranks public profiles, rivals and the viewer on unique street km, without anonymous runners", async () => {
       const ada = await world.runner("Ada", 60);
       const pub = await world.runner("Grace", 480, { public: true });
       await world.runner("Hidden Hopper", 270);
@@ -110,15 +110,6 @@ describe("createRunnerBoardService", () => {
         },
         {
           rank: 2,
-          meters: 270_000,
-          isYou: false,
-          profileId: null,
-          displayName: null,
-          avatarUrl: null,
-          wornBadge: null,
-        },
-        {
-          rank: 3,
           meters: 200_000,
           isYou: false,
           profileId: rival.id,
@@ -127,7 +118,7 @@ describe("createRunnerBoardService", () => {
           wornBadge: null,
         },
         {
-          rank: 4,
+          rank: 3,
           meters: 60_000,
           isYou: true,
           profileId: ada.id,
@@ -136,9 +127,12 @@ describe("createRunnerBoardService", () => {
           wornBadge: null,
         },
       ]);
-      expect(board.you).toMatchObject({ rank: 4, isYou: true });
-      expect(board.total).toBe(4);
+      expect(board.you).toMatchObject({ rank: 3, isYou: true });
+      expect(board.total).toBe(3);
       expect(JSON.stringify(board)).not.toContain("Hidden Hopper");
+
+      const graces = await world.service.getBoard(pub.id, "alltime", "everyone", 50);
+      expect(graces.entries.map((entry) => entry.displayName)).toEqual(["Grace"]);
     });
 
     it("shows the badge worn by runners the viewer may open, never a private one's", async () => {
@@ -152,13 +146,13 @@ describe("createRunnerBoardService", () => {
 
       const board = await world.service.getBoard(ada.id, "alltime", "everyone", 50);
 
-      expect(board.entries.map((entry) => entry.wornBadge?.cityName ?? null)).toEqual(["Rennes", null, "Rennes"]);
+      expect(board.entries.map((entry) => entry.wornBadge?.cityName ?? null)).toEqual(["Rennes", "Rennes"]);
       expect(board.entries[0]?.wornBadge).toMatchObject({ id: `conquest:${RENNES}`, family: "conquest", tierCount: 4 });
       expect((await world.service.getProfile(ada.id, grace.id))?.wornBadgeId).toBe(`conquest:${RENNES}`);
     });
 
     it("ranks the month on its own streets, says how many were new, and leaves out a row from an earlier month", async () => {
-      const ada = await world.runner("Ada", 60, { seasonKm: 4, newKm: 1 });
+      const ada = await world.runner("Ada", 60, { public: true, seasonKm: 4, newKm: 1 });
       const grace = await world.runner("Grace", 480, { seasonKm: 9 });
       world.runnerStats.stats.set(grace.id, { ...world.runnerStats.stats.get(grace.id)!, seasonId: "2026-11" });
 
@@ -175,7 +169,7 @@ describe("createRunnerBoardService", () => {
     });
 
     it("keeps an opted-out runner off everyone's board, and gives an opted-out viewer no place", async () => {
-      const ada = await world.runner("Ada", 60);
+      const ada = await world.runner("Ada", 60, { public: true });
       const grace = await world.runner("Grace", 480, { public: true });
       await world.repositories.users.updateRankingPreferences(grace.id, { appearInRankings: false });
 
@@ -188,7 +182,7 @@ describe("createRunnerBoardService", () => {
     it.each(["held", "excluded"] as const)(
       "keeps a runner an admin %s off everyone's board, their figures untouched",
       async (status) => {
-        const ada = await world.runner("Ada", 60);
+        const ada = await world.runner("Ada", 60, { public: true });
         const cheat = await world.runner("Cheat", 4_800, { public: true });
         await world.repositories.users.updateRankingStatus(cheat.id, status, new Date());
 
@@ -358,7 +352,7 @@ describe("createRunnerBoardService", () => {
     });
 
     it("makes a runner Keeper of a city they never finished", async () => {
-      const ada = await world.runner("Ada", 60);
+      const ada = await world.runner("Ada", 60, { public: true });
       const grace = await world.runner("Grace", 480);
       world.inRennes.set(ada.id, 6_000).set(grace.id, 5_000);
 

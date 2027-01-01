@@ -6,7 +6,7 @@ import { createMonthNotifyService } from "./month-notify-service";
 
 const FINAL = new Date("2027-01-08T12:05:00Z");
 
-function setup(at: string, frozenAt = FINAL) {
+function setup(at: string, frozenAt = FINAL, anonymous: string[] = []) {
   const claimed = new Set<string>();
   const send = vi.fn<ApnsSender["send"]>().mockResolvedValue("sent");
   const result = (userId: string, meters: number) => ({ seasonId: "2026-12", userId, meters, frozenAt });
@@ -25,7 +25,7 @@ function setup(at: string, frozenAt = FINAL) {
       claimAnnouncement: async (id) => !claimed.has(id) && Boolean(claimed.add(id)),
     },
     apns: { send },
-    users: { listHiddenFromRankingIds: async () => new Set(["hidden"]) },
+    users: { listRankingAbsences: async () => ({ optedOut: new Set(["hidden"]), anonymous: new Set(anonymous) }) },
     runnerStats: {
       listSeasonResults: async () => [
         result("ada", 31_000),
@@ -65,6 +65,16 @@ describe("announceMonth", () => {
     expect(told()).toEqual([
       ["ada", "👑 Décembre : 1re place sur 3"],
       ["bob", "🏆 December: 3rd of 3"],
+    ]);
+  });
+
+  it("tells an anonymous runner the place they would hold, and nobody else counts them", async () => {
+    const { service, told } = setup("2027-01-08T12:06:00Z", FINAL, ["ada"]);
+
+    await service.announceMonth();
+    expect(told()).toEqual([
+      ["ada", "👑 Décembre : 1re place sur 3"],
+      ["bob", "🏆 December: 2nd of 2"],
     ]);
   });
 

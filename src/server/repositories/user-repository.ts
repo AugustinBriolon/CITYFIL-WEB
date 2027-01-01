@@ -2,6 +2,7 @@ import { eq, inArray, ne, or, sql } from "drizzle-orm";
 
 import type { Database } from "@/server/db/client";
 import type { RankingStatus } from "@/lib/conquest/ranking-status";
+import type { RankingAbsences } from "@/lib/conquest/visibility";
 import { usageEvents, users, type User } from "@/server/db/schema";
 
 export type UserRepository = {
@@ -16,11 +17,8 @@ export type UserRepository = {
     userId: string,
     preferences: Partial<Pick<User, "appearInRankings" | "rankingScope">>,
   ) => Promise<void>;
-  /**
-   * Runners left out of rankings: those who opted out and those an admin holds or excluded (ADR 0047). Few, so every
-   * ranking reads them in one small query.
-   */
-  listHiddenFromRankingIds: () => Promise<Set<string>>;
+  /** Runners left out of rankings, by choice, by an admin (ADR 0047) or for being anonymous (ADR 0111). */
+  listRankingAbsences: () => Promise<RankingAbsences>;
   updateRankingStatus: (userId: string, rankingStatus: RankingStatus, changedAt: Date) => Promise<void>;
   /** Ends every mobile session issued before `at`; the runner signs in again to get a new one. */
   revokeSessions: (userId: string, at: Date) => Promise<void>;
@@ -69,12 +67,14 @@ export function createUserRepository(database: Database): UserRepository {
       if (Object.keys(preferences).length === 0) return;
       await database.update(users).set(preferences).where(eq(users.id, userId));
     },
-    async listHiddenFromRankingIds() {
+    async listRankingAbsences() {
+      const optedOut = or(eq(users.appearInRankings, false), ne(users.rankingStatus, "ranked"));
       const rows = await database
-        .select({ id: users.id })
+        .select({ id: users.id, optedOut: sql<boolean>`${optedOut}` })
         .from(users)
-        .where(or(eq(users.appearInRankings, false), ne(users.rankingStatus, "ranked")));
-      return new Set(rows.map((row) => row.id));
+        .where(or(optedOut, ne(users.profileVisibility, "public")));
+      const idsWhere = (isOut: boolean) => new Set(rows.filter((row) => row.optedOut === isOut).map((row) => row.id));
+      return { optedOut: idsWhere(true), anonymous: idsWhere(false) };
     },
     async updateRankingStatus(userId, rankingStatus, changedAt) {
       await database

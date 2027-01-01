@@ -119,7 +119,10 @@ function harness({
             analysisNotifyPending: importing,
           }) as User,
       ),
-      listHiddenFromRankingIds: vi.fn(async () => new Set(hidden)),
+      listRankingAbsences: vi.fn(async () => ({
+        optedOut: new Set(hidden),
+        anonymous: new Set(visibility === "private" ? ["author"] : []),
+      })),
     },
   });
   return { service, send };
@@ -150,10 +153,10 @@ describe("createRunNotifyService", () => {
     });
   });
 
-  it("keeps a private runner anonymous unless the passed runner is their rival", async () => {
+  it("tells nobody but a rival they were passed by an anonymous runner", async () => {
     const stranger = harness({ visibility: "private" });
     await stranger.service.announceRun("author", [city(1, "Trappes", 200)], [city(1, "Trappes", 1_434)]);
-    expect(stranger.send.mock.calls[1]![1].title).toBe("😱 Un coureur t'a doublé à Trappes");
+    expect(stranger.send).toHaveBeenCalledTimes(1);
 
     const rival = harness({ visibility: "private", rivalIds: ["author"] });
     await rival.service.announceRun("author", [city(1, "Trappes", 200)], [city(1, "Trappes", 1_434)]);

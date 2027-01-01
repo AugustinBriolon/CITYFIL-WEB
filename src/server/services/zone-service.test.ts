@@ -15,7 +15,9 @@ describe("createZoneService", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const service = createZoneService({
       zones: empty<Dependencies["zones"]>({ ensureZones: vi.fn().mockRejectedValue(new Error("cannot be cut")) }),
-      users: empty<Dependencies["users"]>({ listHiddenFromRankingIds: async () => new Set<string>() }),
+      users: empty<Dependencies["users"]>({
+        listRankingAbsences: async () => ({ optedOut: new Set<string>(), anonymous: new Set<string>() }),
+      }),
       conquests: empty<Dependencies["conquests"]>(),
       runnerStats: empty<Dependencies["runnerStats"]>(),
       now: () => new Date("2027-01-01T10:00:00Z"),

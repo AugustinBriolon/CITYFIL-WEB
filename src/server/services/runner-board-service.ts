@@ -10,6 +10,7 @@ import {
   canSeeRunner,
   DEFAULT_PROFILE_VISIBILITY,
   parseProfileVisibility,
+  hiddenFrom,
   withoutHidden,
   type RankingScope,
 } from "@/lib/conquest/visibility";
@@ -136,9 +137,8 @@ export function createRunnerBoardService({
   now = () => new Date(),
 }: Dependencies): RunnerBoardService {
   /** Runners still in rankings, with their metres on that board. */
-  async function rankedField(board: Board, seasonId: string) {
-    const [rows, hidden] = await Promise.all([runnerStats.listStats(), users.listHiddenFromRankingIds()]);
-    const visible = withoutHidden(rows, hidden);
+  async function rankedField(board: Board, seasonId: string, hidden: ReadonlySet<string>) {
+    const visible = withoutHidden(await runnerStats.listStats(), hidden);
     const field: RunnerMeters[] = visible.map((row) => ({
       userId: row.userId,
       meters: metersOn(board, row, seasonId),
@@ -146,7 +146,6 @@ export function createRunnerBoardService({
     return {
       rows: visible,
       field,
-      hidden,
       newMeters: new Map(visible.map((row) => [row.userId, newMetersIn(seasonId, row)])),
     };
   }
@@ -161,7 +160,7 @@ export function createRunnerBoardService({
       // Runs received but not matched yet count too: the next freeze closes the month. A day later it closes anyway.
       if (at.getTime() < finalFrom(season).getTime() + DAY_MS && (await coverage.hasPendingMatch())) return 0;
       // Before the results: those are what marks the month as final, so a freeze cut short is done again.
-      await conquests.recordSeasonChampions(season, await users.listHiddenFromRankingIds());
+      await conquests.recordSeasonChampions(season, hiddenFrom(await users.listRankingAbsences()));
     }
     const earned = await coverage.listSeasonMeters(season.start, season.end);
     const accounts = new Map((await users.findByIds(earned.map((row) => row.userId))).map((user) => [user.id, user]));
@@ -172,16 +171,14 @@ export function createRunnerBoardService({
   }
 
   /** A past month as it was frozen, for runners still in rankings. Empty when that month was never frozen. */
-  async function frozenField(seasonId: string) {
-    const [results, hidden] = await Promise.all([
-      runnerStats.listSeasonResults(seasonId),
-      users.listHiddenFromRankingIds(),
-    ]);
-    const rows = withoutHidden(results, hidden).map((row) => ({ ...row, updatedAt: row.frozenAt }));
+  async function frozenField(seasonId: string, hidden: ReadonlySet<string>) {
+    const rows = withoutHidden(await runnerStats.listSeasonResults(seasonId), hidden).map((row) => ({
+      ...row,
+      updatedAt: row.frozenAt,
+    }));
     return {
       rows,
       field: rows.map(({ userId, meters }): RunnerMeters => ({ userId, meters })),
-      hidden,
       newMeters: null,
     };
   }
@@ -236,11 +233,15 @@ export function createRunnerBoardService({
       const liveSeasonId = keeperSeason(now()).id;
       const past = board === "season" && requestedSeasonId !== undefined && requestedSeasonId < liveSeasonId;
       const seasonId = past ? requestedSeasonId : liveSeasonId;
-      const [{ rows, field, hidden, newMeters }, rivalIds, frozen] = await Promise.all([
-        past ? frozenField(seasonId) : rankedField(board, seasonId),
+      const [absences, rivalIds, frozen] = await Promise.all([
+        users.listRankingAbsences(),
         conquests.listAllRivalIds(viewerId),
         runnerStats.listFrozenSeasonIds(),
       ]);
+      const hidden = hiddenFrom(absences, viewerId, rivalIds);
+      const { rows, field, newMeters } = await (past
+        ? frozenField(seasonId, hidden)
+        : rankedField(board, seasonId, hidden));
       const rivalSet = new Set(rivalIds);
       const inScope = field.filter(
         (runner) => scope === "everyone" || runner.userId === viewerId || rivalSet.has(runner.userId),
@@ -298,13 +299,14 @@ export function createRunnerBoardService({
     },
 
     async getProfile(viewerId, profileId) {
-      const [target, rivalIds, hidden] = await Promise.all([
+      const [target, rivalIds, absences] = await Promise.all([
         users.findById(profileId),
         conquests.listAllRivalIds(viewerId),
-        users.listHiddenFromRankingIds(),
+        users.listRankingAbsences(),
       ]);
       const isYou = profileId === viewerId;
       if (!target || !canOpen(viewerId, target, new Set(rivalIds))) return null;
+      const hidden = hiddenFrom(absences, viewerId, rivalIds);
       // Opted out means absent from rankings for everyone else, profile included (ADR 0033).
       if (hidden.has(profileId) && !isYou) return null;
 
@@ -314,8 +316,8 @@ export function createRunnerBoardService({
         titlesOf(profileId, hidden),
         badgesOf(profileId),
         runnerStats.listWornBadges([profileId]),
-        rankedField("season", seasonId),
-        rankedField("alltime", seasonId),
+        rankedField("season", seasonId, hidden),
+        rankedField("alltime", seasonId, hidden),
       ]);
       const rankOn = (field: readonly RunnerMeters[]) => {
         const { you, total } = rankRunnersByMeters(field, profileId, 1);
