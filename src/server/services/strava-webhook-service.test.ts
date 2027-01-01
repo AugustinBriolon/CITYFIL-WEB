@@ -32,9 +32,15 @@ describe("createStravaWebhookService", () => {
   it("imports a newly created run", async () => {
     harness.strava.getActivity.mockResolvedValueOnce(harness.buildOwnedActivity({ id: "1001" }));
 
-    await service.handleEvent(activityEvent());
+    expect(await service.handleEvent(activityEvent())).toBe(harness.user.id);
 
     expect(harness.activityRows.get("1001")).toMatchObject({ userId: harness.user.id, name: "Morning Run" });
+  });
+
+  it("names no runner to look for new cities when a run is only edited", async () => {
+    harness.strava.getActivity.mockResolvedValueOnce(harness.buildOwnedActivity({ id: "1001" }));
+
+    expect(await service.handleEvent(activityEvent({ aspect_type: "update" }))).toBeNull();
   });
 
   it("matches the imported run against street coverage", async () => {
@@ -50,7 +56,7 @@ describe("createStravaWebhookService", () => {
     vi.spyOn(harness.coverage, "matchPendingActivities").mockRejectedValueOnce(new Error("postgis down"));
     vi.spyOn(console, "error").mockImplementation(() => {});
 
-    await expect(service.handleEvent(activityEvent())).resolves.toBeUndefined();
+    await expect(service.handleEvent(activityEvent())).resolves.toBe(harness.user.id);
   });
 
   it("tells the runner what a new run conquered, comparing coverage before and after matching it", async () => {

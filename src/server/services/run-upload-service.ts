@@ -62,7 +62,7 @@ type Dependencies = NewRunEffectsDependencies & {
   strava: Pick<StravaClient, "uploadActivity" | "getUpload">;
   tokens: Pick<StravaTokenService, "getValidAccessToken">;
   /** Imports a Strava upload's activity right away instead of waiting for the webhook (polling by older apps). */
-  importActivity: (athleteId: StravaId, activityId: StravaId) => Promise<void>;
+  importActivity: (athleteId: StravaId, activityId: StravaId) => Promise<unknown>;
 };
 
 export function createRunUploadService({

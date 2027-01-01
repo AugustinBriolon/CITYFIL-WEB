@@ -2,6 +2,7 @@ import { after, type NextRequest } from "next/server";
 
 import { getServerEnv } from "@/server/env";
 import { getServices } from "@/server/services";
+import { scheduleCityPipeline } from "@/server/services/city-pipeline";
 import { isFromSubscription } from "@/server/services/strava-webhook-service";
 import { parseStravaJson, stravaWebhookEventSchema } from "@/server/strava/strava-types";
 
@@ -35,7 +36,9 @@ export async function POST(request: NextRequest) {
   // Strava expects an acknowledgement within 2 seconds; processing continues after the response.
   after(async () => {
     try {
-      await getServices().stravaWebhook.handleEvent(parsed.data);
+      const runnerId = await getServices().stravaWebhook.handleEvent(parsed.data);
+      // A run from a watch only arrives here: without this, a city it opens waits for the next sync by hand.
+      if (runnerId) scheduleCityPipeline(runnerId);
     } catch (error) {
       console.error("Failed to process Strava webhook event", error);
     }

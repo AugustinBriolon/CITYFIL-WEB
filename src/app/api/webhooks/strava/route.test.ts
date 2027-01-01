@@ -4,7 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const OUR_SUBSCRIPTION_ID = 281_734;
 
-const handleEvent = vi.hoisted(() => vi.fn<(event: unknown) => Promise<void>>().mockResolvedValue(undefined));
+const handleEvent = vi.hoisted(() => vi.fn<(event: unknown) => Promise<string | null>>().mockResolvedValue(null));
+const scheduleCityPipeline = vi.hoisted(() => vi.fn());
 const serverEnv = vi.hoisted(() => ({ STRAVA_WEBHOOK_SUBSCRIPTION_ID: undefined as number | undefined }));
 
 vi.mock("next/server", async (importOriginal) => ({
@@ -13,6 +14,7 @@ vi.mock("next/server", async (importOriginal) => ({
   after: (work: () => Promise<void>) => void work(),
 }));
 vi.mock("@/server/env", () => ({ getServerEnv: () => serverEnv }));
+vi.mock("@/server/services/city-pipeline", () => ({ scheduleCityPipeline }));
 vi.mock("@/server/services", () => ({ getServices: () => ({ stravaWebhook: { handleEvent } }) }));
 
 import { POST } from "./route";
@@ -34,6 +36,7 @@ function activityEvent(subscriptionId: number) {
 describe("POST /api/webhooks/strava", () => {
   beforeEach(() => {
     handleEvent.mockClear();
+    scheduleCityPipeline.mockClear();
     serverEnv.STRAVA_WEBHOOK_SUBSCRIPTION_ID = OUR_SUBSCRIPTION_ID;
   });
 
@@ -42,6 +45,16 @@ describe("POST /api/webhooks/strava", () => {
 
     expect(response.status).toBe(200);
     expect(handleEvent).toHaveBeenCalledTimes(1);
+  });
+
+  it("looks for the cities a new run opens, and only then", async () => {
+    await POST(activityEvent(OUR_SUBSCRIPTION_ID));
+    await vi.waitFor(() => expect(handleEvent).toHaveBeenCalledTimes(1));
+    expect(scheduleCityPipeline).not.toHaveBeenCalled();
+
+    handleEvent.mockResolvedValueOnce("ada");
+    await POST(activityEvent(OUR_SUBSCRIPTION_ID));
+    await vi.waitFor(() => expect(scheduleCityPipeline).toHaveBeenCalledExactlyOnceWith("ada"));
   });
 
   it("drops a forged event before it costs a Strava call, with the answer a real one gets", async () => {

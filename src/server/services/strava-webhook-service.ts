@@ -15,9 +15,10 @@ import type { StravaTokenService } from "./strava-token-service";
 import type { ZoneService } from "./zone-service";
 
 export type StravaWebhookService = {
-  handleEvent: (event: StravaWebhookEvent) => Promise<void>;
-  /** Re-reads one activity from Strava and imports, updates or removes it. */
-  reconcileActivity: (athleteId: StravaId, activityId: StravaId) => Promise<void>;
+  /** Returns the runner whose new run was stored: it may have opened a city nobody looked for yet. */
+  handleEvent: (event: StravaWebhookEvent) => Promise<string | null>;
+  /** Re-reads one activity from Strava and imports, updates or removes it. Returns its runner once it is stored. */
+  reconcileActivity: (athleteId: StravaId, activityId: StravaId) => Promise<string | null>;
 };
 
 type Dependencies = {
@@ -78,26 +79,27 @@ export function createStravaWebhookService({
     await coverage.refreshCityCoverage({ userId }).catch((error: unknown) => console.error(error));
   }
 
-  async function reconcileActivity(athleteId: StravaId, activityId: StravaId) {
+  async function reconcileActivity(athleteId: StravaId, activityId: StravaId): Promise<string | null> {
     const account = await accounts.findByAthleteId(athleteId);
-    if (!account) return;
+    if (!account) return null;
 
     const accessToken = await tokens.getValidAccessToken(account);
     try {
       const activity = await strava.getActivity(accessToken, activityId);
       // Public activities of other athletes are readable too: never import them.
-      if (activity.athlete.id !== athleteId) return;
+      if (activity.athlete.id !== athleteId) return null;
       if (isMappableRun(activity)) {
         await storeAndAnnounceRun({ coverage, runNotify, conquest, zones }, account.userId, () =>
           activities.upsertMany([toActivityRecord(activity, account.userId)]),
         );
-      } else {
-        await forgetActivity(account.userId, activityId);
+        return account.userId;
       }
+      await forgetActivity(account.userId, activityId);
     } catch (error) {
       if (!(error instanceof StravaApiError && error.isNotFound)) throw error;
       await forgetActivity(account.userId, activityId);
     }
+    return null;
   }
 
   return {
@@ -106,9 +108,10 @@ export function createStravaWebhookService({
     async handleEvent(event) {
       if (event.object_type === "athlete") {
         if (event.updates?.authorized === "false") await handleDeauthorization(event.owner_id);
-        return;
+        return null;
       }
-      await reconcileActivity(event.owner_id, event.object_id);
+      const runnerId = await reconcileActivity(event.owner_id, event.object_id);
+      return event.aspect_type === "create" ? runnerId : null;
     },
   };
 }
