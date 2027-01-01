@@ -249,10 +249,13 @@ export function createZoneService({
     return { byCity, territory };
   }
 
+  /** A city that cannot be cut has no neighbourhoods yet; its streets and its percentage do not depend on them. */
+  const tryToCut = (areaId: number) =>
+    zones.ensureZones(areaId).catch((error: unknown) => console.error(`City ${areaId} not cut`, error));
+
   return {
     async refreshForUser(userId) {
-      for (const areaId of await zones.listAreasToZone(userId, AREAS_ZONED_PER_REFRESH))
-        await zones.ensureZones(areaId);
+      for (const areaId of await zones.listAreasToZone(userId, AREAS_ZONED_PER_REFRESH)) await tryToCut(areaId);
       const [coverage, known] = await Promise.all([zones.listCoverage(userId), zones.listConquests({ userId })]);
       const added = await recordConquered(userId, coverage, known);
       await runnerStats.saveStreak(userId, streakOf(await zones.listNewStreetWeeks(userId)));
@@ -265,7 +268,7 @@ export function createZoneService({
     },
 
     async getCityZones(viewerId, areaId) {
-      await zones.ensureZones(areaId);
+      await tryToCut(areaId);
       const { byCity, territory } = await zonesOf(viewerId, [areaId]);
       return { territory, zones: byCity.get(areaId) ?? [] };
     },
@@ -282,7 +285,7 @@ export function createZoneService({
       for (const areaId of areaIds) {
         if (shouldStop()) return limit;
         // One city that cannot be cut must not keep the others waiting.
-        await zones.ensureZones(areaId).catch((error: unknown) => console.error(`City ${areaId} not cut`, error));
+        await tryToCut(areaId);
       }
       return areaIds.length;
     },
