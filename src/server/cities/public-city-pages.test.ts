@@ -1,11 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const publicCities = { findBySlug: vi.fn(), routeStart: vi.fn(), planNewcomerLoop: vi.fn() };
+const publicCities = {
+  findBySlug: vi.fn(),
+  routeStart: vi.fn(),
+  planNewcomerLoop: vi.fn(),
+  listNearestCities: vi.fn(),
+};
 
 vi.mock("next/cache", () => ({ unstable_cache: <T>(load: T) => load }));
 vi.mock("@/server/services", () => ({ getServices: () => ({ publicCities }) }));
 
-const { loadCityRoute } = await import("./public-city-pages");
+const { loadCityNeighbours, loadCityRoute } = await import("./public-city-pages");
 
 const city = (streetCount: number) => ({
   areaId: 7,
@@ -39,5 +44,21 @@ describe("loadCityRoute", () => {
 
     expect(route?.loop).toEqual({ meters: 10_000 });
     expect(publicCities.planNewcomerLoop).toHaveBeenCalledWith(7, 10_000, { lng: 2.25, lat: 48.92 });
+  });
+});
+
+describe("loadCityNeighbours", () => {
+  it("keeps the eight nearest cities worth indexing, in order", async () => {
+    const near = Array.from({ length: 12 }, (_, index) => ({
+      ...city(index === 1 ? 5 : 400),
+      slug: `ville-${index}`,
+      name: `Ville ${index}`,
+    }));
+    publicCities.listNearestCities.mockResolvedValue(near);
+
+    const neighbours = await loadCityNeighbours(7);
+
+    expect(neighbours.map(({ slug }) => slug)).toEqual([0, 2, 3, 4, 5, 6, 7, 8].map((index) => `ville-${index}`));
+    expect(neighbours[0]).toEqual({ slug: "ville-0", name: "Ville 0" });
   });
 });

@@ -52,8 +52,8 @@ export type PublicCityRepository = {
   slugOf: (areaId: number) => Promise<string | null>;
   /** Longest named streets. */
   listLongestStreets: (areaId: number, limit: number) => Promise<PublicStreet[]>;
-  /** Cities with a page whose boundary meets this one. */
-  listNeighbours: (areaId: number, limit: number) => Promise<CityNeighbour[]>;
+  /** The cities with a page around this one, the nearest centre first. */
+  listNearestCities: (areaId: number, limit: number) => Promise<PublicCity[]>;
   streetMap: (areaId: number) => Promise<CityStreetMap | null>;
   /** The point of the city's streets nearest its centre. */
   routeStart: (areaId: number) => Promise<RouteStart | null>;
@@ -83,7 +83,7 @@ const toPublicCity = (row: CityRow): PublicCity => ({
   updatedAt: new Date(row.updated_at),
 });
 
-const citySelect = (where: ReturnType<typeof sql>) => sql`
+const citySelect = (where: ReturnType<typeof sql>, order = sql`area.name`) => sql`
   SELECT area.osm_relation_id::float8 AS area_id, area.slug, area.name, area.insee_code, area.country_code,
          area.street_length_meters, area.updated_at,
          -- An archived city's streets are gone: the count kept with it stands for them (ADR 0089).
@@ -91,7 +91,7 @@ const citySelect = (where: ReturnType<typeof sql>) => sql`
               ELSE coalesce(area.archived_street_count, 0) END AS street_count
   FROM areas AS area
   WHERE area.slug IS NOT NULL AND area.street_length_meters > 0 AND ${where}
-  ORDER BY area.name
+  ORDER BY ${order}
 `;
 
 export function createPublicCityRepository(
@@ -145,19 +145,21 @@ export function createPublicCityRepository(
       return rows.map((row) => ({ name: row.name, lengthMeters: Number(row.length_meters) }));
     },
 
-    async listNeighbours(areaId, limit) {
-      const rows = await database.execute<{ slug: string; name: string }>(sql`
-        SELECT other.slug, other.name
-        FROM areas AS area
-        JOIN areas AS other
-          ON other.osm_relation_id <> area.osm_relation_id
-         AND other.slug IS NOT NULL AND other.street_length_meters > 0
-         AND ST_Intersects(other.boundary, area.boundary)
-        WHERE area.osm_relation_id = ${areaId}
-        ORDER BY other.name
-        LIMIT ${limit}
-      `);
-      return rows.map((row) => ({ slug: row.slug, name: row.name }));
+    async listNearestCities(areaId, limit) {
+      const boundary = sql`(SELECT boundary FROM areas WHERE osm_relation_id = ${areaId})`;
+      // The index finds the candidates by border (bordering cities are all at zero), then their centres order them.
+      const rows = await database.execute<CityRow>(
+        citySelect(
+          sql`area.osm_relation_id IN (
+            SELECT near.osm_relation_id FROM areas AS near
+            WHERE near.osm_relation_id <> ${areaId} AND near.slug IS NOT NULL AND near.street_length_meters > 0
+            ORDER BY near.boundary <-> ${boundary}
+            LIMIT ${limit}
+          )`,
+          sql`ST_DistanceSphere(ST_Centroid(area.boundary), ST_Centroid(${boundary})), area.name`,
+        ),
+      );
+      return rows.map(toPublicCity);
     },
 
     async routeStart(areaId) {

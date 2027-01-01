@@ -112,12 +112,16 @@ describe("public city pages", () => {
     expect(longest.map(({ name }) => name)).toEqual(["Rue Longue", "Rue Courte"]);
   });
 
-  it("finds the cities that share a border, draws the streets, and hides unknown slugs", async () => {
+  it("finds the nearest cities first, bordering or not, draws the streets, and hides unknown slugs", async () => {
     await areas.replaceArea(squareCity(2001, "Ouest", 2.0));
     await areas.replaceArea(squareCity(2002, "Est", 2.01));
     await areas.replaceArea(squareCity(2003, "Loin", 2.5));
 
-    expect(await publicCities.listNeighbours(2001, 8)).toEqual([{ slug: "est", name: "Est" }]);
+    await areas.replaceArea(squareCity(2004, "Proche", 2.03));
+
+    expect((await publicCities.listNearestCities(2001, 8)).map(({ slug }) => slug)).toEqual(["est", "proche", "loin"]);
+    expect((await publicCities.listNearestCities(2001, 2)).map(({ slug }) => slug)).toEqual(["est", "proche"]);
+    expect((await publicCities.listNearestCities(2001, 1))[0]).toMatchObject({ name: "Est", streetCount: 2 });
     const map = await publicCities.streetMap(2001);
     expect(map?.path).toMatch(/^M/);
     expect(map?.viewBox.split(" ")).toHaveLength(4);

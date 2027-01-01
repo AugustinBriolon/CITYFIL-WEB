@@ -34,6 +34,10 @@ const cached = createBucketCache({
 export const ROUTE_REVALIDATE_SECONDS = 7 * ONE_DAY_SECONDS;
 const STREETS_SHOWN = 10;
 const NEIGHBOURS_SHOWN = 8;
+/** Read around a city to keep {@link NEIGHBOURS_SHOWN}: the ones too small to index are left out. */
+const NEIGHBOUR_CANDIDATES = 24;
+/** Which cities are around one only changes when cities are imported: a month keeps crawlers off the database. */
+const NEIGHBOURS_MAX_AGE_SECONDS = 30 * ONE_DAY_SECONDS;
 const RANKING_SHOWN = 10;
 
 /** A city in a list (hub, département, sitemap). Dates are ISO strings: cached data goes through JSON. */
@@ -71,13 +75,12 @@ export const listCityPages = cached("city-pages", ONE_DAY_SECONDS, async (): Pro
 export const loadCityFigures = cached(
   "city-page",
   ONE_DAY_SECONDS,
-  async (slug: string): Promise<Omit<CityPageData, "guide"> | null> => {
+  async (slug: string): Promise<Omit<CityPageData, "guide" | "neighbours"> | null> => {
     const { publicCities, cityPlaces, conquest } = getServices();
     const city = await publicCities.findBySlug(slug);
     if (!city) return null;
-    const [streets, neighbours, board, places] = await Promise.all([
+    const [streets, board, places] = await Promise.all([
       publicCities.listLongestStreets(city.areaId, STREETS_SHOWN),
-      publicCities.listNeighbours(city.areaId, NEIGHBOURS_SHOWN),
       conquest.getPublicCityBoard(city.areaId, city.streetLengthMeters, RANKING_SHOWN),
       cityPlaces.list(city.areaId),
     ]);
@@ -85,11 +88,24 @@ export const loadCityFigures = cached(
       city: toListing(city),
       runsToFinish: runsToFinish(city.streetLengthMeters),
       streets: { items: streets },
-      neighbours,
       board,
       places: placesToShow(places),
     };
   },
+);
+
+/**
+ * The nearest cities worth a search result. Apart from the city's figures, which an archived city keeps frozen since
+ * before its neighbours were imported (ADR 0089, 0116).
+ */
+export const loadCityNeighbours = cached(
+  "city-neighbours",
+  NEIGHBOURS_MAX_AGE_SECONDS,
+  async (areaId: number): Promise<CityNeighbour[]> =>
+    (await getServices().publicCities.listNearestCities(areaId, NEIGHBOUR_CANDIDATES))
+      .filter(isCityIndexable)
+      .slice(0, NEIGHBOURS_SHOWN)
+      .map(({ slug, name }) => ({ slug, name })),
 );
 
 /**
@@ -98,7 +114,12 @@ export const loadCityFigures = cached(
  */
 export async function loadCityPage(slug: string): Promise<CityPageData | null> {
   const figures = await loadCityFigures(slug);
-  return figures && { ...figures, guide: await readCityGuide(figures.city.slug) };
+  if (!figures) return null;
+  const [neighbours, guide] = await Promise.all([
+    loadCityNeighbours(figures.city.areaId),
+    readCityGuide(figures.city.slug),
+  ]);
+  return { ...figures, neighbours, guide };
 }
 
 /** The city's streets as an SVG path, for its map image. */
