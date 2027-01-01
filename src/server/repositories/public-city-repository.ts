@@ -19,6 +19,8 @@ export type PublicCity = {
   /** Distinct named streets that count for coverage. */
   streetCount: number;
   updatedAt: Date;
+  /** When its parks and watersides were last measured (ADR 0062). */
+  placesReadAt: Date | null;
 };
 
 export type PublicStreet = { name: string; lengthMeters: number };
@@ -70,6 +72,7 @@ type CityRow = {
   street_length_meters: number;
   street_count: number;
   updated_at: Date | string;
+  places_imported_at: Date | string | null;
 };
 
 const toPublicCity = (row: CityRow): PublicCity => ({
@@ -81,11 +84,12 @@ const toPublicCity = (row: CityRow): PublicCity => ({
   streetLengthMeters: Number(row.street_length_meters),
   streetCount: Number(row.street_count),
   updatedAt: new Date(row.updated_at),
+  placesReadAt: row.places_imported_at === null ? null : new Date(row.places_imported_at),
 });
 
 const citySelect = (where: ReturnType<typeof sql>, order = sql`area.name`) => sql`
   SELECT area.osm_relation_id::float8 AS area_id, area.slug, area.name, area.insee_code, area.country_code,
-         area.street_length_meters, area.updated_at,
+         area.street_length_meters, area.updated_at, area.places_imported_at,
          -- An archived city's streets are gone: the count kept with it stands for them (ADR 0089).
          CASE WHEN area.streets_archived_at IS NULL THEN ${namedStreetCountSql(sql`area.osm_relation_id`)}
               ELSE coalesce(area.archived_street_count, 0) END AS street_count

@@ -1,3 +1,4 @@
+import { loadCityPlaces } from "@/server/cities/public-city-pages";
 import { isCronCall } from "@/server/cron/is-cron-call";
 import { isLowOnCalls, withCallBudget } from "@/server/jobs/call-budget";
 import { getServices } from "@/server/services";
@@ -38,7 +39,13 @@ export async function GET(request: Request) {
         cityImportQueue,
         runHop: restartPipelineHop,
         coverage,
-        cityPlaces,
+        cityPlaces: {
+          listPending: cityPlaces.listPending,
+          replace: async (areaId, shapes) => {
+            await cityPlaces.replace(areaId, shapes);
+            await loadCityPlaces.forget(areaId);
+          },
+        },
         overpass,
         zones,
         stravaReview,

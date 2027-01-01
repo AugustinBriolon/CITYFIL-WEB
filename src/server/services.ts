@@ -44,6 +44,7 @@ import { createBoundCityStreetFiles, type StreetBucket } from "./streets/bound-c
 import type { CityStreetFiles } from "./streets/city-street-files";
 import { queueApproachStreets } from "./services/approach-streets";
 import { findCityAt, linkCityHere } from "./services/city-here";
+import { createArchivedPlaceService } from "./services/archived-place-service";
 import { createAnalysisNotifyService } from "./services/analysis-notify-service";
 import { createAccountDeletionService } from "./services/account-deletion-service";
 import { createAppleSignInService } from "./services/apple-sign-in-service";
@@ -98,6 +99,7 @@ function buildServices(database: Database) {
   const importQueue = createCityImportQueueRepository(database);
   const nominatim = createNominatimClient({ fetch: countedFetch });
   const overpass = createStreetSource(countedFetch);
+  const cityPlaces = createCityPlaceRepository(database);
   const publicCities = createPublicCityRepository(database, undefined, streetFiles);
   /** A city imported again shows its new streets: what its pages kept, frozen or not, goes (ADR 0089). */
   const forgetPublicPages = async (osmRelationId: number) => {
@@ -170,7 +172,8 @@ function buildServices(database: Database) {
     catalog,
     coverage,
     publicCities,
-    cityPlaces: createCityPlaceRepository(database),
+    cityPlaces,
+    archivedPlaces: createArchivedPlaceService({ cityPlaces, overpass }),
     overpass,
     userCities,
     conquest,

@@ -212,11 +212,12 @@ const tileEnvelopeSql = ({ west, south, east, north }: TileBox) =>
 
 /**
  * Whether a city's streets may leave the database (ADR 0089): they are stored, no run was matched on them, no runner
- * linked the city, and no import of it waits.
+ * linked the city, and no import of it waits. Its parks and watersides must have been read too: they are measured on
+ * those streets (ADR 0117).
  */
 function archivableSql(areaId: SQL) {
   return sql`(
-    (SELECT street_length_meters > 0 AND streets_archived_at IS NULL FROM areas WHERE osm_relation_id = ${areaId})
+    (SELECT street_length_meters > 0 AND streets_archived_at IS NULL AND places_imported_at IS NOT NULL FROM areas WHERE osm_relation_id = ${areaId})
     AND NOT EXISTS (SELECT 1 FROM user_cities WHERE user_cities.osm_relation_id = ${areaId})
     AND NOT EXISTS (SELECT 1 FROM city_import_queue WHERE city_import_queue.osm_relation_id = ${areaId})
     AND NOT EXISTS (
@@ -251,11 +252,12 @@ function upsertBoundarySql(area: AreaBoundary) {
  * Clips each street to `clipSql` (a polygon expression, evaluated once), then cuts every resulting line
  * into equal pieces no longer than `maxSegmentMeters`.
  */
-function insertSegmentsSql(
+export function insertSegmentsSql(
   osmRelationId: number,
   streets: AreaStreet[],
   clipSql: ReturnType<typeof sql>,
   maxSegmentMeters: number,
+  into: ReturnType<typeof sql> = sql`street_segments`,
 ) {
   return sql`
     WITH clip AS MATERIALIZED (
@@ -283,7 +285,7 @@ function insertSegmentsSql(
       FROM measured, generate_series(0, measured.piece_count - 1) AS piece
       WHERE measured.piece_count > 0
     )
-    INSERT INTO street_segments (area_id, osm_way_id, name, highway, path, length_meters, counts_for_coverage)
+    INSERT INTO ${into} (area_id, osm_way_id, name, highway, path, length_meters, counts_for_coverage)
     SELECT ${osmRelationId}, osm_way_id, name, highway, path, ST_Length(path::geography),
            -- A street reported unreachable and approved stays out of the city across re-imports.
            counts_for_coverage AND NOT EXISTS (

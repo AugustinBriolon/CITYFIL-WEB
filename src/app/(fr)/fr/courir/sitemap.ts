@@ -20,7 +20,11 @@ export default async function citySitemap({ id }: { id: Promise<string> }): Prom
   const cities = (await listCityPages()).filter((city) => city.indexable);
 
   if (family === CITIES_SITEMAP)
-    return cities.map((city) => ({ url: `${SITE_URL}${cityPath(city.slug)}`, lastModified: city.updatedAt }));
+    return cities.map((city) => ({
+      url: `${SITE_URL}${cityPath(city.slug)}`,
+      // Its streets or its parks, whichever changed last: both are on the page. ISO dates sort as text.
+      lastModified: [city.updatedAt, city.placesReadAt ?? ""].sort().at(-1),
+    }));
 
   if (family === DEPARTMENTS_SITEMAP) {
     const slugs = new Set(cities.flatMap(({ department }) => (department ? [department.slug] : [])));

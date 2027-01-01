@@ -38,11 +38,15 @@ const NEIGHBOURS_SHOWN = 8;
 const NEIGHBOUR_CANDIDATES = 24;
 /** Which cities are around one only changes when cities are imported: a month keeps crawlers off the database. */
 const NEIGHBOURS_MAX_AGE_SECONDS = 30 * ONE_DAY_SECONDS;
+/** Forgotten as soon as a city's places are measured, so they can be kept long. */
+const PLACES_MAX_AGE_SECONDS = 30 * ONE_DAY_SECONDS;
 const RANKING_SHOWN = 10;
 
 /** A city in a list (hub, département, sitemap). Dates are ISO strings: cached data goes through JSON. */
-export type CityListing = Omit<PublicCity, "updatedAt"> & {
+export type CityListing = Omit<PublicCity, "updatedAt" | "placesReadAt"> & {
   updatedAt: string;
+  /** When its parks and watersides were last measured; missing from lists kept before ADR 0117. */
+  placesReadAt?: string | null;
   department: Department | null;
   indexable: boolean;
 };
@@ -62,6 +66,7 @@ export type CityPageData = {
 const toListing = (city: PublicCity): CityListing => ({
   ...city,
   updatedAt: city.updatedAt.toISOString(),
+  placesReadAt: city.placesReadAt?.toISOString() ?? null,
   department: departmentOf(city.inseeCode),
   indexable: isCityIndexable(city),
 });
@@ -75,21 +80,19 @@ export const listCityPages = cached("city-pages", ONE_DAY_SECONDS, async (): Pro
 export const loadCityFigures = cached(
   "city-page",
   ONE_DAY_SECONDS,
-  async (slug: string): Promise<Omit<CityPageData, "guide" | "neighbours"> | null> => {
-    const { publicCities, cityPlaces, conquest } = getServices();
+  async (slug: string): Promise<Omit<CityPageData, "guide" | "neighbours" | "places"> | null> => {
+    const { publicCities, conquest } = getServices();
     const city = await publicCities.findBySlug(slug);
     if (!city) return null;
-    const [streets, board, places] = await Promise.all([
+    const [streets, board] = await Promise.all([
       publicCities.listLongestStreets(city.areaId, STREETS_SHOWN),
       conquest.getPublicCityBoard(city.areaId, city.streetLengthMeters, RANKING_SHOWN),
-      cityPlaces.list(city.areaId),
     ]);
     return {
       city: toListing(city),
       runsToFinish: runsToFinish(city.streetLengthMeters),
       streets: { items: streets },
       board,
-      places: placesToShow(places),
     };
   },
 );
@@ -109,17 +112,28 @@ export const loadCityNeighbours = cached(
 );
 
 /**
+ * Parks, woods and watersides worth naming. Apart from the city's figures too: an archived city's are measured after
+ * its page was frozen (ADR 0117). Whoever measures them again forgets what is kept here.
+ */
+export const loadCityPlaces = cached(
+  "city-places",
+  PLACES_MAX_AGE_SECONDS,
+  async (areaId: number): Promise<CityPlace[]> => placesToShow(await getServices().cityPlaces.list(areaId)),
+);
+
+/**
  * Everything a city page shows, or null for a slug no city holds. The guide is read from disk on each render, out
  * of the data cache, which outlives deploys: a guide pushed today shows with the next deploy, not a day later.
  */
 export async function loadCityPage(slug: string): Promise<CityPageData | null> {
   const figures = await loadCityFigures(slug);
   if (!figures) return null;
-  const [neighbours, guide] = await Promise.all([
+  const [neighbours, places, guide] = await Promise.all([
     loadCityNeighbours(figures.city.areaId),
+    loadCityPlaces(figures.city.areaId),
     readCityGuide(figures.city.slug),
   ]);
-  return { ...figures, neighbours, guide };
+  return { ...figures, neighbours, places, guide };
 }
 
 /** The city's streets as an SVG path, for its map image. */
@@ -181,6 +195,7 @@ export async function forgetCityPages(slug: string, areaId: number): Promise<voi
   await Promise.all([
     loadCityFigures.forget(slug),
     loadCityStreetMap.forget(areaId),
+    loadCityPlaces.forget(areaId),
     ...ROUTE_KILOMETRES.map((kilometres) => loadCityRoute.forget(slug, kilometres)),
   ]);
 }

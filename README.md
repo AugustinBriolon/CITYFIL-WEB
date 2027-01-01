@@ -141,7 +141,9 @@ scripts/seed-review-account.ts --confirm`: runs planned on real streets in two c
   Copilot) each night which city pages and loops changed. The key is public: `public/<key>.txt`, declared in
   `src/lib/indexnow.ts`. `pnpm indexnow:submit` sends every address of the live sitemaps, once after a large change.
 - Names each city's parks, woods and watersides on its page, with the kilometres of paths they hold, read from
-  OpenStreetMap into `city_places` ([ADR 0062](docs/adr/0062-name-parks-and-watersides-on-city-pages-from-openstreetmap.md)).
+  OpenStreetMap into `city_places` ([ADR 0062](docs/adr/0062-name-parks-and-watersides-on-city-pages-from-openstreetmap.md)). An archived city's are
+  measured on streets read again from the bucket, by hand
+  ([ADR 0117](docs/adr/0117-measure-the-places-of-archived-cities-on-streets-read-again.md)).
   The pipeline watchdog reads three new cities a tick; `pnpm osm:import-places [max cities]` reads every city not read yet.
 - Sends security headers with every answer (`next.config.ts`): `X-Content-Type-Options`, `Referrer-Policy`,
   `X-Frame-Options: DENY`, `Permissions-Policy` and a `Content-Security-Policy` that allows this site, the CARTO

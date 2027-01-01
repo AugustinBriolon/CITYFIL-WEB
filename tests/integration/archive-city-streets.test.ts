@@ -76,7 +76,10 @@ async function segmentCount(osmRelationId: number) {
 describe("archiving the streets of cities nobody runs in", () => {
   beforeEach(async () => {
     await testDatabase.reset();
-    for (const city of [RUN_IN, NOBODY, LINKED, QUEUED]) await areas.replaceArea(city);
+    for (const city of [RUN_IN, NOBODY, LINKED, QUEUED]) {
+      await areas.replaceArea(city);
+      await cityPlaces.replace(city.osmRelationId, []);
+    }
     const ada = await runner();
     const run = toActivityRecord(
       buildStravaActivity({
@@ -182,10 +185,17 @@ describe("archiving the streets of cities nobody runs in", () => {
     await expect(areas.hasStreetsImported(NOBODY.osmRelationId)).resolves.toBe(false);
   });
 
-  it("does not read the places of an archived city: there is no street left to measure them on", async () => {
-    const waiting = async () => (await cityPlaces.listPending(10)).map(({ areaId }) => areaId);
-    expect(await waiting()).toContain(NOBODY.osmRelationId);
+  it("never archives a city whose places were not read: they are measured on its streets (ADR 0117)", async () => {
+    await database.execute(sql`UPDATE areas SET places_imported_at = NULL`);
+    await expect(areas.listArchivableCities(10)).resolves.toEqual([]);
+    await expect(areas.archiveCityStreets(NOBODY.osmRelationId)).resolves.toBe(false);
+  });
+
+  it("lists an archived city without places apart: there is no street left to measure them on", async () => {
     await areas.archiveCityStreets(NOBODY.osmRelationId);
-    expect(await waiting()).not.toContain(NOBODY.osmRelationId);
+    await database.execute(sql`UPDATE areas SET places_imported_at = NULL`);
+    const ids = (cities: { areaId: number }[]) => cities.map(({ areaId }) => areaId);
+    expect(ids(await cityPlaces.listPending(10))).not.toContain(NOBODY.osmRelationId);
+    expect(ids(await cityPlaces.listArchivedPending(10))).toEqual([NOBODY.osmRelationId]);
   });
 });
