@@ -290,11 +290,24 @@ function toCatalogBoundary(element: {
 
 type CityFetchResponse = z.infer<typeof cityFetchResponseSchema>;
 
-/** The country of a boundary, read from one of its points: a commune never straddles a border. */
-function boundaryCountry(boundaryLines: Position[][]): string | null {
-  const point = boundaryLines[0]?.[0];
+/**
+ * A commune's country. Only French communes have an INSEE code; elsewhere the middle of the commune decides, never a
+ * point of its outline: along a border that one may fall on the neighbour's side.
+ */
+function communeCountry(inseeCode: string | undefined, middle: [number, number] | null): string | null {
+  if (inseeCode) return "FR";
   // Offline lookup, like run countries (locate-country.ts); called directly so CLI scripts can import this file.
-  return point ? iso1A2Code([point[0]!, point[1]!]) : null;
+  return middle && iso1A2Code(middle);
+}
+
+function middleOf(lines: Position[][]): [number, number] | null {
+  const points = lines.flat();
+  if (points.length === 0) return null;
+  const middle = (axis: 0 | 1) => {
+    const values = points.map((point) => point[axis]!);
+    return (values.reduce((a, b) => Math.min(a, b)) + values.reduce((a, b) => Math.max(a, b))) / 2;
+  };
+  return [middle(0), middle(1)];
 }
 
 function toAreaBoundary(osmRelationId: number, response: CityFetchResponse): AreaBoundary {
@@ -312,7 +325,7 @@ function toAreaBoundary(osmRelationId: number, response: CityFetchResponse): Are
     adminLevel: Number(relation.tags.admin_level),
     boundaryLines,
     inseeCode: relation.tags["ref:INSEE"] ?? null,
-    countryCode: boundaryCountry(boundaryLines),
+    countryCode: communeCountry(relation.tags["ref:INSEE"], middleOf(boundaryLines)),
   };
 }
 
@@ -452,7 +465,10 @@ export function createOverpassClient({
                 osmRelationId: element.id,
                 name: element.tags.name ?? String(element.id),
                 inseeCode: element.tags["ref:INSEE"] ?? null,
-                countryCode: element.center ? iso1A2Code([element.center.lon, element.center.lat]) : null,
+                countryCode: communeCountry(
+                  element.tags["ref:INSEE"],
+                  element.center ? [element.center.lon, element.center.lat] : null,
+                ),
               },
             ]
           : [],

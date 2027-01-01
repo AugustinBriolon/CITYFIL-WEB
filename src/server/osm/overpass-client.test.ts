@@ -203,6 +203,36 @@ describe("createOverpassClient", () => {
     expect(init?.headers).toEqual({ "User-Agent": "Cityfil/0.1 (+https://cityfil.run)" });
   });
 
+  it.each([
+    // Strasbourg's outline starts in Kehl, on the other bank of the Rhine.
+    {
+      commune: "a French commune by its INSEE code",
+      tags: { "ref:INSEE": "67482" },
+      startsIn: [7.9, 48.57],
+      countryCode: "FR",
+    },
+    { commune: "a foreign commune by its middle", tags: {}, startsIn: [7.7, 48.57], countryCode: "DE" },
+  ])("finds the country of $commune, not by where its outline starts", async ({ tags, startsIn, countryCode }) => {
+    const [relation, ...streets] = cityResponse.elements;
+    const border = {
+      ...relation!,
+      tags: { name: "Border", boundary: "administrative", admin_level: "8", ...tags },
+      members: [
+        {
+          type: "way",
+          role: "outer",
+          geometry: [
+            { lon: startsIn[0], lat: startsIn[1] },
+            { lon: 8.4, lat: 48.5 },
+          ],
+        },
+      ],
+    };
+    const { client } = setup(jsonResponse({ elements: [border, ...streets] }));
+
+    await expect(client.fetchCity(91775)).resolves.toMatchObject({ countryCode });
+  });
+
   it("retries when the public instance is overloaded", async () => {
     const { client, wait } = setup(new Response("busy", { status: 504 }), jsonResponse(cityResponse));
 
