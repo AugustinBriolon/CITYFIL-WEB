@@ -17,14 +17,12 @@ const data: CityPageData = {
     countryCode: "FR",
     streetLengthMeters: 110_700,
     streetCount: 402,
-    runnerCount: 6,
     updatedAt: "2026-12-09T09:00:00.000Z",
     department: { code: "92", name: "Hauts-de-Seine", slug: "hauts-de-seine-92" },
     indexable: true,
   },
-  communityShare: 0.25,
   runsToFinish: 12,
-  streets: { kind: "neverRun", items: [{ name: "Rue Gabriel Péri", lengthMeters: 2_600 }] },
+  streets: { items: [{ name: "Rue Gabriel Péri", lengthMeters: 2_600 }] },
   neighbours: [{ slug: "la-garenne-colombes", name: "La Garenne-Colombes" }],
   board: {
     total: 2,
@@ -41,16 +39,20 @@ const data: CityPageData = {
 };
 
 describe("CityPage", () => {
-  it("answers the search first: city, kilometres, streets, share and runs", () => {
+  it("answers the search first: city, kilometres, streets and runs", () => {
     render(<CityPage data={data} webAppHref="/globe" />);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
       "Courir à Colombes : 111 km de rues à découvrir",
     );
     expect(screen.getAllByText(/402 rues/).length).toBeGreaterThan(0);
     const facts = screen.getByRole("region", { name: "Les rues de Colombes en chiffres" });
-    expect(facts.textContent).toMatch(/25,0\s%/);
     expect(within(facts).getByText("≈ 12")).toBeInTheDocument();
-    expect(within(facts).getByText(/6 coureurs Cityfil/)).toBeInTheDocument();
+  });
+
+  it("says nothing worked out from everyone's runs (ADR 0113)", () => {
+    const { container } = render(<CityPage data={data} webAppHref="/globe" />);
+    expect(container.textContent).not.toMatch(/communauté|Ensemble|déjà couru |coureurs Cityfil|personne n'a encore/);
+    expect(JSON.stringify(cityJsonLd(data, cityCopy(data)))).not.toMatch(/communauté|Coureurs Cityfil/);
   });
 
   it("names public runners only and marks vacant titles", () => {
@@ -147,6 +149,6 @@ describe("CityPage", () => {
   it("shows no places section and keeps the general answer while a city's places are unknown", () => {
     render(<CityPage data={data} webAppHref="/globe" />);
     expect(screen.queryByRole("region", { name: "Où courir à Colombes" })).not.toBeInTheDocument();
-    expect(cityCopy(data).faq[3]?.answer).toMatch(/^Partout où il y a des rues/);
+    expect(cityCopy(data).faq[2]?.answer).toMatch(/^Partout où il y a des rues/);
   });
 });

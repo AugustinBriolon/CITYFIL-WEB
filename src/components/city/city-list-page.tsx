@@ -35,7 +35,7 @@ export function CityListPage(props: {
           </Link>
           {" · "}
           <Link href={RANKINGS_PATH} className={PROSE_LINK}>
-            Le classement des villes les plus courues
+            Le classement des villes par longueur de rues
           </Link>
         </p>
       </div>

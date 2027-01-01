@@ -15,7 +15,6 @@ const city = (streetCount: number) => ({
   countryCode: "FR",
   streetCount,
   streetLengthMeters: 120_000,
-  runnerCount: 0,
   updatedAt: new Date("2026-12-01T00:00:00Z"),
 });
 

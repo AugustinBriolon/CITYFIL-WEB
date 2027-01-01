@@ -11,7 +11,7 @@ export function StatGrid({
   return (
     <section aria-label={caption} className="flex flex-col gap-2">
       <dl
-        className={`grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-border bg-border ${stats.length === 4 ? "sm:grid-cols-4" : ""}`}
+        className={`grid gap-px overflow-hidden rounded-2xl border border-border bg-border ${stats.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}
       >
         {stats.map(({ label, value }) => (
           // Column-reverse: the figure reads first on screen, the label stays first for screen readers.

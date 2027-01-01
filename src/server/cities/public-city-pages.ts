@@ -3,9 +3,8 @@ import "server-only";
 
 import { unstable_cache } from "next/cache";
 
-import { communityShare, isCityIndexable, runsToFinish, streetListKind } from "@/lib/cities/city-page-model";
+import { isCityIndexable, runsToFinish } from "@/lib/cities/city-page-model";
 import type { CityGuide } from "@/lib/cities/city-guide";
-import { buildCityRankings, type CityRankings } from "@/lib/cities/city-rankings";
 import { departmentOf, type Department } from "@/lib/cities/departments";
 import { ROUTE_KILOMETRES, type RouteKilometres } from "@/lib/cities/city-routes";
 import type {
@@ -46,9 +45,8 @@ export type CityListing = Omit<PublicCity, "updatedAt"> & {
 
 export type CityPageData = {
   city: CityListing;
-  communityShare: number | null;
   runsToFinish: number;
-  streets: { kind: "neverRun" | "longest"; items: PublicStreet[] };
+  streets: { items: PublicStreet[] };
   neighbours: CityNeighbour[];
   board: PublicCityBoard;
   /** Parks, woods and watersides worth naming, the largest first (ADR 0062); empty until the city's places are read. */
@@ -77,19 +75,16 @@ export const loadCityFigures = cached(
     const { publicCities, cityPlaces, conquest } = getServices();
     const city = await publicCities.findBySlug(slug);
     if (!city) return null;
-    const kind = streetListKind(city);
-    const [coveredMeters, streets, neighbours, board, places] = await Promise.all([
-      publicCities.communityCoveredMeters(city.areaId),
-      publicCities.listLongestStreets(city.areaId, { neverRun: kind === "neverRun", limit: STREETS_SHOWN }),
+    const [streets, neighbours, board, places] = await Promise.all([
+      publicCities.listLongestStreets(city.areaId, STREETS_SHOWN),
       publicCities.listNeighbours(city.areaId, NEIGHBOURS_SHOWN),
       conquest.getPublicCityBoard(city.areaId, city.streetLengthMeters, RANKING_SHOWN),
       cityPlaces.list(city.areaId),
     ]);
     return {
       city: toListing(city),
-      communityShare: communityShare(city, coveredMeters),
       runsToFinish: runsToFinish(city.streetLengthMeters),
-      streets: { kind, items: streets },
+      streets: { items: streets },
       neighbours,
       board,
       places: placesToShow(places),
@@ -136,14 +131,15 @@ export const loadCityRoute = cached(
 
 const RANKING_ROWS = 20;
 
-export type CityRankingsData = CityRankings<CityListing> & { asOf: string };
+export type CityRankingsData = { largest: CityListing[]; asOf: string };
 
 /** The city rankings page: computed once a day from every indexed city. */
 export const loadCityRankings = cached("city-rankings", ONE_DAY_SECONDS, async (): Promise<CityRankingsData> => {
   const cities = (await getServices().publicCities.listCities()).map(toListing).filter((city) => city.indexable);
-  const covered = await getServices().publicCities.communityCoveredMetersByCity(cities.map((city) => city.areaId));
-  const bySlug = new Map(cities.map((city) => [city.slug, covered.get(city.areaId) ?? 0]));
-  return { ...buildCityRankings(cities, bySlug, RANKING_ROWS), asOf: new Date().toISOString() };
+  const largest = cities
+    .sort((a, b) => b.streetLengthMeters - a.streetLengthMeters || a.name.localeCompare(b.name, "fr"))
+    .slice(0, RANKING_ROWS);
+  return { largest, asOf: new Date().toISOString() };
 });
 
 /**

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { communityShare, isCityIndexable, runsToFinish, streetListKind } from "./city-page-model";
+import { isCityIndexable, runsToFinish } from "./city-page-model";
 import { departmentBySlug, departmentOf } from "./departments";
 
 describe("city page model", () => {
@@ -13,16 +13,6 @@ describe("city page model", () => {
   it("counts the 10 km runs a city takes, rounded up", () => {
     expect(runsToFinish(1_531_000)).toBe(154);
     expect(runsToFinish(300)).toBe(1);
-  });
-
-  it("gives a community share only once someone runs there", () => {
-    expect(communityShare({ streetLengthMeters: 1000, streetCount: 30, runnerCount: 0 }, 0)).toBeNull();
-    expect(communityShare({ streetLengthMeters: 1000, streetCount: 30, runnerCount: 2 }, 250)).toBe(0.25);
-  });
-
-  it("lists never-run streets only from five runners on", () => {
-    expect(streetListKind({ runnerCount: 4 })).toBe("longest");
-    expect(streetListKind({ runnerCount: 5 })).toBe("neverRun");
   });
 });
 

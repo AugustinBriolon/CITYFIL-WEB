@@ -4,7 +4,8 @@ Date: 2026-12-09
 
 ## Status
 
-Accepted.
+Accepted. The community share and never-run streets are replaced by
+[ADR 0113](0113-show-nothing-worked-out-from-everyones-runs.md).
 
 ## Context
 

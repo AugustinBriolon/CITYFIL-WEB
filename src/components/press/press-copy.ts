@@ -52,7 +52,7 @@ export const pressCopy: Record<LandingLocale, PressCopy> = {
       pages: "cities have a page on Cityfil today",
       list: "list, in French",
       streets: `Street length on ${cityFiguresDate("en")}: ${cityStreetKilometersList("en")}.`,
-      rankings: "The ranking of the most-run cities",
+      rankings: "The ranking of cities by street length",
       reuse: "is recomputed every day; its figures may be reused, crediting Cityfil and OpenStreetMap.",
     },
     quoteTitle: "Quote",
@@ -96,7 +96,7 @@ export const pressCopy: Record<LandingLocale, PressCopy> = {
       pages: "villes ont une page sur Cityfil aujourd’hui",
       list: "liste",
       streets: typesetFrench(`Longueur des rues au ${cityFiguresDate("fr")} : ${cityStreetKilometersList("fr")}.`),
-      rankings: "Le classement des villes les plus courues",
+      rankings: "Le classement des villes par longueur de rues",
       reuse: typesetFrench(
         "est recalculé chaque jour ; ses chiffres peuvent être repris en citant Cityfil et OpenStreetMap.",
       ),

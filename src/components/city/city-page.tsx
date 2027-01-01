@@ -19,7 +19,7 @@ import { StatGrid } from "./stat-grid";
 
 const CARD = "rounded-2xl border border-border bg-card/40";
 
-/** A city's public page: its streets in figures, its runners, and how to start on it. Props only. */
+/** A city's public page: its streets in figures, the runners who chose to be ranked there, and how to start on it. Props only. */
 export function CityPage({ data, webAppHref }: { data: CityPageData; webAppHref: string }) {
   const copy = cityCopy(data);
   const { city, streets, neighbours, board } = data;
@@ -117,7 +117,7 @@ export function CityPage({ data, webAppHref }: { data: CityPageData; webAppHref:
 
       <section aria-labelledby="rues" className="flex flex-col gap-4">
         <h2 id="rues" className={PROSE_SECTION_TITLE}>
-          {copy.streetsTitle[streets.kind]}
+          {copy.streetsTitle}
         </h2>
         <ol className="flex flex-col">
           {streets.items.map((street) => (

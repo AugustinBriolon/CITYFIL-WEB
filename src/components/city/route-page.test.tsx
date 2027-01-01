@@ -15,7 +15,6 @@ const data: CityRouteData = {
     countryCode: "FR",
     streetLengthMeters: 110_700,
     streetCount: 402,
-    runnerCount: 6,
     updatedAt: "2026-12-09T09:00:00.000Z",
     department: { code: "92", name: "Hauts-de-Seine", slug: "hauts-de-seine-92" },
     indexable: true,

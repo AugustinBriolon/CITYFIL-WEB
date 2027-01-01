@@ -25,8 +25,8 @@
 - [Comparatif](https://cityfil.run/fr/compare): the same comparison in French
 - [CityStrides alternatives](https://cityfil.run/citystrides-alternatives): which every-street app fits which runner, with prices, limits and dated sources, and when to stay with CityStrides
 - [Alternatives à CityStrides](https://cityfil.run/fr/alternatives-citystrides): the same page in French
-- [Courir en ville](https://cityfil.run/fr/courir): every mapped city, in French, with its street length, street count, runners, rankings and suggested 5, 10 and 15 km loops with GPX
-- [Classement des villes](https://cityfil.run/fr/courir/classement): the cities whose streets have been run most, recomputed daily, in French
+- [Courir en ville](https://cityfil.run/fr/courir): every mapped city, in French, with its street length, street count, rankings and suggested 5, 10 and 15 km loops with GPX
+- [Classement des villes](https://cityfil.run/fr/courir/classement): the cities with the most kilometres of streets, recomputed daily, in French
 - [Générateur de parcours](https://cityfil.run/fr/generateur-parcours): pick a city and a distance, get a loop through its streets and its GPX file, free and without an account
 - [Blog](https://cityfil.run/fr/blog): articles and figures in French, such as how long it takes to run every street of Paris
 - [Press](https://cityfil.run/press): what Cityfil is, in brief, with figures, the founder's quote and a contact

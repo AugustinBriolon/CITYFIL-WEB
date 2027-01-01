@@ -1,6 +1,6 @@
 import type { CityPlace } from "@/lib/cities/city-places";
 import { ROUTE_KILOMETRES, routeSegment } from "@/lib/cities/city-routes";
-import { formatLongDate, formatPercent } from "@/lib/format";
+import { formatLongDate } from "@/lib/format";
 import type { CityPageData } from "@/server/cities/public-city-pages";
 import { typesetFrench } from "@/lib/typography/french-spacing";
 
@@ -8,7 +8,7 @@ import { typesetFrench } from "@/lib/typography/french-spacing";
 export const CITIES_PATH = "/fr/courir";
 /** The public loop generator. */
 export const GENERATOR_PATH = "/fr/generateur-parcours";
-/** Cities ranked, recomputed daily. */
+/** Cities ranked by street length. */
 export const RANKINGS_PATH = "/fr/courir/classement";
 
 export const cityPath = (slug: string) => `${CITIES_PATH}/${slug}`;
@@ -53,23 +53,14 @@ function whereToRun(cityName: string, places: readonly CityPlace[]): string | nu
 }
 
 /** The words a city page is built from: one function per sentence, so the page, its metadata and FAQ agree. */
-export function cityCopy({ city, communityShare, runsToFinish, places }: CityPageData) {
+export function cityCopy({ city, runsToFinish, places }: CityPageData) {
   const km = kilometres(city.streetLengthMeters);
   const streets = count(city.streetCount);
   const runs = count(runsToFinish);
-  const share = communityShare === null ? null : formatPercent(communityShare, "fr");
   const date = formatLongDate(city.updatedAt, "fr");
-  const runners =
-    city.runnerCount === 0
-      ? "Aucun coureur"
-      : `${count(city.runnerCount)} ${city.runnerCount > 1 ? "coureurs" : "coureur"}`;
 
   const sizeAnswer = `${city.name} compte ${km} km de rues praticables à pied, réparties sur ${streets} rues (OpenStreetMap, ${date}).`;
   const timeAnswer = `À raison d'une sortie de 10 km, il faut environ ${runs} sorties pour courir toutes les rues de ${city.name}. Une sortie qui ne passe que par des rues nouvelles avance plus vite : c'est ce que Cityfil trace pour toi.`;
-  const communityAnswer =
-    share === null
-      ? `Aucun coureur Cityfil n'a encore couru à ${city.name} : toutes les rues sont à prendre.`
-      : `${runners} Cityfil ${city.runnerCount > 1 ? "courent" : "court"} à ${city.name}. Ensemble, ils en ont déjà couru ${share} des rues.`;
 
   return typesetFrench({
     metaTitle: `Courir à ${city.name} : ${km} km de rues à découvrir · Cityfil`,
@@ -77,12 +68,10 @@ export function cityCopy({ city, communityShare, runsToFinish, places }: CityPag
     // No preposition before a département: French says "en Gironde" but "dans les Hauts-de-Seine".
     eyebrow: city.department ? `${city.department.name} (${city.department.code})` : "Courir en ville",
     title: `Courir à ${city.name} : ${km} km de rues à découvrir`,
-    lead: `${sizeAnswer} ${share === null ? "Personne n'y a encore couru avec Cityfil." : `Les coureurs Cityfil en ont déjà couru ${share}.`} Pour toutes les courir à raison de 10 km par sortie, compte environ ${runs} sorties.`,
+    lead: `${sizeAnswer} Pour toutes les courir à raison de 10 km par sortie, compte environ ${runs} sorties.`,
     facts: [
       { label: "Rues", value: streets },
       { label: "Longueur des rues", value: `${km} km` },
-      { label: "Coureurs Cityfil", value: count(city.runnerCount) },
-      { label: "Déjà couru par la communauté", value: share ?? "—" },
       { label: "Sorties de 10 km pour tout courir", value: `≈ ${runs}` },
       { label: "Rues mises à jour le", value: date },
     ],
@@ -90,14 +79,13 @@ export function cityCopy({ city, communityShare, runsToFinish, places }: CityPag
     /** The title in two parts: the city first, its size underneath. */
     titleCity: `Courir à ${city.name}`,
     titleTail: `${km} km de rues à découvrir`,
-    /** The four figures the page shows big; `facts` keeps the full set for crawlers. */
+    /** The figures the page shows big; `facts` keeps the full set for crawlers. */
     stats: [
       { label: "km de rues", value: km },
       { label: "rues", value: streets },
-      { label: "déjà courues par la communauté", value: share ?? "—" },
       { label: "sorties de 10 km pour tout courir", value: `≈ ${runs}` },
     ],
-    statsFootnote: `${runners} Cityfil · rues mises à jour le ${date}`,
+    statsFootnote: `Rues mises à jour le ${date}`,
     mapTitle: `Les rues de ${city.name}`,
     guideTitle: `Où courir à ${city.name}`,
     places: places.map((place) => ({ name: place.name, detail: placeDetail(place) })),
@@ -111,21 +99,17 @@ export function cityCopy({ city, communityShare, runsToFinish, places }: CityPag
       href: `${cityPath(city.slug)}/${routeSegment(distance)}`,
     })),
     mapAlt: `Carte des ${streets} rues de ${city.name}, ${km} km au total`,
-    streetsTitle: {
-      neverRun: "Les plus longues rues que personne n'a encore courues",
-      longest: `Les plus longues rues de ${city.name}`,
-    },
+    streetsTitle: `Les plus longues rues de ${city.name}`,
     boardTitle: `Classement et titres de ${city.name}`,
     boardEmpty: `Personne n'est encore classé à ${city.name}. Le premier à courir toutes ses rues devient son Fondateur, pour toujours.`,
     titles: { founder: "Fondateur", conqueror: "Conquérant", keeper: "Gardien" },
     vacantTitle: "À prendre",
     anonymous: "Coureur anonyme",
-    rankingCaption: `${runners} classé${city.runnerCount > 1 ? "s" : ""} à ${city.name}`,
+    rankingCaption: `Coureurs classés à ${city.name}`,
     faqTitle: "Questions fréquentes",
     faq: [
       { question: `Combien de kilomètres de rues y a-t-il à ${city.name} ?`, answer: sizeAnswer },
       { question: `Combien de temps faut-il pour courir toutes les rues de ${city.name} ?`, answer: timeAnswer },
-      { question: `Combien de coureurs courent à ${city.name} ?`, answer: communityAnswer },
       {
         question: `Où courir à ${city.name} ?`,
         answer:

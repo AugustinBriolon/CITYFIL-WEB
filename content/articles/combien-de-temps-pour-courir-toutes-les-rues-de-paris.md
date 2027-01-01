@@ -38,11 +38,6 @@ Ces durées supposent que chaque kilomètre couru passe par une rue nouvelle. En
 rues déjà courues pour relier celles qui restent, et les dernières rues sont dispersées : le total réel est plus
 long. C'est exactement le problème que règle un parcours tracé par les rues manquantes.
 
-## Où en sont les coureurs aujourd'hui ?
-
-Au 9 décembre 2026, les huit coureurs Cityfil de Paris en ont couru ensemble 36,5 %. Le chiffre est mis à jour
-chaque jour sur [la page Courir à Paris](/fr/courir/paris), avec le classement de la ville.
-
 ## Par où commencer
 
 - Une boucle de 10 km par les rues de Paris, avec son GPX : [parcours de 10 km à Paris](/fr/courir/paris/parcours-10-km)

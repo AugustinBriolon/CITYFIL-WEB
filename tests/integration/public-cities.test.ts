@@ -96,7 +96,7 @@ describe("public city pages", () => {
     ]);
   });
 
-  it("counts streets and runners, and keeps the streets nobody has run", async () => {
+  it("counts a city's streets, the longest first, whoever ran them", async () => {
     await areas.replaceArea(squareCity(2001, "Squareville", 2.0));
     const user = await accounts.createWithUser(
       { displayName: "Runner", avatarUrl: null },
@@ -105,21 +105,10 @@ describe("public city pages", () => {
     await runAlong(user.id, 2001, line(2.0, 2.01, 48.005));
 
     const city = await publicCities.findBySlug("squareville");
-    expect(city).toMatchObject({ name: "Squareville", streetCount: 2, runnerCount: 1, countryCode: "FR" });
+    expect(city).toMatchObject({ name: "Squareville", streetCount: 2, countryCode: "FR" });
     expect(city!.streetLengthMeters).toBeGreaterThan(1000);
 
-    const covered = await publicCities.communityCoveredMeters(city!.areaId);
-    expect(covered).toBeGreaterThan(0);
-    expect(await publicCities.communityCoveredMetersByCity([city!.areaId, 9999])).toEqual(
-      new Map([[city!.areaId, covered]]),
-    );
-    expect(covered).toBeGreaterThan(650);
-    expect(covered).toBeLessThan(city!.streetLengthMeters);
-
-    expect(await publicCities.listLongestStreets(city!.areaId, { neverRun: true, limit: 5 })).toEqual([
-      { name: "Rue Courte", lengthMeters: expect.any(Number) },
-    ]);
-    const longest = await publicCities.listLongestStreets(city!.areaId, { neverRun: false, limit: 5 });
+    const longest = await publicCities.listLongestStreets(city!.areaId, 5);
     expect(longest.map(({ name }) => name)).toEqual(["Rue Longue", "Rue Courte"]);
   });
 
@@ -161,7 +150,6 @@ describe("public city pages", () => {
     let clock = 0;
     const fromFile = createPublicCityRepository(
       testDatabase.database,
-      undefined,
       () => (clock += NEWCOMER_STREETS_TTL_MS + 1),
       files,
     );
@@ -183,7 +171,7 @@ describe("public city pages", () => {
 
   it("loads a city's streets once for the loops planned within minutes (ADR 0065)", async () => {
     let clock = 0;
-    const repository = createPublicCityRepository(testDatabase.database, undefined, () => clock);
+    const repository = createPublicCityRepository(testDatabase.database, () => clock);
     await areas.replaceArea(squareCity(2001, "Squareville", 2.0));
     const start = await repository.routeStart(2001);
     expect(await repository.planNewcomerLoop(2001, 1_000, start!)).not.toBeNull();

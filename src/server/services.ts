@@ -98,7 +98,7 @@ function buildServices(database: Database) {
   const importQueue = createCityImportQueueRepository(database);
   const nominatim = createNominatimClient({ fetch: countedFetch });
   const overpass = createStreetSource(countedFetch);
-  const publicCities = createPublicCityRepository(database, undefined, undefined, streetFiles);
+  const publicCities = createPublicCityRepository(database, undefined, streetFiles);
   /** A city imported again shows its new streets: what its pages kept, frozen or not, goes (ADR 0089). */
   const forgetPublicPages = async (osmRelationId: number) => {
     const slug = await publicCities.slugOf(osmRelationId);

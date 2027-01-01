@@ -1,17 +1,12 @@
 import { sql } from "drizzle-orm";
 
-import { COVERAGE_RULES, type CoverageRules } from "@/server/coverage/coverage-rules";
 import type { Database } from "@/server/db/client";
 import type { CityStreetFiles } from "@/server/streets/city-street-files";
 import type { Position } from "geojson";
 
 import { planOuting, type PlanSegment } from "@/lib/coverage/run-plan-route";
 import { namedStreetCountSql } from "@/server/repositories/area-repository";
-import {
-  CREDITED_SEGMENTS_SQL,
-  loadPlanSegments,
-  NO_COVERED_SEGMENTS,
-} from "@/server/repositories/coverage-repository";
+import { loadPlanSegments, NO_COVERED_SEGMENTS } from "@/server/repositories/coverage-repository";
 
 /** A city as its public page shows it: figures only, never a runner's own streets. */
 export type PublicCity = {
@@ -23,8 +18,6 @@ export type PublicCity = {
   streetLengthMeters: number;
   /** Distinct named streets that count for coverage. */
   streetCount: number;
-  /** Runners with the city on their profile. */
-  runnerCount: number;
   updatedAt: Date;
 };
 
@@ -50,19 +43,15 @@ export type NewcomerLoop = {
  */
 export const NEWCOMER_STREETS_TTL_MS = 5 * 60_000;
 
-/** Read-only queries behind the public city pages (ADR 0037). Nothing here takes a user id. */
+/** Read-only queries behind the public city pages (ADR 0037). Nothing here reads a runner or their runs (ADR 0113). */
 export type PublicCityRepository = {
   /** Every city with a page: imported, with a slug. */
   listCities: () => Promise<PublicCity[]>;
   findBySlug: (slug: string) => Promise<PublicCity | null>;
   /** The public address of a city, or null for one with no page. */
   slugOf: (areaId: number) => Promise<string | null>;
-  /** Street length run at least once by any runner of the city, counted like the city rankings. */
-  communityCoveredMeters: (areaId: number) => Promise<number>;
-  /** The same for several cities in one query; a city nobody has run is absent. */
-  communityCoveredMetersByCity: (areaIds: readonly number[]) => Promise<Map<number, number>>;
-  /** Longest named streets, optionally only those no runner of the city has run. */
-  listLongestStreets: (areaId: number, options: { neverRun: boolean; limit: number }) => Promise<PublicStreet[]>;
+  /** Longest named streets. */
+  listLongestStreets: (areaId: number, limit: number) => Promise<PublicStreet[]>;
   /** Cities with a page whose boundary meets this one. */
   listNeighbours: (areaId: number, limit: number) => Promise<CityNeighbour[]>;
   streetMap: (areaId: number) => Promise<CityStreetMap | null>;
@@ -80,7 +69,6 @@ type CityRow = {
   country_code: string | null;
   street_length_meters: number;
   street_count: number;
-  runner_count: number;
   updated_at: Date | string;
 };
 
@@ -92,7 +80,6 @@ const toPublicCity = (row: CityRow): PublicCity => ({
   countryCode: row.country_code,
   streetLengthMeters: Number(row.street_length_meters),
   streetCount: Number(row.street_count),
-  runnerCount: Number(row.runner_count),
   updatedAt: new Date(row.updated_at),
 });
 
@@ -101,8 +88,7 @@ const citySelect = (where: ReturnType<typeof sql>) => sql`
          area.street_length_meters, area.updated_at,
          -- An archived city's streets are gone: the count kept with it stands for them (ADR 0089).
          CASE WHEN area.streets_archived_at IS NULL THEN ${namedStreetCountSql(sql`area.osm_relation_id`)}
-              ELSE coalesce(area.archived_street_count, 0) END AS street_count,
-         (SELECT count(*) FROM user_cities WHERE user_cities.osm_relation_id = area.osm_relation_id)::int AS runner_count
+              ELSE coalesce(area.archived_street_count, 0) END AS street_count
   FROM areas AS area
   WHERE area.slug IS NOT NULL AND area.street_length_meters > 0 AND ${where}
   ORDER BY area.name
@@ -110,7 +96,6 @@ const citySelect = (where: ReturnType<typeof sql>) => sql`
 
 export function createPublicCityRepository(
   database: Database,
-  rules: Pick<CoverageRules, "minCoveredShare"> = COVERAGE_RULES,
   now: () => number = Date.now,
   streetFiles?: CityStreetFiles,
 ): PublicCityRepository {
@@ -128,33 +113,6 @@ export function createPublicCityRepository(
       });
     }
     return lastStreets.segments;
-  };
-
-  /** Segments of the city run by one of its runners, with the share that puts them on the map. */
-  const coveredSegments = (areaIds: readonly number[]) => sql`
-    SELECT DISTINCT segment.area_id, covered.segment_id
-    FROM ${CREDITED_SEGMENTS_SQL} AS covered
-    JOIN street_segments AS segment ON segment.id = covered.segment_id
-    JOIN activities ON activities.strava_activity_id = covered.activity_id
-    JOIN user_cities ON user_cities.user_id = activities.user_id AND user_cities.osm_relation_id = segment.area_id
-    WHERE segment.area_id = ANY(ARRAY[${sql.join(
-      areaIds.map((id) => sql`${id}`),
-      sql`, `,
-    )}]::bigint[])
-      AND segment.counts_for_coverage
-      AND covered.covered_share >= ${rules.minCoveredShare}
-  `;
-  const coveredSegmentIds = (areaId: number) => sql`SELECT segment_id FROM (${coveredSegments([areaId])}) AS one_city`;
-
-  const communityCoveredMetersByCity = async (areaIds: readonly number[]): Promise<Map<number, number>> => {
-    if (areaIds.length === 0) return new Map();
-    const rows = await database.execute<{ area_id: number; meters: number }>(sql`
-      SELECT covered.area_id::float8 AS area_id, sum(segment.length_meters)::float8 AS meters
-      FROM (${coveredSegments(areaIds)}) AS covered
-      JOIN street_segments AS segment ON segment.id = covered.segment_id
-      GROUP BY covered.area_id
-    `);
-    return new Map(rows.map((row) => [Number(row.area_id), Number(row.meters)]));
   };
 
   return {
@@ -175,21 +133,12 @@ export function createPublicCityRepository(
       return row?.slug ?? null;
     },
 
-    async communityCoveredMeters(areaId) {
-      return (await communityCoveredMetersByCity([areaId])).get(areaId) ?? 0;
-    },
-
-    communityCoveredMetersByCity,
-
-    async listLongestStreets(areaId, { neverRun, limit }) {
+    async listLongestStreets(areaId, limit) {
       const rows = await database.execute<{ name: string; length_meters: number }>(sql`
-        WITH covered AS MATERIALIZED (${coveredSegmentIds(areaId)})
         SELECT segment.name, sum(segment.length_meters)::float8 AS length_meters
         FROM street_segments AS segment
-        LEFT JOIN covered ON covered.segment_id = segment.id
         WHERE segment.area_id = ${areaId} AND segment.counts_for_coverage AND segment.name IS NOT NULL
         GROUP BY segment.name
-        HAVING ${neverRun ? sql`count(covered.segment_id) = 0` : sql`TRUE`}
         ORDER BY length_meters DESC, segment.name
         LIMIT ${limit}
       `);

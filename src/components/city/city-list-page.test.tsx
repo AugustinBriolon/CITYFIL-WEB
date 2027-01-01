@@ -12,7 +12,6 @@ const city = (slug: string, km: number, department: CityListing["department"]): 
   countryCode: department ? "FR" : "NL",
   streetLengthMeters: km * 1000,
   streetCount: 100,
-  runnerCount: 0,
   updatedAt: "2026-12-09T00:00:00.000Z",
   department,
   indexable: true,

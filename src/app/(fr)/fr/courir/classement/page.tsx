@@ -8,9 +8,9 @@ import { loadCityRankings } from "@/server/cities/public-city-pages";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Classement des villes les plus courues de France · Cityfil",
+  title: "Classement des villes par km de rues à courir · Cityfil",
   description:
-    "Quelle part de ses rues les coureurs de chaque ville ont-ils déjà courue ? Classement recalculé chaque jour, plus grands réseaux de rues et villes qui comptent le plus de coureurs.",
+    "Quelles villes ont le plus de kilomètres de rues à courir ? Classement recalculé chaque jour à partir d’OpenStreetMap.",
   alternates: { canonical: RANKINGS_PATH },
 };
 

@@ -1,6 +1,5 @@
 import { OgBrand } from "@/components/brand/og-brand";
 import { count, kilometres } from "@/components/city/city-copy";
-import { formatPercent } from "@/lib/format";
 import { renderOgImage } from "@/lib/og/render-og-image";
 import { loadCityPage, type CityPageData } from "@/server/cities/public-city-pages";
 
@@ -24,10 +23,7 @@ function CityCard({ data }: { data: CityPageData | null }) {
     ? [
         { value: `${kilometres(data.city.streetLengthMeters)} km`, label: "de rues" },
         { value: count(data.city.streetCount), label: "rues" },
-        {
-          value: data.communityShare === null ? "0 %" : formatPercent(data.communityShare, "fr"),
-          label: "déjà couru",
-        },
+        { value: `≈ ${count(data.runsToFinish)}`, label: "sorties de 10 km" },
       ]
     : [];
   return (
