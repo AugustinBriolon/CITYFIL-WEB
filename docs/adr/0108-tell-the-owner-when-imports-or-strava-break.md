@@ -35,3 +35,9 @@ console, which has to be opened. One runner probably lost two weeks of runs.
 - A tick rests up to three hours, so an alert can come that late.
 - If the jobs Worker, the database or APNs is down, no alert goes out: only an outside check would tell.
 - With few runners, three days off for all of them reads as a fault. The delay is one constant.
+
+## Amendment, 1 January 2027: new runners
+
+The owner's phone is also told when a runner signs up, with Apple or Strava. It is sent at once and at any hour, after
+the sign-up is answered, so it can neither slow nor fail it; `announcements` keeps it to one per runner. It names the
+way in and never the runner: the admin console has the rest.

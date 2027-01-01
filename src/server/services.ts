@@ -1,5 +1,7 @@
 import "server-only";
 
+import { after } from "next/server";
+
 import type { LngLat } from "@/lib/coverage/plan-start";
 
 import { createAppleIdentity } from "./apple/apple-identity";
@@ -17,6 +19,7 @@ import { createAppleAccountRepository } from "./repositories/apple-account-repos
 import { createAreaRepository } from "./repositories/area-repository";
 import { createCityCatalogRepository } from "./repositories/city-catalog-repository";
 import { createApnsSender, fetchTransport } from "./push/apns";
+import type { SignUpWay } from "./push/push-copy";
 import { createCityImportQueueRepository } from "./repositories/city-import-queue-repository";
 import { createConquestRepository } from "./repositories/conquest-repository";
 import { createRunnerStatsRepository } from "./repositories/runner-stats-repository";
@@ -141,6 +144,20 @@ function buildServices(database: Database) {
     zones,
   });
 
+  const ownerAlerts = createOwnerAlertService({
+    ownerId: env.OWNER_USER_ID,
+    health: createStravaHealthRepository(database),
+    accounts,
+    strava,
+    tokens,
+    devices: pushDevices,
+    apns,
+    now,
+  });
+  // After the answer: a runner never waits for the owner's phone.
+  const announceSignUp = (way: SignUpWay) => (userId: string) =>
+    after(() => ownerAlerts.announceNewRunner(userId, way));
+
   return {
     users,
     accounts,
@@ -193,20 +210,11 @@ function buildServices(database: Database) {
     streetReports: createStreetReportService({ reports: createStreetReportRepository(database), coverage }),
     analysisNotify: createAnalysisNotifyService({ users, devices: pushDevices, apns }),
     monthNotify: createMonthNotifyService({ devices: pushDevices, apns, users, runnerStats, now }),
-    ownerAlerts: createOwnerAlertService({
-      ownerId: env.OWNER_USER_ID,
-      health: createStravaHealthRepository(database),
-      accounts,
-      strava,
-      tokens,
-      devices: pushDevices,
-      apns,
-      now,
-    }),
+    ownerAlerts,
     quietRunners: createQuietRunnerService({ users, coverage, zones, devices: pushDevices, apns, now }),
-    accountLinking: createAccountLinkingService({ users, accounts, tokens }),
+    accountLinking: createAccountLinkingService({ users, accounts, tokens, onSignUp: announceSignUp("strava") }),
     appleAccounts,
-    appleSignIn: createAppleSignInService({ apple, appleAccounts, cipher }),
+    appleSignIn: createAppleSignInService({ apple, appleAccounts, cipher, onSignUp: announceSignUp("apple") }),
     stravaDisconnect: createStravaDisconnectService({
       accounts,
       appleAccounts,

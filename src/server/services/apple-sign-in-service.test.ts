@@ -16,11 +16,19 @@ describe("createAppleSignInService", () => {
     revoke: vi.fn(async () => {}),
   };
 
+  const onSignUp = vi.fn();
+
   beforeEach(() => {
+    onSignUp.mockReset();
     repositories = createInMemoryRepositories();
     apple.verifySubject.mockReset().mockResolvedValue("apple-1");
     apple.exchangeCode.mockReset().mockResolvedValue("refresh");
-    service = createAppleSignInService({ apple, appleAccounts: repositories.appleAccounts, cipher: plainTextCipher });
+    service = createAppleSignInService({
+      apple,
+      appleAccounts: repositories.appleAccounts,
+      cipher: plainTextCipher,
+      onSignUp,
+    });
   });
 
   it("creates one runner, then opens the same one without the name Apple only gives once", async () => {
@@ -28,6 +36,7 @@ describe("createAppleSignInService", () => {
     const second = await service.signIn({ ...request, displayName: undefined });
 
     expect(second).toBe(first);
+    expect(onSignUp.mock.calls).toEqual([[first]]);
     expect(repositories.userRows.size).toBe(1);
     expect(await repositories.users.findById(first!)).toMatchObject({ displayName: "Ada" });
     expect(await repositories.appleAccounts.findBySubject("apple-1")).toMatchObject({

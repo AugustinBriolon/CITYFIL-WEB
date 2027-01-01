@@ -25,9 +25,15 @@ type Dependencies = {
   users: UserRepository;
   accounts: StravaAccountRepository;
   tokens: StravaTokenService;
+  onSignUp: (userId: string) => void;
 };
 
-export function createAccountLinkingService({ users, accounts, tokens }: Dependencies): AccountLinkingService {
+export function createAccountLinkingService({
+  users,
+  accounts,
+  tokens,
+  onSignUp,
+}: Dependencies): AccountLinkingService {
   return {
     async linkStravaAthlete({ athleteId, displayName, avatarUrl, tokens: plainTokens }) {
       const encryptedTokens = tokens.encrypt(plainTokens);
@@ -41,6 +47,7 @@ export function createAccountLinkingService({ users, accounts, tokens }: Depende
       }
 
       const user = await accounts.createWithUser(profile, { athleteId, ...encryptedTokens });
+      onSignUp(user.id);
       return user.id;
     },
 

@@ -115,6 +115,24 @@ describe("createOwnerAlertService", () => {
     expect(claimed.size).toBe(0);
   });
 
+  it("announces a new runner once, even at night", async () => {
+    at = new Date("2026-09-16T02:00:00Z");
+    await build().announceNewRunner("ada", "apple");
+    await build().announceNewRunner("ada", "apple");
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0]?.[1]).toMatchObject({
+      title: "🎉 Nouveau coureur",
+      body: expect.stringContaining("Apple"),
+    });
+  });
+
+  it("lets a sign-up through when the announcement fails", async () => {
+    vi.spyOn(claimed, "has").mockImplementation(() => {
+      throw new Error("database down");
+    });
+    await expect(build().announceNewRunner("ada", "strava")).resolves.toBeUndefined();
+  });
+
   it("checks nothing without an owner", async () => {
     health.stuckImports = 1;
     const service = createOwnerAlertService({

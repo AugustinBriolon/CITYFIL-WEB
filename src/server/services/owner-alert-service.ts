@@ -1,6 +1,6 @@
 import type { ApnsSender } from "@/server/push/apns";
 import { notifyRunner } from "@/server/push/notify-runner";
-import { ownerAlertCopy, type OwnerAlert } from "@/server/push/push-copy";
+import { ownerAlertCopy, type OwnerAlert, type SignUpWay } from "@/server/push/push-copy";
 import type { PushDeviceRepository } from "@/server/repositories/push-device-repository";
 import type { StravaAccountRepository } from "@/server/repositories/strava-account-repository";
 import type { StravaHealthRepository } from "@/server/repositories/strava-health-repository";
@@ -32,6 +32,8 @@ type Dependencies = {
 export type OwnerAlertService = {
   /** Tells the owner what is broken, each kind once a day while it lasts. Returns the kinds sent. */
   checkAndAlert: () => Promise<OwnerAlert["kind"][]>;
+  /** Tells the owner someone signed up: once per runner, at any hour. Never throws, a sign-up must not fail for it. */
+  announceNewRunner: (userId: string, way: SignUpWay) => Promise<void>;
 };
 
 function isAwake(at: Date) {
@@ -71,7 +73,26 @@ export function createOwnerAlertService(dependencies: Dependencies): OwnerAlertS
     return alerts;
   }
 
+  async function deliver(alert: OwnerAlert, toUserId: string): Promise<boolean> {
+    const reached = await notifyRunner({ devices, apns }, toUserId, (locale) => ({
+      ...ownerAlertCopy(alert, locale),
+      link: "cityfil://map",
+    }));
+    if (!reached) console.error("Owner alert reached no device", alert.kind);
+    return reached;
+  }
+
   return {
+    async announceNewRunner(userId, way) {
+      if (!ownerId || !apns) return;
+      try {
+        // Two first sign-ins at once with one Apple account are one runner.
+        if (await devices.claimAnnouncement(`new-runner:${userId}`))
+          await deliver({ kind: "new-runner", way }, ownerId);
+      } catch (error) {
+        console.error("New runner announcement failed", error);
+      }
+    },
     async checkAndAlert() {
       const at = now();
       if (!ownerId || !apns || !isAwake(at)) return [];
@@ -80,12 +101,7 @@ export function createOwnerAlertService(dependencies: Dependencies): OwnerAlertS
         // Claimed first, like every announcement: a push that fails half-way must not repeat at the next tick.
         if (!(await devices.claimAnnouncement(`alert:${alert.kind}:${at.toISOString().slice(0, 10)}`))) continue;
         console.error("Owner alert", JSON.stringify(alert));
-        const reached = await notifyRunner({ devices, apns }, ownerId, (locale) => ({
-          ...ownerAlertCopy(alert, locale),
-          link: "cityfil://map",
-        }));
-        if (reached) sent.push(alert.kind);
-        else console.error("Owner alert reached no device", alert.kind);
+        if (await deliver(alert, ownerId)) sent.push(alert.kind);
       }
       return sent;
     },

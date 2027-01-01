@@ -17,9 +17,14 @@ export type AppleSignInService = {
   link: (userId: string, request: AppleSignIn) => Promise<"linked" | "invalid" | "taken">;
 };
 
-type Dependencies = { apple: AppleIdentity; appleAccounts: AppleAccountRepository; cipher: TokenCipher };
+type Dependencies = {
+  apple: AppleIdentity;
+  appleAccounts: AppleAccountRepository;
+  cipher: TokenCipher;
+  onSignUp: (userId: string) => void;
+};
 
-export function createAppleSignInService({ apple, appleAccounts, cipher }: Dependencies): AppleSignInService {
+export function createAppleSignInService({ apple, appleAccounts, cipher, onSignUp }: Dependencies): AppleSignInService {
   async function encryptedRefreshToken(authorizationCode: string): Promise<string | null> {
     const refreshToken = await apple.exchangeCode(authorizationCode);
     return refreshToken && cipher.encrypt(refreshToken);
@@ -35,10 +40,12 @@ export function createAppleSignInService({ apple, appleAccounts, cipher }: Depen
         if (refreshTokenEncrypted) await appleAccounts.updateRefreshToken(subject, refreshTokenEncrypted);
         return existing.userId;
       }
-      return appleAccounts.createWithUser(
+      const userId = await appleAccounts.createWithUser(
         { displayName: displayName || "Runner", avatarUrl: null },
         { subject, refreshTokenEncrypted },
       );
+      onSignUp(userId);
+      return userId;
     },
 
     async link(userId, { identityToken, nonce, authorizationCode }) {

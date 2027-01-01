@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createFakeStravaClient } from "@tests/fakes/fake-strava-client";
 import { createInMemoryRepositories } from "@tests/fakes/in-memory-repositories";
@@ -18,7 +18,10 @@ describe("createAccountLinkingService", () => {
   let repositories: ReturnType<typeof createInMemoryRepositories>;
   let service: ReturnType<typeof createAccountLinkingService>;
 
+  const onSignUp = vi.fn();
+
   beforeEach(() => {
+    onSignUp.mockReset();
     repositories = createInMemoryRepositories();
     const tokens = createStravaTokenService({
       accounts: repositories.accounts,
@@ -26,12 +29,19 @@ describe("createAccountLinkingService", () => {
       cipher: plainTextCipher,
       now: () => new Date(),
     });
-    service = createAccountLinkingService({ users: repositories.users, accounts: repositories.accounts, tokens });
+    service = createAccountLinkingService({
+      users: repositories.users,
+      accounts: repositories.accounts,
+      tokens,
+      onSignUp,
+    });
   });
 
   it("creates a user bound to the athlete on first sign-in, storing tokens encrypted", async () => {
     const userId = await service.linkStravaAthlete(signIn);
+    await service.linkStravaAthlete(signIn);
 
+    expect(onSignUp.mock.calls).toEqual([[userId]]);
     expect(await repositories.users.findById(userId)).toMatchObject({ displayName: "Ada Lovelace" });
     expect(await repositories.accounts.findByAthleteId("42")).toMatchObject({
       userId,

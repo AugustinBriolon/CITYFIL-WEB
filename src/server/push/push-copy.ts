@@ -190,9 +190,15 @@ export function badgeEarnedCopy(badge: HeadlineBadge, others: number, locale: st
   }
 }
 
-/** What the owner of Cityfil is told is broken (ADR 0108). */
+/** The account a new runner signed up with. */
+export type SignUpWay = "apple" | "strava";
+
+/** What the owner of Cityfil is told: what is broken, and who arrives (ADR 0108). */
 export type OwnerAlert =
-  { kind: "stuck-import"; runners: number } | { kind: "silent-sync"; days: number } | { kind: "strava-refused" };
+  | { kind: "stuck-import"; runners: number }
+  | { kind: "silent-sync"; days: number }
+  | { kind: "strava-refused" }
+  | { kind: "new-runner"; way: SignUpWay };
 
 export function ownerAlertCopy(alert: OwnerAlert, locale: string): PushCopy {
   const french = isFrench(locale);
@@ -221,5 +227,11 @@ export function ownerAlertCopy(alert: OwnerAlert, locale: string): PushCopy {
       return french
         ? { title: "🛠️ Strava refuse Cityfil", body: "Plus aucune course n'arrive. Regarde ta page API Strava." }
         : { title: "🛠️ Strava refuses Cityfil", body: "No run arrives any more. Check your Strava API page." };
+    case "new-runner": {
+      const account = alert.way === "apple" ? "Apple" : "Strava";
+      return french
+        ? { title: "🎉 Nouveau coureur", body: `Quelqu'un vient de rejoindre Cityfil avec ${account}.` }
+        : { title: "🎉 New runner", body: `Someone just joined Cityfil with ${account}.` };
+    }
   }
 }
