@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
 
 import { articlePath, BLOG_PATH } from "@/components/blog/blog-paths";
-import { CITIES_PATH, GENERATOR_PATH } from "@/components/city/city-copy";
+import { CITIES_PATH, GENERATOR_PATH, RANKINGS_PATH } from "@/components/city/city-copy";
 import {
   ALTERNATIVES_PAIR,
   COMPARE_PAIR,
@@ -33,6 +33,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${SITE_URL}/support` },
     { url: `${SITE_URL}/privacy` },
     { url: `${SITE_URL}${CITIES_PATH}` },
+    { url: `${SITE_URL}${RANKINGS_PATH}` },
     { url: `${SITE_URL}${GENERATOR_PATH}` },
     { url: `${SITE_URL}${BLOG_PATH}` },
     ...pairEntries(PRESS_PAIR),

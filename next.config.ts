@@ -53,6 +53,8 @@ const nextConfig: NextConfig = {
     // The French guide moved to a French address (ADR 0038); 301 so search engines carry its ranking over.
     return [
       { source: "/fr/run-every-street", destination: "/fr/courir-toutes-les-rues", statusCode: 301 },
+      // The city sitemap was split by family (ADR 0116): search consoles may still ask for the old address.
+      { source: "/fr/courir/sitemap.xml", destination: "/sitemap-index.xml", statusCode: 301 },
       // The link on Strava copies of runs (ADR 0106). Temporary, so it can lead elsewhere later.
       { source: "/app", destination: IOS_APP_STORE_URL, statusCode: 302 },
     ];

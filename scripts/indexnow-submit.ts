@@ -4,9 +4,7 @@
  * Usage: pnpm indexnow:submit
  */
 import { submitToIndexNow } from "../src/lib/indexnow";
-import { SITE_URL } from "../src/lib/site-url";
-
-const SITEMAPS = [`${SITE_URL}/sitemap.xml`, `${SITE_URL}/fr/courir/sitemap.xml`];
+import { SITEMAPS } from "../src/lib/sitemaps";
 
 async function main() {
   const pages = await Promise.all(SITEMAPS.map(async (sitemap) => (await fetch(sitemap)).text()));

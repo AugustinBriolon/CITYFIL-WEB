@@ -30,7 +30,7 @@ French commune would cost gigabytes of storage and days of Overpass calls, and m
   60 largest cities' figures and loops, so the first visitor or crawler never waits for Paris's loop.
 - **The hub lists the 30 largest cities and a directory of départements**; each département page lists all of its
   cities.
-- **One sitemap index** (`/sitemap-index.xml`) lists both sitemaps; `robots.txt` points to it alone.
+- **One sitemap index** (`/sitemap-index.xml`) lists every sitemap (one per page family since [ADR 0116](0116-one-sitemap-per-page-family-and-nearest-cities-apart.md)); `robots.txt` points to it alone.
 
 ## Consequences
 

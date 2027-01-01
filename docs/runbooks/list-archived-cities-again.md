@@ -11,7 +11,7 @@ Have `.env.prod` and `CRON_SECRET`. Note today's figures, to compare at the end:
 
 ```bash
 curl -s https://cityfil.run/fr/courir | grep -oE '[0-9  ]+ villes cartographiées' | head -1
-curl -s https://cityfil.run/fr/courir/sitemap.xml | grep -o '<loc>' | wc -l
+curl -s https://cityfil.run/fr/courir/sitemap/villes.xml | grep -o '<loc>' | wc -l
 ```
 
 ## Steps

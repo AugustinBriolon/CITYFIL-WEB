@@ -48,6 +48,7 @@ describe("crawler files", () => {
       "https://cityfil.run/support",
       "https://cityfil.run/privacy",
       "https://cityfil.run/fr/courir",
+      "https://cityfil.run/fr/courir/classement",
       "https://cityfil.run/fr/generateur-parcours",
       "https://cityfil.run/fr/blog",
       "https://cityfil.run/press",
@@ -65,7 +66,8 @@ describe("crawler files", () => {
     const xml = await GET().text();
     expect(xml).toContain("<sitemapindex");
     expect(xml).toContain("<loc>https://cityfil.run/sitemap.xml</loc>");
-    expect(xml).toContain("<loc>https://cityfil.run/fr/courir/sitemap.xml</loc>");
+    for (const family of ["villes", "departements", "parcours-5-km", "parcours-10-km", "parcours-15-km"])
+      expect(xml).toContain(`<loc>https://cityfil.run/fr/courir/sitemap/${family}.xml</loc>`);
   });
 
   it("quotes the founder in llms.txt word for word", () => {
