@@ -4,7 +4,7 @@ import { createDatabase } from "../src/server/db/client";
 
 /**
  * Removes département / region-scale OSM areas that were imported when Nominatim
- * accepted admin_level 6–7. Communes (admin_level 8), including abroad, are kept.
+ * accepted admin_level 6–7. French only: abroad a city may have any level (ADR 0110).
  *
  * Usage: DATABASE_URL=... pnpm osm:purge-non-communes [--dry-run]
  */
@@ -24,7 +24,7 @@ async function main() {
     }>(sql`
       SELECT osm_relation_id, name, admin_level, street_length_meters
       FROM areas
-      WHERE admin_level <> 8
+      WHERE admin_level <> 8 AND country_code = 'FR'
       ORDER BY name
     `);
 

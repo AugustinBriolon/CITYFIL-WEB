@@ -10,7 +10,7 @@ import { MAX_QUEUED_IMPORTS_PER_RUNNER } from "./city-detection-service";
 
 export type CityHereOutcome =
   | { kind: "linked"; osmRelationId: number; name: string; queued: boolean }
-  /** No commune here (sea, forest, abroad without admin_level 8). */
+  /** No commune here (sea, forest, countryside abroad). */
   | { kind: "none" }
   /** Nominatim is unreachable or throttling: ask again later. */
   | { kind: "retry" };

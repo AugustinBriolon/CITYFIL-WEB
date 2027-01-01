@@ -98,7 +98,7 @@ describe("createNominatimClient", () => {
         Response.json({
           osm_type: "relation",
           osm_id: 7_437,
-          address: { county: "Hauts-de-Seine" },
+          address: { county: "Hauts-de-Seine", country_code: "fr" },
           extratags: { admin_level: "6" },
         }),
       ),
@@ -153,6 +153,66 @@ describe("createNominatimClient", () => {
       result: { name: "Amsterdam", osmRelationId: 47811, adminLevel: 8 },
     });
     expect(String(fetchImpl.mock.calls.at(1)?.at(0))).toContain("/details?osmtype=R&osmid=271110");
+  });
+
+  describe("where no admin_level 8 commune exists", () => {
+    const box = ["53.29", "53.41", "-6.45", "-6.04"];
+    const dublin = {
+      osm_type: "relation",
+      osm_id: 1109531,
+      name: "Dublin",
+      addresstype: "city",
+      address: { city: "Dublin", country_code: "ie" },
+      extratags: { admin_level: "7" },
+      boundingbox: box,
+    };
+    const county = { osm_type: "R", osm_id: 282800, localname: "County Dublin", admin_level: 6 };
+
+    function locate(answers: { reverse: unknown; wider?: unknown; details: unknown[]; lookup?: unknown }) {
+      const fetchImpl = async (input: string | URL | Request) => {
+        const url = String(input);
+        if (url.includes("/details")) return Response.json({ address: answers.details });
+        if (url.includes("/lookup")) return Response.json([answers.lookup]);
+        return Response.json(url.includes("zoom=8") ? answers.wider : answers.reverse);
+      };
+      return createNominatimClient({ fetch: fetchImpl, wait: async () => {} }).reverseGeocode(53.35, -6.26);
+    }
+
+    it("takes the city itself, not the county around it (Dublin)", async () => {
+      const details = [county, { osm_type: "R", osm_id: 1109531, localname: "Dublin", admin_level: 7 }];
+      await expect(locate({ reverse: dublin, details, lookup: dublin })).resolves.toMatchObject({
+        kind: "hit",
+        result: { name: "Dublin", osmRelationId: 1109531, adminLevel: 7 },
+      });
+    });
+
+    it("finds the municipality around a place that is only a point (Stockholm)", async () => {
+      const kommun = { ...dublin, osm_id: 398021, name: "Stockholms kommun", addresstype: "municipality" };
+      const reverse = { osm_type: "node", osm_id: 25929985, name: "Stockholm", address: { country_code: "se" } };
+      const details = [{ osm_type: "R", osm_id: 398021, localname: "Stockholms kommun", admin_level: 7 }];
+      await expect(locate({ reverse, details, lookup: kommun })).resolves.toMatchObject({
+        kind: "hit",
+        result: { osmRelationId: 398021 },
+      });
+    });
+
+    it("looks wider when the place comes without its hierarchy (Taipei)", async () => {
+      const taipei = { ...dublin, osm_id: 1293250, name: "臺北市", extratags: { admin_level: "4" } };
+      const reverse = { osm_type: "relation", osm_id: 17835999, address: { country_code: "tw" } };
+      await expect(locate({ reverse, wider: taipei, details: [] })).resolves.toMatchObject({
+        kind: "hit",
+        result: { osmRelationId: 1293250, adminLevel: 4 },
+      });
+    });
+
+    it.each([
+      ["a county", { addresstype: "county" }],
+      ["a city too large to import", { boundingbox: ["39.4", "41.1", "115.4", "117.5"] }],
+    ])("takes no %s", async (_, change) => {
+      await expect(locate({ reverse: dublin, details: [county], lookup: { ...dublin, ...change } })).resolves.toEqual({
+        kind: "miss",
+      });
+    });
   });
 
   it("returns miss when no admin_level 8 commune encloses the place", async () => {
