@@ -57,6 +57,28 @@ describe("city import queue limits", () => {
     await expect(importQueue.countWorkForUser(ada.id)).resolves.toBe(1);
   });
 
+  it("finds the runner whose next city the budget held back, until it is queued or its streets are in", async () => {
+    const ada = await runnerWith(cities);
+    await importQueue.enqueueMissing(cities, 2);
+    // No room yet, then one of the two done: the third city waits for someone to queue it.
+    await expect(importQueue.listRunnersHeldBack(2, 10)).resolves.toEqual([]);
+    await expect(importQueue.listRunnersHeldBack(3, 10)).resolves.toEqual([ada.id]);
+
+    await importQueue.enqueueMissing(cities);
+    await expect(importQueue.listRunnersHeldBack(10, 10)).resolves.toEqual([]);
+  });
+
+  it("does not ask again for a city imported without a single street", async () => {
+    await runnerWith(cities.slice(0, 1));
+    await database.$client`
+      INSERT INTO areas (osm_relation_id, name, admin_level, boundary, street_length_meters)
+      VALUES (1, 'Small', 8, ST_Multi(ST_MakeEnvelope(2, 48, 2.01, 48.01, 4326)), 0)`;
+    await expect(importQueue.listRunnersHeldBack(3, 10)).resolves.toEqual([]);
+
+    await database.$client`UPDATE areas SET streets_archived_at = now() WHERE osm_relation_id = 1`;
+    await expect(importQueue.listRunnersHeldBack(3, 10)).resolves.toHaveLength(1);
+  });
+
   it("lets concurrent claimers take distinct cities, never more than the import slots", async () => {
     const many = Array.from({ length: 6 }, (_, index) => ({ osmRelationId: 10 + index, name: `City ${index}` }));
     await importQueue.enqueueMissing(many);

@@ -67,3 +67,13 @@ We will apply two guards in city discovery, with no schema change:
 - [Data audit, section 4](../audit/2026-11-data-audit.md)
 - `src/server/services/city-detection-service.ts` (`isPlausibleRun`, `MAX_QUEUED_IMPORTS_PER_RUNNER`)
 - `src/server/repositories/city-import-queue-repository.ts` (`enqueueMissing` limit, `countWorkForUser`)
+
+## Amendment, 2 January 2027
+
+The pipeline only discovered again after an import it had driven itself. When the watchdog ended the last of a runner's
+three imports, nobody queued the next ones: on 1 January a runner was left with five cities linked, no street and
+nothing in the queue, until their next run or sync.
+
+The watchdog now ends each drain by looking for runners with a city that neither holds its streets nor waits for them,
+and room in their budget, and gives each a cities hop (`listRunnersHeldBack`). The budget of three stays. A city imported
+without a single street is left out, or it would be asked for at every tick.

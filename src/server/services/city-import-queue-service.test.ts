@@ -37,6 +37,7 @@ function harness({
     hasWork: vi.fn(async () => false),
     hasWorkForUser: vi.fn(async () => false),
     countWorkForUser: vi.fn(async () => 0),
+    listRunnersHeldBack: vi.fn(async () => []),
     hasImportRunning: vi.fn(async () => false),
     hasImportSlot: vi.fn(async () => true),
     reviveStalled: vi.fn(async () => false),

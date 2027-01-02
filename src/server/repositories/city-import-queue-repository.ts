@@ -40,6 +40,11 @@ export type CityImportQueueRepository = {
   hasWorkForUser: (userId: string) => Promise<boolean>;
   /** How many of this runner's cities are queued or importing now (retryable failures included). */
   countWorkForUser: (userId: string) => Promise<number>;
+  /**
+   * Runners with a city linked to them that neither holds its streets nor waits for them, and room for it in their
+   * budget of `maxQueued` imports. A city imported without a single street is not missing: nothing more would come.
+   */
+  listRunnersHeldBack: (maxQueued: number, limit: number) => Promise<string[]>;
   /** Whether a street import is running now (claimed recently enough not to count as stale). */
   hasImportRunning: () => Promise<boolean>;
   /** Whether fewer than {@link MAX_CONCURRENT_IMPORTS} street imports are running now. */
@@ -270,6 +275,27 @@ export function createCityImportQueueRepository(
            OR (city_import_queue.status = 'failed' AND city_import_queue.attempts < ${MAX_ATTEMPTS})
       `);
       return row?.queued ?? 0;
+    },
+
+    async listRunnersHeldBack(maxQueued, limit) {
+      const rows = await database.execute<{ user_id: string }>(sql`
+        SELECT linked.user_id
+        FROM user_cities AS linked
+        LEFT JOIN areas ON areas.osm_relation_id = linked.osm_relation_id
+        LEFT JOIN city_import_queue AS job ON job.osm_relation_id = linked.osm_relation_id
+        GROUP BY linked.user_id
+        HAVING bool_or(
+                 job.osm_relation_id IS NULL
+                 AND (areas.osm_relation_id IS NULL OR areas.streets_archived_at IS NOT NULL)
+               )
+           AND count(*) FILTER (
+                 WHERE job.status IN ('pending', 'importing')
+                    OR (job.status = 'failed' AND job.attempts < ${MAX_ATTEMPTS})
+               ) < ${maxQueued}
+        ORDER BY linked.user_id
+        LIMIT ${limit}
+      `);
+      return rows.map((row) => row.user_id);
     },
   };
 }

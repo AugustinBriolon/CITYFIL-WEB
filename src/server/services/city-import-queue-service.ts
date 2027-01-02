@@ -30,6 +30,7 @@ export type CityImportQueueService = {
   hasImportRunning: () => Promise<boolean>;
   hasImportSlot: () => Promise<boolean>;
   reviveStalled: (userId?: string) => Promise<boolean>;
+  listRunnersHeldBack: CityImportQueueRepository["listRunnersHeldBack"];
 };
 
 /** Leaves room, inside the pipeline route's 300 s, for a last cell Overpass retries and the final twin pairing. */
@@ -136,6 +137,7 @@ export function createCityImportQueueService({
     async reviveStalled(userId) {
       return importQueue.reviveStalled(userId);
     },
+    listRunnersHeldBack: importQueue.listRunnersHeldBack,
   };
   return service;
 }

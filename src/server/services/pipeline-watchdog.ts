@@ -6,6 +6,7 @@ import { STREET_OFFSET_BATCH_SIZE, type CoverageRepository } from "@/server/repo
 import type { StravaAccountRepository } from "@/server/repositories/strava-account-repository";
 import type { UserRepository } from "@/server/repositories/user-repository";
 
+import { MAX_QUEUED_IMPORTS_PER_RUNNER } from "./city-detection-service";
 import type { CityImportQueueService } from "./city-import-queue-service";
 import { REVIEWS_PER_TICK, type StravaReviewService } from "./strava-review-service";
 import type { ZoneService } from "./zone-service";
@@ -25,7 +26,10 @@ export const PLACE_CITIES_PER_TICK = 3;
  */
 export const CITIES_CUT_PER_TICK = 100;
 
-type ImportQueue = Pick<CityImportQueueService, "drain" | "hasWork" | "hasImportSlot" | "reviveStalled">;
+type ImportQueue = Pick<
+  CityImportQueueService,
+  "drain" | "hasWork" | "hasImportSlot" | "reviveStalled" | "listRunnersHeldBack"
+>;
 
 type Dependencies = {
   users: Pick<UserRepository, "listAnalysisPendingIds">;
@@ -51,7 +55,8 @@ function isHistoryUnfinished(account: StravaAccount) {
 /**
  * Restarts background work whose chain of hops died (a timeout, a refused hop) while the app is closed:
  * every runner still waiting for their analysis gets a hop, imports whose hop died are put back in
- * line, then the street queue is drained if a slot is free, runners' cities are cut into neighbourhoods, a few runners'
+ * line, then the street queue is drained if a slot is free, runners whose next cities were held back get a hop,
+ * runners' cities are cut into neighbourhoods, a few runners'
  * Strava runs are read again, and cities without places get theirs with the time left.
  *
  * Returns whether work is left for another tick soon. When none is, the job queue lets the database sleep for hours
@@ -79,6 +84,15 @@ export async function runPipelineWatchdog(
   if (!shouldStop() && (await cityImportQueue.hasWork()) && (await cityImportQueue.hasImportSlot())) {
     await cityImportQueue.drain(shouldStop);
   }
+  // A drain here ends imports without going back to their runner, whose next cities the import budget held back
+  // (ADR 0030): a hop of theirs queues them. Not counted as work left: once queued, that hop's chain drives them.
+  await cityImportQueue
+    .listRunnersHeldBack(MAX_QUEUED_IMPORTS_PER_RUNNER, MAX_RUNNERS_PER_TICK)
+    .then(async (heldBack) => {
+      for (const userId of heldBack.filter((id) => !pending.includes(id)))
+        await runHop({ kind: "cities", userId, hop: 0 });
+    })
+    .catch((error: unknown) => console.error("Cities held back could not be queued", error));
   await zones
     .cutCitiesAhead(CITIES_CUT_PER_TICK, shouldStop)
     .then((cut) => {

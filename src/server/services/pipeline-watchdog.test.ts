@@ -14,12 +14,14 @@ function harness({
   hasWork = false,
   slotsFull = false,
   placeCities = [] as { areaId: number; name: string }[],
+  heldBack = [] as string[],
 } = {}) {
   const cityImportQueue = {
     drain: vi.fn(async () => ({ imported: true, cityName: "Colombes", hasMore: false, claimed: 1 })),
     hasWork: vi.fn(async () => hasWork),
     hasImportSlot: vi.fn(async () => !slotsFull),
     reviveStalled: vi.fn(async () => false),
+    listRunnersHeldBack: vi.fn(async () => heldBack),
   };
   const runHop = vi.fn(async (hop: PipelineHop) => void hop);
   const dependencies = {
@@ -90,6 +92,18 @@ describe("runPipelineWatchdog", () => {
       { kind: "cities", userId: "b", hop: 0 },
     ]);
     expect(cityImportQueue.drain).toHaveBeenCalledTimes(1);
+  });
+
+  it("goes back to the runners whose next cities the import budget held back, once the queue is drained", async () => {
+    const { dependencies, cityImportQueue, runHop } = harness({ pending: ["a"], heldBack: ["a", "b"], hasWork: true });
+
+    await runPipelineWatchdog(dependencies, () => false);
+
+    expect(runHop.mock.calls.map(([{ userId }]) => userId)).toEqual(["a", "b"]);
+    expect(runHop).toHaveBeenLastCalledWith({ kind: "cities", userId: "b", hop: 0 });
+    expect(cityImportQueue.listRunnersHeldBack.mock.invocationCallOrder[0]).toBeGreaterThan(
+      cityImportQueue.drain.mock.invocationCallOrder[0]!,
+    );
   });
 
   it("resumes a history import left mid-way", async () => {
