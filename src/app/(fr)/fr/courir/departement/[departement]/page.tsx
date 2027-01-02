@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 
 import { departmentPath } from "@/components/city/city-copy";
 import { ALL_CITIES, CityListPage } from "@/components/city/city-list-page";
+import { isDepartmentIndexable } from "@/lib/cities/city-page-model";
 import { departmentBySlug } from "@/lib/cities/departments";
 import { listCityPages } from "@/server/cities/public-city-pages";
 
@@ -11,9 +12,6 @@ export const revalidate = 86400;
 export async function generateStaticParams() {
   return [];
 }
-
-/** Indexed from this many city pages on: below that a département page is only a link list. */
-const MIN_CITIES_TO_INDEX = 3;
 
 async function load(slug: string) {
   const department = departmentBySlug(slug);
@@ -30,9 +28,9 @@ export async function generateMetadata({
   const { department, cities } = loaded;
   return {
     title: `${department.name} (${department.code}) : courir dans ${cities.length} villes · Cityfil`,
-    description: `${department.name} (${department.code}) : les rues de ${cities.length} villes, ville par ville. Kilomètres de rues, nombre de rues et coureurs.`,
+    description: `${department.name} (${department.code}) : les rues de ${cities.length} villes, ville par ville. Kilomètres de rues, parcs et parcours de 5, 10 et 15 km avec leur GPX.`,
     alternates: { canonical: departmentPath(department.slug) },
-    robots: cities.length >= MIN_CITIES_TO_INDEX ? undefined : { index: false, follow: true },
+    robots: isDepartmentIndexable(cities.length) ? undefined : { index: false, follow: true },
   };
 }
 
@@ -43,7 +41,7 @@ export default async function DepartmentPage({ params }: PageProps<"/fr/courir/d
   return (
     <CityListPage
       title={`${department.name} : courir ville par ville`}
-      intro={`Département ${department.code} : ${cities.length} villes cartographiées par Cityfil. Pour chacune : ses kilomètres de rues, combien de sorties pour toutes les courir, et qui court déjà.`}
+      intro={`Département ${department.code} : ${cities.length} villes cartographiées par Cityfil. Pour chacune : ses kilomètres de rues, combien de sorties pour toutes les courir, et des parcours prêts à suivre.`}
       groups={[{ title: `Les villes (${department.code})`, cities }]}
       back={ALL_CITIES}
     />

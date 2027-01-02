@@ -5,6 +5,7 @@ import { after } from "next/server";
 import type { LngLat } from "@/lib/coverage/plan-start";
 
 import { createAppleIdentity } from "./apple/apple-identity";
+import { createElevationClient } from "./elevation/elevation-client";
 import { createTokenCipher } from "./crypto/token-cipher";
 import { createDatabase, type Database } from "./db/client";
 import { getServerEnv } from "./env";
@@ -172,6 +173,7 @@ function buildServices(database: Database) {
     catalog,
     coverage,
     publicCities,
+    elevation: createElevationClient({ fetch: countedFetch }),
     cityPlaces,
     archivedPlaces: createArchivedPlaceService({ cityPlaces, overpass }),
     overpass,

@@ -6,6 +6,7 @@ import { CityfilLogo } from "@/components/brand/cityfil-logo";
 import type { CityListing } from "@/server/cities/public-city-pages";
 
 import { CITIES_PATH, cityPath, count, departmentPath, GENERATOR_PATH, kilometres, RANKINGS_PATH } from "./city-copy";
+import { toCity } from "@/lib/typography/french-places";
 import { frenchSpacing } from "@/lib/typography/french-spacing";
 
 export type CityGroup = { title: string; href?: string; cities: CityListing[] };
@@ -54,7 +55,7 @@ export function CityListPage(props: {
             {group.cities.map((city) => (
               <li key={city.slug} className="flex justify-between gap-4 border-b border-border py-2 text-sm">
                 <Link href={cityPath(city.slug)} className={PROSE_LINK}>
-                  Courir à {city.name}
+                  Courir {toCity(city.name)}
                 </Link>
                 <span className="text-muted-foreground tabular-nums">
                   {kilometres(city.streetLengthMeters)} km · {count(city.streetCount)} rues

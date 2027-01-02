@@ -9,9 +9,7 @@ import { ROUTE_KILOMETRES } from "@/lib/cities/city-routes";
 import { SITE_URL } from "@/lib/site-url";
 
 import { CITIES_PATH, GENERATOR_PATH } from "./city-copy";
-
-const FIELD =
-  "w-full rounded-xl border border-border bg-card/40 px-4 py-3 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring";
+import { CityField } from "./city-field";
 
 /** Pick a city and a distance, get a ready loop: a plain form, so it works without JavaScript. Props only. */
 export function RouteGeneratorPage({ cities }: { cities: { slug: string; name: string }[] }) {
@@ -36,29 +34,16 @@ export function RouteGeneratorPage({ cities }: { cities: { slug: string; name: s
 
       <div className="flex flex-col gap-3">
         <p className="eyebrow text-ember">Gratuit, sans compte</p>
-        <h1 className="text-4xl font-semibold tracking-tight text-balance">Générateur de parcours running</h1>
+        <h1 className="text-4xl font-semibold tracking-tight text-balance">Parcours running autour de moi</h1>
         <p className={PROSE_BODY}>
-          Choisis ta ville et une distance&nbsp;: tu obtiens une boucle par les rues de la ville, qui revient à son
-          point de départ, avec son fichier GPX pour ta montre, Strava ou Komoot.
+          Un générateur de parcours de course à pied&nbsp;: trouve la ville la plus proche de toi ou choisis-la, prends
+          une distance, et tu obtiens une boucle par ses rues, qui revient à son point de départ, avec son fichier GPX
+          pour ta montre, Strava ou Komoot.
         </p>
       </div>
 
       <form action={`${GENERATOR_PATH}/aller`} method="get" className="flex flex-col gap-5">
-        <div className="flex flex-col gap-2">
-          <label htmlFor="ville" className="text-sm font-semibold">
-            Ville
-          </label>
-          <select id="ville" name="ville" required defaultValue="" className={FIELD}>
-            <option value="" disabled>
-              Choisis une ville
-            </option>
-            {cities.map((city) => (
-              <option key={city.slug} value={city.slug}>
-                {city.name}
-              </option>
-            ))}
-          </select>
-        </div>
+        <CityField cities={cities} centresHref={`${GENERATOR_PATH}/villes.json`} />
         <fieldset className="flex flex-col gap-2">
           <legend className="mb-2 text-sm font-semibold">Distance</legend>
           <div className="grid grid-cols-3 gap-3">

@@ -5,7 +5,7 @@ export const NEAR_CITY_MAX_KM = 25;
 
 const EARTH_RADIUS_KM = 6371;
 
-function distanceKm([lng1, lat1]: [number, number], [lng2, lat2]: [number, number]): number {
+export function distanceKm([lng1, lat1]: [number, number], [lng2, lat2]: [number, number]): number {
   const toRad = Math.PI / 180;
   const dLat = (lat2 - lat1) * toRad;
   const dLng = (lng2 - lng1) * toRad;

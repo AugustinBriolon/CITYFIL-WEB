@@ -122,6 +122,7 @@ describe("public city pages", () => {
     expect((await publicCities.listNearestCities(2001, 8)).map(({ slug }) => slug)).toEqual(["est", "proche", "loin"]);
     expect((await publicCities.listNearestCities(2001, 2)).map(({ slug }) => slug)).toEqual(["est", "proche"]);
     expect((await publicCities.listNearestCities(2001, 1))[0]).toMatchObject({ name: "Est", streetCount: 2 });
+    expect(await publicCities.listCentres()).toContainEqual(["ouest", 2.005, 48.005]);
     const map = await publicCities.streetMap(2001);
     expect(map?.path).toMatch(/^M/);
     expect(map?.viewBox.split(" ")).toHaveLength(4);

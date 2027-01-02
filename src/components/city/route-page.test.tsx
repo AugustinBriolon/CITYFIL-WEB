@@ -1,12 +1,12 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import type { CityRouteData } from "@/server/cities/public-city-pages";
+import type { CityRoutePageData } from "@/server/cities/public-city-pages";
 
 import { RoutePage } from "./route-page";
 import { frenchSpacing } from "@/lib/typography/french-spacing";
 
-const data: CityRouteData = {
+const data: CityRoutePageData = {
   city: {
     areaId: 91738,
     slug: "colombes",
@@ -29,6 +29,8 @@ const data: CityRouteData = {
     pathMeters: 10_240,
     streetNames: ["Rue Saint-Denis", "Rue Gabriel Péri"],
   },
+  climb: { climbMeters: 42, lowestMeters: 27, highestMeters: 61 },
+  neighbours: [{ slug: "le-pecq", name: "Le Pecq" }],
 };
 
 describe("RoutePage", () => {
@@ -52,5 +54,25 @@ describe("RoutePage", () => {
       "/fr/courir/colombes/parcours-5-km",
     );
     expect(screen.queryByRole("link", { name: frenchSpacing("Parcours de 10 km") })).toBeNull();
+  });
+
+  it("says how hilly and how long the loop is, and credits the heights", () => {
+    const { container, rerender } = render(<RoutePage data={data} webAppHref="/plan" />);
+    const text = () => container.textContent?.replace(/\s/g, " ");
+    expect(text()).toContain("Parcours plutôt plat : 42 m de montée en tout, entre 27 et 61 m d'altitude.");
+    expect(text()).toContain("Compte environ 1 h 01 à 6 min/km, ou 51 min à 5 min/km.");
+    expect(text()).toContain("Altitudes : IGN");
+
+    rerender(<RoutePage data={{ ...data, climb: null }} webAppHref="/plan" />);
+    expect(text()).not.toMatch(/montée|IGN/);
+    expect(text()).toContain("Compte environ 1 h 01");
+  });
+
+  it("links the same distance in the cities nearby", () => {
+    render(<RoutePage data={data} webAppHref="/plan" />);
+    expect(screen.getByRole("link", { name: /^10\s+km au Pecq$/ })).toHaveAttribute(
+      "href",
+      "/fr/courir/le-pecq/parcours-10-km",
+    );
   });
 });

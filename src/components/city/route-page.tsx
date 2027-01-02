@@ -7,7 +7,7 @@ import { PRESSABLE, PROSE_BODY, PROSE_LINK, PROSE_MAIN, PROSE_SECTION_TITLE } fr
 import { AppStoreButton } from "@/components/brand/app-store-button";
 import { CityfilLogo } from "@/components/brand/cityfil-logo";
 import { SITE_URL } from "@/lib/site-url";
-import type { CityRouteData } from "@/server/cities/public-city-pages";
+import type { CityRoutePageData } from "@/server/cities/public-city-pages";
 
 import { cityPath } from "./city-copy";
 import { breadcrumbJsonLd, cityCrumbs } from "./city-json-ld";
@@ -17,7 +17,7 @@ import { StatGrid } from "./stat-grid";
 const CARD = "rounded-2xl border border-border bg-card/40";
 
 /** A suggested loop of a city: its figures, its map, its streets and the GPX. Props only. */
-export function RoutePage({ data, webAppHref }: { data: CityRouteData; webAppHref: string }) {
+export function RoutePage({ data, webAppHref }: { data: CityRoutePageData; webAppHref: string }) {
   const copy = routeCopy(data);
   const path = routePath(data.city.slug, data.kilometres);
   const url = `${SITE_URL}${path}`;
@@ -63,6 +63,13 @@ export function RoutePage({ data, webAppHref }: { data: CityRouteData; webAppHre
 
       <StatGrid stats={copy.stats} caption={copy.factsCaption} />
 
+      <section aria-labelledby="effort" className="flex flex-col gap-3">
+        <h2 id="effort" className={PROSE_SECTION_TITLE}>
+          {copy.effortTitle}
+        </h2>
+        <p className={PROSE_BODY}>{copy.effort}</p>
+      </section>
+
       <section aria-labelledby="trace" className="flex flex-col gap-4">
         <h2 id="trace" className={PROSE_SECTION_TITLE}>
           {copy.mapTitle}
@@ -105,6 +112,23 @@ export function RoutePage({ data, webAppHref }: { data: CityRouteData; webAppHre
           </Link>
         </p>
       </section>
+
+      {copy.nearby.length > 0 && (
+        <section aria-labelledby="alentours" className="flex flex-col gap-3">
+          <h2 id="alentours" className={PROSE_SECTION_TITLE}>
+            {copy.nearbyTitle}
+          </h2>
+          <ul className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
+            {copy.nearby.map(({ label, href }) => (
+              <li key={href}>
+                <Link href={href} className={PROSE_LINK}>
+                  {label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section aria-labelledby="ta-boucle" className={`${CARD} flex flex-col gap-4 p-6`}>
         <h2 id="ta-boucle" className={PROSE_SECTION_TITLE}>

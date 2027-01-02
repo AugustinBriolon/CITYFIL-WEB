@@ -56,6 +56,8 @@ export type PublicCityRepository = {
   listLongestStreets: (areaId: number, limit: number) => Promise<PublicStreet[]>;
   /** The cities with a page around this one, the nearest centre first. */
   listNearestCities: (areaId: number, limit: number) => Promise<PublicCity[]>;
+  /** Each city with a page and a point inside it, to the nearest hundred metres. */
+  listCentres: () => Promise<[slug: string, longitude: number, latitude: number][]>;
   streetMap: (areaId: number) => Promise<CityStreetMap | null>;
   /** The point of the city's streets nearest its centre. */
   routeStart: (areaId: number) => Promise<RouteStart | null>;
@@ -164,6 +166,18 @@ export function createPublicCityRepository(
         ),
       );
       return rows.map(toPublicCity);
+    },
+
+    async listCentres() {
+      const rows = await database.execute<{ slug: string; lng: number; lat: number }>(sql`
+        SELECT slug, round(ST_X(centre)::numeric, 3)::float8 AS lng, round(ST_Y(centre)::numeric, 3)::float8 AS lat
+        FROM (
+          SELECT slug, ST_PointOnSurface(boundary) AS centre FROM areas
+          WHERE slug IS NOT NULL AND street_length_meters > 0
+        ) AS city
+        ORDER BY slug
+      `);
+      return rows.map(({ slug, lng, lat }) => [slug, Number(lng), Number(lat)]);
     },
 
     async routeStart(areaId) {

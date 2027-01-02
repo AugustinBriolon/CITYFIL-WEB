@@ -13,9 +13,10 @@ import { SITE_URL } from "@/lib/site-url";
 import type { CityPageData } from "@/server/cities/public-city-pages";
 import type { PublicTitleHolder } from "@/server/services/conquest-service";
 
-import { CITIES_PATH, cityCopy, cityPath, departmentPath, kilometres } from "./city-copy";
+import { CITIES_PATH, cityCopy, cityPath, departmentPath, GENERATOR_PATH, kilometres } from "./city-copy";
 import { cityJsonLd } from "./city-json-ld";
 import { StatGrid } from "./stat-grid";
+import { toCity } from "@/lib/typography/french-places";
 
 const CARD = "rounded-2xl border border-border bg-card/40";
 
@@ -113,6 +114,11 @@ export function CityPage({ data, webAppHref }: { data: CityPageData; webAppHref:
             </li>
           ))}
         </ul>
+        <p className="text-sm">
+          <Link href={GENERATOR_PATH} className={PROSE_LINK}>
+            Trouver un parcours running autour de moi
+          </Link>
+        </p>
       </section>
 
       <section aria-labelledby="rues" className="flex flex-col gap-4">
@@ -192,7 +198,7 @@ export function CityPage({ data, webAppHref }: { data: CityPageData; webAppHref:
             {neighbours.map((neighbour) => (
               <li key={neighbour.slug}>
                 <Link href={cityPath(neighbour.slug)} className={PROSE_LINK}>
-                  Courir à {neighbour.name}
+                  Courir {toCity(neighbour.name)}
                 </Link>
               </li>
             ))}

@@ -4,6 +4,7 @@ import "server-only";
 import { unstable_cache } from "next/cache";
 
 import { isCityIndexable, runsToFinish } from "@/lib/cities/city-page-model";
+import { climbOf, sampleLine, type RouteClimb } from "@/lib/cities/route-climb";
 import type { CityGuide } from "@/lib/cities/city-guide";
 import { departmentOf, type Department } from "@/lib/cities/departments";
 import { ROUTE_KILOMETRES, type RouteKilometres } from "@/lib/cities/city-routes";
@@ -40,6 +41,8 @@ const NEIGHBOUR_CANDIDATES = 24;
 const NEIGHBOURS_MAX_AGE_SECONDS = 30 * ONE_DAY_SECONDS;
 /** Forgotten as soon as a city's places are measured, so they can be kept long. */
 const PLACES_MAX_AGE_SECONDS = 30 * ONE_DAY_SECONDS;
+/** Forgotten with the loop when the city is imported again. */
+const CLIMB_MAX_AGE_SECONDS = 365 * ONE_DAY_SECONDS;
 const RANKING_SHOWN = 10;
 
 /** A city in a list (hub, département, sitemap). Dates are ISO strings: cached data goes through JSON. */
@@ -145,6 +148,12 @@ export const loadCityStreetMap = cached(
 
 export type CityRouteData = { city: CityListing; kilometres: RouteKilometres; start: RouteStart; loop: NewcomerLoop };
 
+export type CityRoutePageData = CityRouteData & {
+  /** Null outside France, or when the height service did not answer. */
+  climb: RouteClimb | null;
+  neighbours: CityNeighbour[];
+};
+
 /**
  * A suggested loop of the city, planned once a week for someone who has never run it (ADR 0038, 0056). Null when
  * the city is unknown, not indexable (no loop is planned for a page no search result points to) or has no street
@@ -163,6 +172,41 @@ export const loadCityRoute = cached(
     return loop ? { city: toListing(city), kilometres, start, loop } : null;
   },
 );
+
+/** How much a loop climbs: it only changes with the loop, so it is asked once (ADR 0118). Null outside France. */
+export const loadRouteClimb = cached(
+  "route-climb",
+  CLIMB_MAX_AGE_SECONDS,
+  async (slug: string, kilometres: RouteKilometres): Promise<RouteClimb | null> => {
+    const route = await loadCityRoute(slug, kilometres);
+    if (!route || route.city.countryCode !== "FR") return null;
+    return climbOf(await getServices().elevation.fetchHeights(sampleLine(route.loop.coordinates)));
+  },
+);
+
+/** Everything a suggested loop's page shows, or null when there is no such loop. */
+export async function loadCityRoutePage(slug: string, kilometres: RouteKilometres): Promise<CityRoutePageData | null> {
+  const route = await loadCityRoute(slug, kilometres);
+  if (!route) return null;
+  const [climb, neighbours] = await Promise.all([
+    // The page stands without it; a failure is not kept, so the next render asks again.
+    loadRouteClimb(slug, kilometres).catch((error: unknown) => {
+      console.warn(`Climb of ${slug}, ${kilometres} km unknown`, error);
+      return null;
+    }),
+    loadCityNeighbours(route.city.areaId),
+  ]);
+  return { ...route, climb, neighbours };
+}
+
+/** A city's centre, to find the one nearest a visitor in their own browser. */
+export type CityCentre = [slug: string, longitude: number, latitude: number];
+
+/** The centre of every city the loop generator offers. */
+export const loadCityCentres = cached("city-centres", ONE_DAY_SECONDS, async (): Promise<CityCentre[]> => {
+  const offered = new Set((await listCityPages()).filter((city) => city.indexable).map(({ slug }) => slug));
+  return (await getServices().publicCities.listCentres()).filter(([slug]) => offered.has(slug));
+});
 
 const RANKING_ROWS = 20;
 
@@ -196,6 +240,9 @@ export async function forgetCityPages(slug: string, areaId: number): Promise<voi
     loadCityFigures.forget(slug),
     loadCityStreetMap.forget(areaId),
     loadCityPlaces.forget(areaId),
-    ...ROUTE_KILOMETRES.map((kilometres) => loadCityRoute.forget(slug, kilometres)),
+    ...ROUTE_KILOMETRES.flatMap((kilometres) => [
+      loadCityRoute.forget(slug, kilometres),
+      loadRouteClimb.forget(slug, kilometres),
+    ]),
   ]);
 }

@@ -17,3 +17,9 @@ export function isCityIndexable(city: { name: string; streetCount: number }): bo
 export function runsToFinish(streetLengthMeters: number): number {
   return Math.max(1, Math.ceil(streetLengthMeters / TYPICAL_RUN_METERS));
 }
+
+/** Below this many city pages, a département page is only a link list. */
+const MIN_CITIES_TO_INDEX_DEPARTMENT = 3;
+
+/** Whether a département page may appear in search results and in the sitemap. */
+export const isDepartmentIndexable = (cityCount: number) => cityCount >= MIN_CITIES_TO_INDEX_DEPARTMENT;

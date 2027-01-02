@@ -8,9 +8,9 @@ import { listCityPages } from "@/server/cities/public-city-pages";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Générateur de parcours running gratuit : boucle et GPX · Cityfil",
+  title: "Parcours running autour de moi : générateur gratuit et GPX · Cityfil",
   description:
-    "Choisis ta ville et une distance (5, 10 ou 15 km) : une boucle de course à pied par les rues de la ville, avec son GPX pour ta montre. Gratuit, sans compte.",
+    "Où courir autour de moi ? Trouve la ville la plus proche et une boucle de course à pied de 5, 10 ou 15 km, avec son GPX pour ta montre. Gratuit, sans compte.",
   alternates: { canonical: GENERATOR_PATH },
 };
 

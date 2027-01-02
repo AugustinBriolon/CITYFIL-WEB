@@ -5,7 +5,7 @@ import { routeCopy, routePath } from "@/components/city/route-copy";
 import { RoutePage } from "@/components/city/route-page";
 import { parseRouteSegment } from "@/lib/cities/city-routes";
 import { appUrl } from "@/lib/hosts/host-routing";
-import { loadCityRoute } from "@/server/cities/public-city-pages";
+import { loadCityRoutePage } from "@/server/cities/public-city-pages";
 
 // A week, as the loop it shows (ROUTE_REVALIDATE_SECONDS, ADR 0056): segment config must be a literal.
 export const revalidate = 604800;
@@ -17,7 +17,7 @@ export async function generateStaticParams() {
 async function load(params: PageProps<"/fr/courir/[ville]/[parcours]">["params"]) {
   const { ville, parcours } = await params;
   const kilometres = parseRouteSegment(parcours);
-  return kilometres ? loadCityRoute(ville, kilometres) : null;
+  return kilometres ? loadCityRoutePage(ville, kilometres) : null;
 }
 
 export async function generateMetadata({ params }: PageProps<"/fr/courir/[ville]/[parcours]">): Promise<Metadata> {
